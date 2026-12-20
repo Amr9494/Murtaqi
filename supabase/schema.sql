@@ -484,3 +484,14 @@ end $$;
 -- 7) بعد ما تعمل حسابك من التطبيق («تسجيل مدرس جديد»)، شغّل السطر ده (حط اسم المستخدم بتاعك):
 --    update public.profiles set role = 'owner', status = 'active' where lower(username) = 'اسم_المستخدم';
 -- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- 7) صلاحيات الـ Data API
+--    مشاريع Supabase الجديدة (من مايو 2026) ما بتديش الجداول صلاحيات تلقائي،
+--    فلازم ندّيها هنا. الـ RLS اللي فوق هو اللي بيحدد مين يشوف إيه.
+--    (الـ anon مالوش صلاحية على الجداول: الدخول بيمر على السيرفر بس)
+-- ---------------------------------------------------------------------
+grant usage on schema public to anon, authenticated, service_role;
+grant select, insert, update, delete on all tables in schema public to authenticated, service_role;
+grant usage, select on all sequences in schema public to authenticated, service_role;
+grant execute on all functions in schema public to authenticated, service_role;

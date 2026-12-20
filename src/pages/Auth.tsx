@@ -20,6 +20,7 @@ export default function AuthPage() {
   const [displayName, setDisplayName] = useState('')
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [showCode, setShowCode] = useState(false)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -73,17 +74,29 @@ export default function AuthPage() {
             required
           />
           {mode === 'teacher' && <Field label={t('displayName')} value={displayName} onChange={(e) => setDisplayName(e.target.value)} required />}
-          <Field
-            label={mode === 'login' ? t('teacherCode') : t('password')}
-            hint={mode === 'login' ? t('codeHint') : t('passwordHint')}
-            type={mode === 'login' ? 'text' : 'password'}
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            autoCapitalize={mode === 'login' ? 'characters' : 'none'}
-            autoComplete={mode === 'login' ? 'off' : 'new-password'}
-            dir="ltr"
-            required
-          />
+          <div className="relative">
+            <Field
+              label={mode === 'login' ? t('teacherCode') : t('password')}
+              hint={mode === 'login' ? t('codeHint') : t('passwordHint')}
+              type={showCode ? 'text' : 'password'}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+              dir="ltr"
+              required
+            />
+            <button
+              type="button"
+              onClick={() => setShowCode((s) => !s)}
+              className="absolute top-[34px] px-3 py-1 text-lg ltr:right-1 rtl:left-1"
+              aria-label={showCode ? (lang === 'ar' ? 'إخفاء' : 'Hide') : lang === 'ar' ? 'إظهار' : 'Show'}
+            >
+              {showCode ? '🙈' : '👁️'}
+            </button>
+          </div>
           {mode === 'login' && <p className="rounded-xl bg-indigo-50 p-3 text-sm leading-6 text-indigo-900">💡 {t('loginHelp')}</p>}
           {mode === 'teacher' && <p className="text-xs text-slate-500">{t('teacherSignupHint')}</p>}
           {err && <p className="rounded-xl bg-rose-50 p-2 text-sm text-rose-700">{err}</p>}
