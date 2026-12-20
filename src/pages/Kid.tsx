@@ -1,0 +1,198 @@
+import { useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { supabase } from '../lib/supabase'
+import { useI18n } from '../lib/i18n'
+import { useLearnerData } from '../lib/data'
+import { currentRank, memoryStrength, daysSince } from '../lib/progress'
+import { surah, surahName } from '../lib/quran'
+import { world as getWorld } from '../lib/worlds'
+import Avatar from '../components/Avatar'
+import JourneyMap from '../components/JourneyMap'
+import { SessionList, SurahSheet } from '../components/Sessions'
+import { AvatarPicker, WorldPicker } from '../components/Pickers'
+import { Btn, Empty, Modal, ProgressBar, Spinner, LangToggle } from '../components/ui'
+import TajweedJourney from './Tajweed'
+
+type Tab = 'journey' | 'review' | 'tajweed' | 'me'
+
+export default function KidHome() {
+  const { id } = useParams()
+  const { t, lang } = useI18n()
+  const nav = useNavigate()
+  const d = useLearnerData(id)
+  const [tab, setTab] = useState<Tab>('journey')
+  const [openSurah, setOpenSurah] = useState<number | null>(null)
+  const [worldFor, setWorldFor] = useState<number | null>(null)
+
+  if (d.loading) return <Spinner />
+  if (!d.learner) return <Empty>{t('error')}</Empty>
+  const l = d.learner
+  const w = getWorld(l.world)
+  const rank = currentRank(d.sessions)
+  const lvlPct = ((d.stats.xp - d.stats.prevLevelXp) / (d.stats.nextLevelXp - d.stats.prevLevelXp)) * 100
+
+  const saveLearner = async (patch: Partial<typeof l>) => {
+    d.setLearner({ ...l, ...patch })
+    await supabase.from('learners').update(patch).eq('id', l.id)
+  }
+
+  const tabs: { k: Tab; icon: string; label: string }[] = [
+    { k: 'journey', icon: '🗺️', label: t('journey') },
+    { k: 'review', icon: '🔁', label: t('review') },
+    { k: 'tajweed', icon: '🎧', label: t('tajweed') },
+    { k: 'me', icon: '⭐', label: t('me') }
+  ]
+
+  return (
+    <div className="min-h-screen bg-slate-50 pb-24">
+      {/* الهيدر */}
+      <header className="relative overflow-hidden px-4 pb-6 pt-4" style={{ background: w.bg, color: w.dark ? '#fff' : '#1f2937' }}>
+        <svg className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
+          {w.decor(220)}
+        </svg>
+        <div className="relative mx-auto max-w-3xl">
+          <div className="flex items-center justify-between">
+            <button onClick={() => nav('/family')} className="rounded-full bg-black/15 px-3 py-1 text-sm font-bold backdrop-blur">
+              ↩ {t('exitKid')}
+            </button>
+            <LangToggle light={w.dark} />
+          </div>
+          <div className="mt-3 flex items-center gap-3">
+            <button onClick={() => setTab('me')} className="rounded-full bg-white p-1 shadow-xl">
+              <Avatar id={l.avatar} size={76} className="animate-float" />
+            </button>
+            <div className="flex-1">
+              <div className="text-sm opacity-80">{t('hello')}</div>
+              <div className="text-3xl font-extrabold leading-tight">{l.name}</div>
+              <div className="mt-1 flex items-center gap-2 text-sm font-bold">
+                <span className="rounded-full bg-white/25 px-2 py-0.5">
+                  {t('level')} {d.stats.level}
+                </span>
+                <span className="rounded-full bg-white/25 px-2 py-0.5">⭐ {d.stats.stars}</span>
+                <span className="rounded-full bg-white/25 px-2 py-0.5">📖 {d.stats.memorized}</span>
+              </div>
+              <div className="mt-2 max-w-[220px]">
+                <ProgressBar value={lvlPct} color="#fde047" bg="rgba(255,255,255,.3)" h={7} />
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-3xl px-4 pt-4">
+        {tab === 'journey' && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-3 rounded-3xl bg-gradient-to-l from-amber-100 to-amber-50 p-4">
+              <div className="text-4xl">🏔️</div>
+              <div className="flex-1">
+                <div className="text-xs font-bold text-amber-700">{t('myRank')}</div>
+                <div className="text-lg font-extrabold text-amber-900">
+                  {rank ? `${lang === 'ar' ? 'سورة ' : ''}${surahName(rank.surah.n, lang)} · ${t('ayah')} ${rank.ayah}` : '—'}
+                </div>
+                <div className="font-quran text-sm text-amber-800/80">«اقرأ وارتقِ ورتّل»</div>
+              </div>
+            </div>
+            <JourneyMap learner={l} progress={d.progress} onSurah={setOpenSurah} onChangeWorld={setWorldFor} />
+            <h2 className="pt-2 text-lg font-extrabold">🌱 {t('newHifz')}</h2>
+            <SessionList sessions={d.sessions.filter((s) => s.kind === 'new')} limit={5} />
+          </div>
+        )}
+
+        {tab === 'review' && <ReviewTab d={d} onSurah={setOpenSurah} />}
+
+        {tab === 'tajweed' && <TajweedJourney learnerId={l.id} />}
+
+        {tab === 'me' && (
+          <div className="space-y-5">
+            <section className="rounded-3xl bg-white p-4 shadow-sm">
+              <h2 className="mb-3 text-lg font-extrabold">{t('badges')}</h2>
+              <div className="grid grid-cols-4 gap-3">
+                {d.stats.badges.map((b) => (
+                  <div key={b.id} className={`flex flex-col items-center text-center ${b.earned ? '' : 'opacity-30 grayscale'}`}>
+                    <div className="grid h-14 w-14 place-items-center rounded-2xl bg-amber-50 text-3xl">{b.icon}</div>
+                    <div className="mt-1 text-xs font-bold">{lang === 'ar' ? b.ar : b.en}</div>
+                  </div>
+                ))}
+              </div>
+            </section>
+            <section className="rounded-3xl bg-white p-4 shadow-sm">
+              <h2 className="mb-3 text-lg font-extrabold">{t('chooseAvatar')}</h2>
+              <AvatarPicker value={l.avatar} onChange={(avatar) => saveLearner({ avatar })} />
+            </section>
+            <section className="rounded-3xl bg-white p-4 shadow-sm">
+              <h2 className="mb-3 text-lg font-extrabold">{t('chooseWorld')}</h2>
+              <WorldPicker value={l.world} onChange={(world) => saveLearner({ world, juz_worlds: {} })} />
+            </section>
+          </div>
+        )}
+      </main>
+
+      {/* التنقل السفلي */}
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-100 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+        <div className="mx-auto grid max-w-3xl grid-cols-4">
+          {tabs.map((x) => (
+            <button key={x.k} onClick={() => setTab(x.k)} className={`flex flex-col items-center py-2 text-xs font-bold ${tab === x.k ? 'text-indigo-700' : 'text-slate-400'}`}>
+              <span className={`text-2xl transition ${tab === x.k ? 'scale-125' : ''}`}>{x.icon}</span>
+              {x.label}
+            </button>
+          ))}
+        </div>
+      </nav>
+
+      <SurahSheet n={openSurah} progress={d.progress} sessions={d.sessions} onClose={() => setOpenSurah(null)} />
+      <Modal open={worldFor != null} onClose={() => setWorldFor(null)} title={`${t('chooseWorld')} · ${t('juz')} ${worldFor}`}>
+        <WorldPicker
+          value={l.juz_worlds?.[String(worldFor)] ?? l.world}
+          onChange={(v) => {
+            saveLearner({ juz_worlds: { ...(l.juz_worlds ?? {}), [String(worldFor)]: v } })
+            setWorldFor(null)
+          }}
+        />
+      </Modal>
+    </div>
+  )
+}
+
+function ReviewTab({ d, onSurah }: { d: ReturnType<typeof useLearnerData>; onSurah: (n: number) => void }) {
+  const { t, lang } = useI18n()
+  const mem = [...d.progress.values()]
+    .filter((p) => p.memorized)
+    .map((p) => ({ p, strength: memoryStrength(p, d.sessions) }))
+    .sort((a, b) => a.strength - b.strength)
+
+  return (
+    <div className="space-y-4">
+      <h2 className="text-lg font-extrabold">🔁 {t('reviewSuggest')}</h2>
+      {mem.length === 0 ? (
+        <Empty>{t('noMemorizedYet')}</Empty>
+      ) : (
+        <div className="grid gap-2 sm:grid-cols-2">
+          {mem.map(({ p, strength }) => {
+            const s = surah(p.n)
+            const days = daysSince(p.lastReview)
+            const plant = strength > 75 ? '🌳' : strength > 45 ? '🌿' : '🥀'
+            const col = strength > 75 ? '#10b981' : strength > 45 ? '#f59e0b' : '#f43f5e'
+            return (
+              <button key={p.n} onClick={() => onSurah(p.n)} className="flex items-center gap-3 rounded-2xl bg-white p-3 text-start shadow-sm">
+                <span className="text-3xl">{plant}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between">
+                    <b>{lang === 'ar' ? s.ar : s.en}</b>
+                    {strength <= 45 && <span className="rounded-full bg-rose-100 px-2 text-xs font-bold text-rose-700">{t('needsReview')}</span>}
+                  </div>
+                  <ProgressBar value={strength} color={col} h={7} />
+                  <div className="mt-1 text-xs text-slate-500">
+                    {t('lastReview')}: {days == null ? t('never') : days === 0 ? t('today') : t('daysAgo', { n: days })}
+                    {p.stumbles > 0 && ` · ${p.stumbles} ${t('stumblesShort')}`}
+                  </div>
+                </div>
+              </button>
+            )
+          })}
+        </div>
+      )}
+      <h2 className="pt-2 text-lg font-extrabold">{t('history')}</h2>
+      <SessionList sessions={d.sessions.filter((s) => s.kind === 'review')} limit={10} />
+    </div>
+  )
+}

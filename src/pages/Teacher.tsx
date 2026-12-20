@@ -1,0 +1,305 @@
+import { useCallback, useEffect, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { supabase } from '../lib/supabase'
+import { useI18n } from '../lib/i18n'
+import { useAuth } from '../lib/auth'
+import { useLearnerData } from '../lib/data'
+import type { Learner, Profile, Session } from '../lib/types'
+import { currentRank, starsFor } from '../lib/progress'
+import { surah, surahName } from '../lib/quran'
+import Avatar from '../components/Avatar'
+import JourneyMap from '../components/JourneyMap'
+import { NotesThread, SessionForm, SessionList, SurahSheet } from '../components/Sessions'
+import { Btn, Card, Empty, Modal, Spinner, Stars, TopBar, formatDate } from '../components/ui'
+import { Stat } from './Family'
+import TeacherCode from '../components/TeacherCode'
+
+// اقتراح الحلقة الجاية: يكمّل من بعد آخر آية في نفس السورة
+function nextChunk(s?: Session): Partial<Session> | undefined {
+  if (!s) return undefined
+  const max = surah(s.surah).ayahs
+  if (s.kind === 'new' && s.to_ayah < max) return { surah: s.surah, kind: 'new', from_ayah: s.to_ayah + 1, to_ayah: max }
+  return { surah: s.surah, kind: s.kind }
+}
+
+// ================= الصفحة الرئيسية للمدرس =================
+export function TeacherHome() {
+  const { t, lang } = useI18n()
+  const { profile } = useAuth()
+  const nav = useNavigate()
+  const [learners, setLearners] = useState<Learner[] | null>(null)
+  const [last, setLast] = useState<Record<string, Session>>({})
+  const [families, setFamilies] = useState<Record<string, string>>({})
+  const [q, setQ] = useState('')
+  const [recordFor, setRecordFor] = useState<Learner | null>(null)
+  const [famRequests, setFamRequests] = useState<Profile[]>([])
+
+  const load = useCallback(async () => {
+    if (!profile) return
+    const fr = await supabase.from('profiles').select('*').eq('requested_teacher_id', profile.id).eq('role', 'family').eq('status', 'pending').order('created_at')
+    setFamRequests((fr.data as Profile[]) ?? [])
+    const { data } = await supabase.from('learners').select('*').eq('teacher_id', profile.id).order('name')
+    const ls = (data as Learner[]) ?? []
+    setLearners(ls)
+    if (ls.length) {
+      const ids = ls.map((l) => l.id)
+      const [s, f] = await Promise.all([
+        supabase.from('sessions').select('*').in('learner_id', ids).order('session_date', { ascending: false }).limit(1000),
+        supabase.from('profiles').select('id, display_name').in('id', [...new Set(ls.map((l) => l.family_id))])
+      ])
+      const m: Record<string, Session> = {}
+      for (const x of (s.data as Session[]) ?? []) if (!m[x.learner_id]) m[x.learner_id] = x
+      setLast(m)
+      setFamilies(Object.fromEntries(((f.data as Profile[]) ?? []).map((p) => [p.id, p.display_name])))
+    }
+  }, [profile])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const respondFamily = async (id: string, accept: boolean) => {
+    await supabase.rpc('approve_family', { p_family: id, p_accept: accept })
+    load()
+  }
+
+  const respond = async (id: string, accept: boolean) => {
+    await supabase.rpc('teacher_respond', { p_learner: id, p_accept: accept })
+    load()
+  }
+
+  const pending = learners?.filter((l) => l.status === 'pending') ?? []
+  const active = (learners?.filter((l) => l.status === 'active') ?? []).filter((l) => l.name.includes(q) || (families[l.family_id] ?? '').includes(q))
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <TopBar title={t('teaching')} />
+      <main className="mx-auto max-w-5xl space-y-5 px-4 py-5">
+        {profile && <TeacherCode teacherId={profile.id} />}
+        {famRequests.length > 0 && (
+          <Card className="border-sky-200 bg-sky-50">
+            <h2 className="mb-3 font-extrabold text-sky-900">
+              👪 {t('familyRequests')} ({famRequests.length})
+            </h2>
+            <div className="space-y-2">
+              {famRequests.map((f) => (
+                <div key={f.id} className="flex flex-wrap items-center gap-2 rounded-2xl bg-white p-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="font-bold">{f.display_name}</div>
+                    <div className="truncate text-xs text-slate-500">
+                      {t('username')}: <span dir="auto">{f.username}</span>
+                    </div>
+                  </div>
+                  <Btn variant="success" onClick={() => respondFamily(f.id, true)}>
+                    {t('accept')}
+                  </Btn>
+                  <Btn variant="danger" onClick={() => respondFamily(f.id, false)}>
+                    {t('reject')}
+                  </Btn>
+                </div>
+              ))}
+            </div>
+          </Card>
+        )}
+
+        {pending.length > 0 && (
+          <Card className="border-amber-200 bg-amber-50">
+            <h2 className="mb-3 font-extrabold text-amber-900">
+              🔔 {t('requests')} ({pending.length})
+            </h2>
+            <div className="space-y-2">
+              {pending.map((l) => (
+                <div key={l.id} className="flex items-center gap-3 rounded-2xl bg-white p-2">
+                  <Avatar id={l.avatar} size={44} />
+                  <div className="flex-1">
+                    <div className="font-bold">{l.name}</div>
+                    <div className="text-xs text-slate-500">
+                      {t('family')}: {families[l.family_id] ?? '—'}
+                    </div>
+                  </div>
+                  <Btn variant="success" onClick={() => respond(l.id, true)}>
+                    {t('accept')}
+                  </Btn>
+                  <Btn variant="danger" onClick={() => respond(l.id, false)}>
+                    {t('reject')}
+                  </Btn>
+                </div>
+              ))}
+            </div>
+          </Card>
+        )}
+
+        <div className="flex items-center gap-2">
+          <h1 className="flex-1 text-2xl font-extrabold">
+            {t('myStudents')} <span className="text-slate-400">({active.length})</span>
+          </h1>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('search')} className="w-40 rounded-xl border border-slate-200 px-3 py-2" />
+        </div>
+
+        {!learners ? (
+          <Spinner />
+        ) : active.length === 0 && !q ? (
+          <Empty>{t('noStudents')}</Empty>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {active.map((l) => {
+              const s = last[l.id]
+              return (
+                <Card key={l.id} className="flex items-center gap-3 !p-3">
+                  <button onClick={() => nav(`/teacher/s/${l.id}`)} className="flex min-w-0 flex-1 items-center gap-3 text-start">
+                    <Avatar id={l.avatar} size={52} />
+                    <div className="min-w-0">
+                      <div className="truncate font-bold">{l.name}</div>
+                      <div className="truncate text-xs text-slate-500">{families[l.family_id]}</div>
+                      {s ? (
+                        <div className="truncate text-xs text-slate-500">
+                          {formatDate(s.session_date, lang)} · {surahName(s.surah, lang)} <Stars n={starsFor(s.score)} size={10} />
+                        </div>
+                      ) : (
+                        <div className="text-xs text-slate-400">{t('noSessions')}</div>
+                      )}
+                    </div>
+                  </button>
+                  <Btn className="!px-3" onClick={() => setRecordFor(l)} title={t('addSession')}>
+                    ＋
+                  </Btn>
+                </Card>
+              )
+            })}
+          </div>
+        )}
+      </main>
+      <Modal open={!!recordFor} onClose={() => setRecordFor(null)} title={`${t('addSession')} · ${recordFor?.name ?? ''}`}>
+        {recordFor && (
+          <SessionForm
+            learner={recordFor}
+            initial={nextChunk(last[recordFor.id])}
+            onDone={() => {
+              setRecordFor(null)
+              load()
+            }}
+          />
+        )}
+      </Modal>
+    </div>
+  )
+}
+
+// ================= صفحة طالب واحد =================
+export function TeacherStudent() {
+  const { id } = useParams()
+  const { t, lang } = useI18n()
+  const nav = useNavigate()
+  const d = useLearnerData(id)
+  const [tab, setTab] = useState<'journey' | 'sessions' | 'notes'>('journey')
+  const [form, setForm] = useState<Partial<Session> | null>(null)
+  const [openSurah, setOpenSurah] = useState<number | null>(null)
+  const [family, setFamily] = useState<Profile | null>(null)
+
+  useEffect(() => {
+    if (d.learner)
+      supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', d.learner.family_id)
+        .maybeSingle()
+        .then(({ data }) => setFamily((data as Profile) ?? null))
+  }, [d.learner?.family_id])
+
+  if (d.loading) return <Spinner />
+  if (!d.learner) return <Empty>{t('error')}</Empty>
+  const l = d.learner
+  const rank = currentRank(d.sessions)
+
+  const toggleMemorized = async (n: number, memorized: boolean) => {
+    if (memorized) await supabase.from('surah_status').delete().eq('learner_id', l.id).eq('surah', n)
+    else await supabase.from('surah_status').upsert({ learner_id: l.id, surah: n, status: 'memorized', updated_at: new Date().toISOString() })
+    d.reload()
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <TopBar title={l.name} />
+      <main className="mx-auto max-w-4xl space-y-4 px-4 py-5">
+        <button onClick={() => nav('/teacher')} className="text-sm text-indigo-600">
+          ← {t('myStudents')}
+        </button>
+        <Card className="flex flex-wrap items-center gap-3">
+          <Avatar id={l.avatar} size={72} />
+          <div className="min-w-0 flex-1">
+            <div className="text-2xl font-extrabold">{l.name}</div>
+            <div className="flex items-center gap-1 text-sm text-slate-500">
+              {t('family')}: {family?.display_name}
+            </div>
+            {rank && (
+              <div className="text-sm text-indigo-700">
+                📍 {surahName(rank.surah.n, lang)} – {t('ayah')} {rank.ayah}
+              </div>
+            )}
+          </div>
+          <Btn onClick={() => setForm({})} className="!py-3">
+            ＋ {t('addSession')}
+          </Btn>
+        </Card>
+
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <Stat label={t('surahsMemorized')} value={`${d.stats.memorized}`} />
+          <Stat label={t('ayahsMemorized')} value={`${d.stats.ayahsMemorized}`} />
+          <Stat label={t('avgScore')} value={d.stats.avg == null ? '—' : d.stats.avg.toFixed(1)} />
+          <Stat label={t('sessionsCount')} value={`${d.sessions.length}`} />
+        </div>
+
+        <div className="flex gap-1">
+          {(['journey', 'sessions', 'notes'] as const).map((k) => (
+            <button
+              key={k}
+              onClick={() => setTab(k)}
+              className={`rounded-full px-4 py-1.5 text-sm font-bold ${tab === k ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600'}`}
+            >
+              {k === 'journey' ? t('journey') : k === 'sessions' ? t('history') : `${t('notes')} (${d.notes.length})`}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'journey' && <JourneyMap learner={l} progress={d.progress} onSurah={setOpenSurah} />}
+        {tab === 'sessions' && <SessionList sessions={d.sessions} onEdit={(s) => setForm(s)} />}
+        {tab === 'notes' && <NotesThread learnerId={l.id} notes={d.notes} onChange={d.reload} />}
+      </main>
+
+      <Modal open={!!form} onClose={() => setForm(null)} title={form?.id ? t('editSession') : t('addSession')}>
+        {form && (
+          <SessionForm
+            learner={l}
+            initial={form}
+            onDone={() => {
+              setForm(null)
+              d.reload()
+            }}
+          />
+        )}
+      </Modal>
+      <SurahSheet
+        n={openSurah}
+        progress={d.progress}
+        sessions={d.sessions}
+        onClose={() => setOpenSurah(null)}
+        teacherActions={(n, p) => (
+          <div className="flex gap-2">
+            <Btn
+              className="flex-1"
+              onClick={() => {
+                setOpenSurah(null)
+                setForm({ surah: n, from_ayah: 1, to_ayah: undefined, kind: p.memorized ? 'review' : 'new' })
+              }}
+            >
+              ＋ {t('addSession')}
+            </Btn>
+            <Btn variant={p.memorized ? 'danger' : 'success'} onClick={() => toggleMemorized(n, p.memorized)}>
+              {p.memorized ? t('unmarkMemorized') : '🏆 ' + t('markMemorized')}
+            </Btn>
+          </div>
+        )}
+      />
+    </div>
+  )
+}

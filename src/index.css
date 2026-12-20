@@ -1,0 +1,9 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body { -webkit-tap-highlight-color: transparent; }
+body { @apply bg-slate-50 font-sans text-slate-800 antialiased; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }
+input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; }

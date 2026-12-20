@@ -1,0 +1,40 @@
+import { Navigate, Route, Routes } from 'react-router-dom'
+import { useAuth, isTeacherish } from './lib/auth'
+import { Spinner } from './components/ui'
+import AuthPage, { PendingPage } from './pages/Auth'
+import { WhoIsReading, ParentArea } from './pages/Family'
+import KidHome from './pages/Kid'
+import { LessonPage } from './pages/Tajweed'
+import { TeacherHome, TeacherStudent } from './pages/Teacher'
+import AdminHome from './pages/Admin'
+
+export default function App() {
+  const { session, profile, loading } = useAuth()
+
+  if (loading) return <Spinner />
+  if (!session) {
+    return (
+      <Routes>
+        <Route path="*" element={<AuthPage />} />
+      </Routes>
+    )
+  }
+  if (!profile) return <Spinner />
+  if (profile.role !== 'owner' && profile.status !== 'active') return <PendingPage />
+
+  const home = profile.role === 'owner' ? '/admin' : isTeacherish(profile) ? '/teacher' : '/family'
+
+  return (
+    <Routes>
+      <Route path="/" element={<Navigate to={home} replace />} />
+      <Route path="/family" element={<WhoIsReading />} />
+      <Route path="/family/parent" element={<ParentArea />} />
+      <Route path="/kid/:id" element={<KidHome />} />
+      <Route path="/kid/:id/tajweed/:lessonId" element={<LessonPage />} />
+      {isTeacherish(profile) && <Route path="/teacher" element={<TeacherHome />} />}
+      {isTeacherish(profile) && <Route path="/teacher/s/:id" element={<TeacherStudent />} />}
+      {profile.role === 'owner' && <Route path="/admin" element={<AdminHome />} />}
+      <Route path="*" element={<Navigate to={home} replace />} />
+    </Routes>
+  )
+}

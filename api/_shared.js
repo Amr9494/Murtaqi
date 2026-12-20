@@ -1,0 +1,27 @@
+// أدوات مشتركة للـ API (الملفات اللي بتبدأ بـ _ مش بتبقى endpoints في Vercel)
+import { createClient } from '@supabase/supabase-js'
+
+export function clients() {
+  const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL
+  const anon = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY
+  const service = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!url || !anon || !service) return null
+  const opts = { auth: { persistSession: false, autoRefreshToken: false } }
+  return { admin: createClient(url, service, opts), anonClient: () => createClient(url, anon, opts) }
+}
+
+export function readBody(req) {
+  if (!req.body) return {}
+  if (typeof req.body === 'string') {
+    try {
+      return JSON.parse(req.body)
+    } catch {
+      return {}
+    }
+  }
+  return req.body
+}
+
+// اسم المستخدم: حروف عربي أو إنجليزي وأرقام و _ . -  من 3 لـ 24
+export const USERNAME_RE = /^[\p{L}\p{N}_.-]{3,24}$/u
+export const normUsername = (u) => String(u || '').trim().toLowerCase().replace(/\s+/g, '_')
