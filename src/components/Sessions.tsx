@@ -1,10 +1,12 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { supabase } from '../lib/supabase'
 import { SURAHS, surah, surahName } from '../lib/quran'
 import { useI18n, type TKey } from '../lib/i18n'
 import { useAuth } from '../lib/auth'
 import type { Learner, Note, Session } from '../lib/types'
 import { starsFor, daysSince, type SurahProgress } from '../lib/progress'
+import { fetchRewards, NO_REWARDS } from '../lib/data'
+import { StickerPicker, giveSticker } from './Stickers'
 import { Btn, Stars, Empty, formatDate, ProgressBar, Modal } from './ui'
 
 // ---------------- نموذج تسجيل حلقة (للمدرس) ----------------
@@ -32,6 +34,11 @@ export function SessionForm({
   })
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const [rewards, setRewards] = useState(NO_REWARDS)
+  const [sticker, setSticker] = useState<string | null>(null)
+  useEffect(() => {
+    if (!initial?.id) fetchRewards(learner.id).then(setRewards)
+  }, [learner.id, initial?.id])
   const max = surah(f.surah).ayahs
   const set = (p: Partial<typeof f>) => setF((o) => ({ ...o, ...p }))
 
@@ -48,8 +55,12 @@ export function SessionForm({
     const res = initial?.id
       ? await supabase.from('sessions').update(row).eq('id', initial.id)
       : await supabase.from('sessions').insert(row)
+    if (res.error) {
+      setBusy(false)
+      return setErr(res.error.message)
+    }
+    if (sticker && (await giveSticker(learner.id, sticker, rewards.wish))) alert(t('stickerFail'))
     setBusy(false)
-    if (res.error) return setErr(res.error.message)
     onDone()
   }
 
@@ -143,6 +154,12 @@ export function SessionForm({
           className="w-full rounded-xl border border-slate-200 p-2"
         />
       </label>
+      {rewards.ready && (
+        <div>
+          <span className="mb-1 block text-sm font-semibold text-slate-700">🎁 {t('stickerGive')}</span>
+          <StickerPicker rewards={rewards} value={sticker} onChange={setSticker} />
+        </div>
+      )}
       {err && <p className="text-sm text-rose-600">{err}</p>}
       <div className="flex gap-2">
         <Btn onClick={save} disabled={busy} className="flex-1">

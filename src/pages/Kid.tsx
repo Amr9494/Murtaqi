@@ -11,9 +11,12 @@ import JourneyMap from '../components/JourneyMap'
 import { SessionList, SurahSheet } from '../components/Sessions'
 import { AvatarPicker, WorldPicker } from '../components/Pickers'
 import { Btn, Empty, Modal, ProgressBar, Spinner, LangToggle } from '../components/ui'
+import { StickerAlbum } from '../components/Stickers'
+import { CertificateList } from '../components/Certificates'
+import Celebrate from '../components/Celebrate'
 import TajweedJourney from './Tajweed'
 
-type Tab = 'journey' | 'review' | 'tajweed' | 'me'
+type Tab = 'journey' | 'review' | 'tajweed' | 'rewards' | 'me'
 
 export default function KidHome() {
   const { id } = useParams()
@@ -40,6 +43,7 @@ export default function KidHome() {
     { k: 'journey', icon: '🗺️', label: t('journey') },
     { k: 'review', icon: '🔁', label: t('review') },
     { k: 'tajweed', icon: '🎧', label: t('tajweed') },
+    { k: 'rewards', icon: '🎁', label: t('rewards') },
     { k: 'me', icon: '⭐', label: t('me') }
   ]
 
@@ -102,6 +106,22 @@ export default function KidHome() {
 
         {tab === 'tajweed' && <TajweedJourney learnerId={l.id} />}
 
+        {tab === 'rewards' && (
+          <div className="space-y-4">
+            {d.certs.length > 0 && (
+              <details open={d.certs.length <= 4} className="rounded-3xl bg-white p-4 shadow-sm">
+                <summary className="cursor-pointer text-lg font-extrabold">
+                  📜 {t('certificates')} ({d.certs.length})
+                </summary>
+                <div className="mt-3">
+                  <CertificateList certs={d.certs} learner={l} teacher={d.teacher?.display_name} certName={d.rewards.certName} />
+                </div>
+              </details>
+            )}
+            {d.rewards.ready ? <StickerAlbum learnerId={l.id} rewards={d.rewards} onChange={d.reload} canWish /> : <Empty>{t('rewardsSetup')}</Empty>}
+          </div>
+        )}
+
         {tab === 'me' && (
           <div className="space-y-5">
             <section className="rounded-3xl bg-white p-4 shadow-sm">
@@ -129,7 +149,7 @@ export default function KidHome() {
 
       {/* التنقل السفلي */}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-100 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
-        <div className="mx-auto grid max-w-3xl grid-cols-4">
+        <div className="mx-auto grid max-w-3xl grid-cols-5">
           {tabs.map((x) => (
             <button key={x.k} onClick={() => setTab(x.k)} className={`flex flex-col items-center py-2 text-xs font-bold ${tab === x.k ? 'text-indigo-700' : 'text-slate-400'}`}>
               <span className={`text-2xl transition ${tab === x.k ? 'scale-125' : ''}`}>{x.icon}</span>
@@ -139,6 +159,7 @@ export default function KidHome() {
         </div>
       </nav>
 
+      <Celebrate learner={l} teacher={d.teacher?.display_name} rewards={d.rewards} certs={d.certs} />
       <SurahSheet n={openSurah} progress={d.progress} sessions={d.sessions} onClose={() => setOpenSurah(null)} />
       <Modal open={worldFor != null} onClose={() => setWorldFor(null)} title={`${t('chooseWorld')} · ${t('juz')} ${worldFor}`}>
         <WorldPicker

@@ -12,6 +12,8 @@ import JourneyMap from '../components/JourneyMap'
 import { NotesThread, SessionForm, SessionList, SurahSheet } from '../components/Sessions'
 import { Btn, Card, Empty, Modal, Spinner, Stars, TopBar, formatDate } from '../components/ui'
 import { Stat } from './Family'
+import { StickerAlbum, StickerPicker, giveSticker } from '../components/Stickers'
+import { CertificateList } from '../components/Certificates'
 import BulkSurahs from '../components/BulkSurahs'
 import TeacherCode from '../components/TeacherCode'
 import PasswordResetButton from '../components/PasswordReset'
@@ -194,7 +196,9 @@ export function TeacherStudent() {
   const { profile } = useAuth()
   const nav = useNavigate()
   const d = useLearnerData(id)
-  const [tab, setTab] = useState<'journey' | 'sessions' | 'notes'>('journey')
+  const [tab, setTab] = useState<'journey' | 'sessions' | 'rewards' | 'notes'>('journey')
+  const [gift, setGift] = useState<string | null>(null)
+  const [giftBusy, setGiftBusy] = useState(false)
   const [form, setForm] = useState<Partial<Session> | null>(null)
   const [openSurah, setOpenSurah] = useState<number | null>(null)
   const [bulk, setBulk] = useState(false)
@@ -256,14 +260,14 @@ export function TeacherStudent() {
           <Stat label={t('sessionsCount')} value={`${d.sessions.length}`} />
         </div>
 
-        <div className="flex gap-1">
-          {(['journey', 'sessions', 'notes'] as const).map((k) => (
+        <div className="no-scrollbar flex gap-1 overflow-x-auto">
+          {(['journey', 'sessions', 'rewards', 'notes'] as const).map((k) => (
             <button
               key={k}
               onClick={() => setTab(k)}
-              className={`rounded-full px-4 py-1.5 text-sm font-bold ${tab === k ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600'}`}
+              className={`shrink-0 rounded-full px-4 py-1.5 text-sm font-bold ${tab === k ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600'}`}
             >
-              {k === 'journey' ? t('journey') : k === 'sessions' ? t('history') : `${t('notes')} (${d.notes.length})`}
+              {k === 'journey' ? t('journey') : k === 'sessions' ? t('history') : k === 'rewards' ? '🎁 ' + t('rewardsAdult') : `${t('notes')} (${d.notes.length})`}
             </button>
           ))}
         </div>
@@ -277,6 +281,37 @@ export function TeacherStudent() {
           </>
         )}
         {tab === 'sessions' && <SessionList sessions={d.sessions} onEdit={(s) => setForm(s)} />}
+        {tab === 'rewards' && (
+          <div className="space-y-4">
+            <h2 className="text-lg font-extrabold">📜 {t('certificates')}</h2>
+            <CertificateList certs={d.certs} learner={l} teacher={d.teacher?.display_name} certName={d.rewards.certName} canEdit onSaved={d.reload} />
+            <h2 className="pt-2 text-lg font-extrabold">🎁 {t('stickers')}</h2>
+            {d.rewards.ready ? (
+              <>
+                <Card className="space-y-3">
+                  <StickerPicker rewards={d.rewards} value={gift} onChange={setGift} />
+                  <Btn
+                    className="w-full"
+                    disabled={!gift || giftBusy}
+                    onClick={async () => {
+                      setGiftBusy(true)
+                      const error = await giveSticker(l.id, gift!, d.rewards.wish)
+                      setGiftBusy(false)
+                      if (error) return alert(t('error'))
+                      setGift(null)
+                      d.reload()
+                    }}
+                  >
+                    🎁 {t('stickerGiveNow')}
+                  </Btn>
+                </Card>
+                <StickerAlbum learnerId={l.id} rewards={d.rewards} onChange={d.reload} />
+              </>
+            ) : (
+              <Empty>{t('rewardsSetup')}</Empty>
+            )}
+          </div>
+        )}
         {tab === 'notes' && <NotesThread learnerId={l.id} notes={d.notes} onChange={d.reload} />}
       </main>
 

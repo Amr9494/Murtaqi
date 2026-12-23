@@ -1,7 +1,26 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabase'
-import type { Learner, Note, Profile, Session, SurahStatus } from './types'
+import type { Learner, LearnerSticker, Note, Profile, Session, SurahStatus } from './types'
 import { computeProgress, computeStats } from './progress'
+import { earnedCerts } from './certificates'
+
+export interface Rewards {
+  /** false = الجداول لسه ما اتعملتش في Supabase (supabase/add-rewards.sql) */
+  ready: boolean
+  stickers: LearnerSticker[]
+  wish: string | null
+  certName: string | null
+}
+export const NO_REWARDS: Rewards = { ready: false, stickers: [], wish: null, certName: null }
+
+export async function fetchRewards(learnerId: string): Promise<Rewards> {
+  const [s, w, c] = await Promise.all([
+    supabase.from('learner_stickers').select('*').eq('learner_id', learnerId).order('created_at', { ascending: false }),
+    supabase.from('sticker_wishes').select('sticker').eq('learner_id', learnerId).maybeSingle(),
+    supabase.from('certificate_names').select('name').eq('learner_id', learnerId).maybeSingle()
+  ])
+  return { ready: !s.error, stickers: (s.data as LearnerSticker[]) ?? [], wish: w.data?.sticker ?? null, certName: c.data?.name ?? null }
+}
 
 export function useLearnerData(learnerId: string | undefined) {
   const [learner, setLearner] = useState<Learner | null>(null)
@@ -9,17 +28,20 @@ export function useLearnerData(learnerId: string | undefined) {
   const [statuses, setStatuses] = useState<SurahStatus[]>([])
   const [notes, setNotes] = useState<Note[]>([])
   const [teacher, setTeacher] = useState<Profile | null>(null)
+  const [rewards, setRewards] = useState<Rewards>(NO_REWARDS)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   const reload = useCallback(async () => {
     if (!learnerId) return
-    const [l, s, st, n] = await Promise.all([
+    const [l, s, st, n, r] = await Promise.all([
       supabase.from('learners').select('*').eq('id', learnerId).maybeSingle(),
       supabase.from('sessions').select('*').eq('learner_id', learnerId).order('session_date', { ascending: false }).order('created_at', { ascending: false }),
       supabase.from('surah_status').select('*').eq('learner_id', learnerId),
-      supabase.from('notes').select('*').eq('learner_id', learnerId).order('created_at', { ascending: false }).limit(100)
+      supabase.from('notes').select('*').eq('learner_id', learnerId).order('created_at', { ascending: false }).limit(100),
+      fetchRewards(learnerId)
     ])
+    setRewards(r)
     if (l.error || !l.data) setError(l.error?.message ?? 'not found')
     setLearner((l.data as Learner) ?? null)
     setSessions((s.data as Session[]) ?? [])
@@ -40,7 +62,9 @@ export function useLearnerData(learnerId: string | undefined) {
   const progress = useMemo(() => computeProgress(sessions, statuses), [sessions, statuses])
   const stats = useMemo(() => computeStats(sessions, progress), [sessions, progress])
 
-  return { learner, setLearner, sessions, statuses, notes, teacher, progress, stats, loading, error, reload }
+  const certs = useMemo(() => earnedCerts(progress, statuses, sessions), [progress, statuses, sessions])
+
+  return { rewards, certs, learner, setLearner, sessions, statuses, notes, teacher, progress, stats, loading, error, reload }
 }
 
 export async function fetchActiveTeachers() {

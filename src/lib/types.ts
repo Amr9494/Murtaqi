@@ -44,6 +44,14 @@ export interface SurahStatus {
   learner_id: string
   surah: number
   status: 'in_progress' | 'memorized'
+  updated_at?: string
+}
+
+export interface LearnerSticker {
+  id: string
+  learner_id: string
+  sticker: string
+  created_at: string
 }
 
 export interface Note {

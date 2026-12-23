@@ -1,3 +1,4 @@
+import { CertificateList } from '../components/Certificates'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -221,7 +222,7 @@ function ChildPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
   const { t, lang } = useI18n()
   const nav = useNavigate()
   const d = useLearnerData(id)
-  const [tab, setTab] = useState<'sessions' | 'notes'>('sessions')
+  const [tab, setTab] = useState<'sessions' | 'certs' | 'notes'>('sessions')
   const [editing, setEditing] = useState(false)
   if (d.loading || !d.learner) return <Card><Spinner /></Card>
   const l = d.learner
@@ -260,18 +261,22 @@ function ChildPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
         <Stat label={t('avgScore')} value={d.stats.avg == null ? '—' : d.stats.avg.toFixed(1)} />
       </div>
       <div className="flex gap-1 px-4">
-        {(['sessions', 'notes'] as const).map((k) => (
+        {(['sessions', 'certs', 'notes'] as const).map((k) => (
           <button
             key={k}
             onClick={() => setTab(k)}
             className={`rounded-full px-3 py-1 text-sm font-bold ${tab === k ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}
           >
-            {k === 'sessions' ? t('latest') : `${t('notes')} (${d.notes.length})`}
+            {k === 'sessions' ? t('latest') : k === 'certs' ? `📜 ${t('certificates')} (${d.certs.length})` : `${t('notes')} (${d.notes.length})`}
           </button>
         ))}
       </div>
       <div className="p-4">
-        {tab === 'sessions' ? <SessionList sessions={d.sessions} limit={6} /> : <NotesThread learnerId={l.id} notes={d.notes} onChange={d.reload} />}
+        {tab === 'sessions' ? (
+          <SessionList sessions={d.sessions} limit={6} />
+        ) : tab === 'certs' ? (
+          <CertificateList certs={d.certs} learner={l} teacher={d.teacher?.display_name} certName={d.rewards.certName} canEdit onSaved={d.reload} />
+        ) : <NotesThread learnerId={l.id} notes={d.notes} onChange={d.reload} />}
       </div>
       <Modal open={editing} onClose={() => setEditing(false)} title={t('editChild')}>
         <LearnerEditor
