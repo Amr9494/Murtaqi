@@ -1,19 +1,16 @@
+import { TUHFA_AUDIO } from './tuhfaAudio'
+
 // متن تحفة الأطفال (سليمان الجمزوري، 1198هـ) — 61 بيت مقسمة على دروس التطبيق
 // العنوان لازم يطابق title_ar في جدول tajweed_lessons
 
-/** قراءة عبد الحميد القريو، من قناة الشيخ عبد المحسن القاسم */
-export const TUHFA_VIDEO = 'iUCeVZB5EXk'
-
 export interface TuhfaSection {
   title: string
-  /** الشيخ بيقرأ عنوان قبل القسم ده */
-  heading: boolean
   verses: string[]
 }
 
 export const TUHFA: TuhfaSection[] = [
   {
-    title: 'مقدمة التحفة', heading: true,
+    title: 'مقدمة التحفة',
     verses: [
       'يَقُولُ رَاجِي رَحْمَةِ الْغَفُورِ * دَوْمًا سُلَيْمَانُ هُوَ الْجَمْزُورِي',
       'الْحَمْدُ لِلَّهِ مُصَلِّيًا عَلَى * مُحَمَّدٍ وَآلِهِ وَمَنْ تَلَا',
@@ -23,7 +20,7 @@ export const TUHFA: TuhfaSection[] = [
     ]
   },
   {
-    title: 'الإظهار الحلقي', heading: true,
+    title: 'الإظهار الحلقي',
     verses: [
       'لِلنُّونِ إِنْ تَسْكُنْ وَلِلتَّنْوِينِ * أَرْبَعُ أَحْكَامٍ فَخُذْ تَبْيِينِي',
       'فَالْأَوَّلُ الْإِظْهَارُ قَبْلَ أَحْرُفِ * لِلْحَلْقِ سِتٌّ رُتِّبَتْ فَلْتَعْرِفِ',
@@ -31,7 +28,7 @@ export const TUHFA: TuhfaSection[] = [
     ]
   },
   {
-    title: 'الإدغام', heading: false,
+    title: 'الإدغام',
     verses: [
       'وَالثَّانِ إِدْغَامٌ بِسِتَّةٍ أَتَتْ * فِي يَرْمُلُونَ عِنْدَهُمْ قَدْ ثَبَتَتْ',
       'لَكِنَّهَا قِسْمَانِ قِسْمٌ يُدْغَمَا * فِيهِ بِغُنَّةٍ بِيَنْمُو عُلِمَا',
@@ -40,11 +37,11 @@ export const TUHFA: TuhfaSection[] = [
     ]
   },
   {
-    title: 'الإقلاب', heading: false,
+    title: 'الإقلاب',
     verses: ['وَالثَّالِثُ الْإِقْلَابُ عِنْدَ الْبَاءِ * مِيمًا بِغُنَّةٍ مَعَ الْإِخْفَاءِ']
   },
   {
-    title: 'الإخفاء', heading: false,
+    title: 'الإخفاء',
     verses: [
       'وَالرَّابِعُ الْإِخْفَاءُ عِنْدَ الْفَاضِلِ * مِنَ الْحُرُوفِ وَاجِبٌ لِلْفَاضِلِ',
       'فِي خَمْسَةٍ مِنْ بَعْدِ عَشْرٍ رَمْزُهَا * فِي كِلْمِ هَذَا الْبَيْتِ قَدْ ضَمَّنْتُهَا',
@@ -52,11 +49,11 @@ export const TUHFA: TuhfaSection[] = [
     ]
   },
   {
-    title: 'الميم والنون المشددتان', heading: true,
+    title: 'الميم والنون المشددتان',
     verses: ['وَغُنَّ مِيمًا ثُمَّ نُونًا شُدِّدَا * وَسَمِّ كُلًّا حَرْفَ غُنَّةٍ بَدَا']
   },
   {
-    title: 'أحكام الميم الساكنة', heading: true,
+    title: 'أحكام الميم الساكنة',
     verses: [
       'وَالْمِيمُ إِنْ تَسْكُنْ تَجِي قَبْلَ الْهِجَا * لَا أَلِفٍ لَيِّنَةٍ لِذِي الْحِجَا',
       'أَحْكَامُهَا ثَلَاثَةٌ لِمَنْ ضَبَطْ * إِخْفَاءٌ ادْغَامٌ وَإِظْهَارٌ فَقَطْ',
@@ -67,7 +64,7 @@ export const TUHFA: TuhfaSection[] = [
     ]
   },
   {
-    title: 'لام أل ولام الفعل', heading: true,
+    title: 'لام أل ولام الفعل',
     verses: [
       'لِلَامِ أَلْ حَالَانِ قَبْلَ الْأَحْرُفِ * أُولَاهُمَا إِظْهَارُهَا فَلْتَعْرِفِ',
       'قَبْلَ ارْبَعٍ مَعْ عَشْرَةٍ خُذْ عِلْمَهُ * مِنِ ابْغِ حَجَّكَ وَخَفْ عَقِيمَهُ',
@@ -78,7 +75,7 @@ export const TUHFA: TuhfaSection[] = [
     ]
   },
   {
-    title: 'المثلين والمتقاربين والمتجانسين', heading: true,
+    title: 'المثلين والمتقاربين والمتجانسين',
     verses: [
       'إِنْ فِي الصِّفَاتِ وَالْمَخَارِجِ اتَّفَقْ * حَرْفَانِ فَالْمِثْلَانِ فِيهِمَا أَحَقْ',
       'وَإِنْ يَكُونَا مَخْرَجًا تَقَارَبَا * وَفِي الصِّفَاتِ اخْتَلَفَا يُلَقَّبَا',
@@ -88,7 +85,7 @@ export const TUHFA: TuhfaSection[] = [
     ]
   },
   {
-    title: 'أقسام المد', heading: true,
+    title: 'أقسام المد',
     verses: [
       'وَالْمَدُّ أَصْلِيٌّ وَفَرْعِيٌّ لَهُ * وَسَمِّ أَوَّلًا طَبِيعِيًّا وَهُو',
       'مَا لَا تَوَقُّفٌ لَهُ عَلَى سَبَبْ * وَلَا بِدُونِهِ الْحُرُوفُ تُجْتَلَبْ',
@@ -100,7 +97,7 @@ export const TUHFA: TuhfaSection[] = [
     ]
   },
   {
-    title: 'أحكام المد', heading: true,
+    title: 'أحكام المد',
     verses: [
       'لِلْمَدِّ أَحْكَامٌ ثَلَاثَةٌ تَدُومْ * وَهْيَ الْوُجُوبُ وَالْجَوَازُ وَاللُّزُومْ',
       'فَوَاجِبٌ إِنْ جَاءَ هَمْزٌ بَعْدَ مَدْ * فِي كِلْمَةٍ وَذَا بِمُتَّصِلْ يُعَدْ',
@@ -111,7 +108,7 @@ export const TUHFA: TuhfaSection[] = [
     ]
   },
   {
-    title: 'أقسام المد اللازم', heading: true,
+    title: 'أقسام المد اللازم',
     verses: [
       'أَقْسَامُ لَازِمٍ لَدَيْهِمْ أَرْبَعَهْ * وَتِلْكَ كِلْمِيٌّ وَحَرْفِيٌّ مَعَهْ',
       'كِلَاهُمَا مُخَفَّفٌ مُثَقَّلُ * فَهَذِهِ أَرْبَعَةٌ تُفَصَّلُ',
@@ -126,7 +123,7 @@ export const TUHFA: TuhfaSection[] = [
     ]
   },
   {
-    title: 'الخاتمة', heading: true,
+    title: 'الخاتمة',
     verses: [
       'وَتَمَّ ذَا النَّظْمُ بِحَمْدِ اللَّهِ * عَلَى تَمَامِهِ بِلَا تَنَاهِي',
       'أَبْيَاتُهُ نَدٌّ بَدَا لِذِي النُّهَى * تَارِيخُهَا بُشْرَى لِمَنْ يُتْقِنُهَا',
@@ -139,38 +136,21 @@ export const TUHFA: TuhfaSection[] = [
 export interface Verse {
   a: string
   b: string
-  /** [بداية الشطر الأول، بداية التاني، نهاية البيت] بالثواني */
-  time: [number, number, number] | null
+  /** بداية كل كلمة بالثواني (الشطرين ورا بعض)، وآخر رقم نهاية البيت */
+  times: number[] | null
 }
 
-/** السطر في قاعدة البيانات: «شطر * شطر» أو «شطر * شطر @ 12.3 16.1 20.4» */
-export function parseVerse(line: string): Verse {
-  const [text, times] = line.split('@')
-  const [a, b] = text.split('*').map((x) => x.trim())
-  const n = (times ?? '').trim().split(/\s+/).map(Number)
-  const ok = n.length === 3 && n.every(Number.isFinite) && n[0] < n[1] && n[1] < n[2]
-  return { a, b: b ?? '', time: ok ? (n as [number, number, number]) : null }
+const split = (line: string) => {
+  const [a, b] = line.split('*').map((x) => x.trim())
+  return { a, b: b ?? '' }
 }
+const indexOf = (lesson: { title_ar: string }) => TUHFA.findIndex((s) => s.title === lesson.title_ar)
 
-/** أبيات الدرس: المتن المراجَع من هنا، إلا لو اللي في قاعدة البيانات متظبط عليه الصوت */
+export const lessonAudio = (lesson: { title_ar: string }): string | undefined => TUHFA_AUDIO[indexOf(lesson)]?.src
+
+/** دروس المتن الأصلية أبياتها وصوتها من هنا. أي درس جديد تضيفه الإدارة بياخد أبياته من قاعدة البيانات */
 export function lessonVerses(lesson: { title_ar: string; verses: string | null }): Verse[] {
-  const db = (lesson.verses ?? '').split('\n').map((v) => v.trim()).filter(Boolean).map(parseVerse)
-  if (db.length && db.every((v) => v.time)) return db
-  return TUHFA.find((s) => s.title === lesson.title_ar)?.verses.map(parseVerse) ?? db
-}
-
-const letters = (w: string) => w.replace(/[^\u0621-\u064A]/g, '').length + 1
-
-/** رقم الكلمة اللي بتتقال دلوقتي في الشطر، حسب طول كل كلمة */
-export function wordAt(half: string, start: number, end: number, now: number) {
-  const words = half.split(/\s+/)
-  if (now < start) return -1
-  const p = (now - start) / ((end - start) * 0.94)
-  const total = words.reduce((s, w) => s + letters(w), 0)
-  let sum = 0
-  for (let i = 0; i < words.length; i++) {
-    sum += letters(words[i])
-    if (p < sum / total) return i
-  }
-  return words.length
+  const i = indexOf(lesson)
+  if (i >= 0) return TUHFA[i].verses.map((v, k) => ({ ...split(v), times: TUHFA_AUDIO[i].verses[k] }))
+  return (lesson.verses ?? '').split('\n').map((v) => v.trim()).filter(Boolean).map((v) => ({ ...split(v), times: null }))
 }

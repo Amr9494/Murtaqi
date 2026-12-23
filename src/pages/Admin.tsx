@@ -2,12 +2,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useI18n } from '../lib/i18n'
 import type { Learner, Profile, TajweedLesson, TajweedQuestion } from '../lib/types'
-import { lessonVerses } from '../lib/tuhfa'
+import { lessonAudio, lessonVerses } from '../lib/tuhfa'
 import Avatar from '../components/Avatar'
 import { Btn, Card, Empty, Field, Modal, Spinner, TopBar } from '../components/ui'
 import { Stat } from './Family'
 import PasswordResetButton from '../components/PasswordReset'
-import TuhfaSync from '../components/TuhfaSync'
 import TeacherCode from '../components/TeacherCode'
 
 type Tab = 'teachers' | 'students' | 'tajweed'
@@ -232,7 +231,6 @@ function TajweedEditor() {
   const [questions, setQuestions] = useState<TajweedQuestion[]>([])
   const [editL, setEditL] = useState<Partial<TajweedLesson> | null>(null)
   const [editQ, setEditQ] = useState<Partial<TajweedQuestion> | null>(null)
-  const [sync, setSync] = useState(false)
 
   const load = async () => {
     const [l, q] = await Promise.all([supabase.from('tajweed_lessons').select('*').order('position'), supabase.from('tajweed_questions').select('*').order('created_at')])
@@ -296,15 +294,7 @@ function TajweedEditor() {
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-2">
-        <Btn variant="success" onClick={() => setSync(true)}>
-          🎙️ {t('syncTitle')}
-        </Btn>
-        <Btn onClick={() => setEditL({ position: lessons.length + 1 })}>+ {t('addLesson')}</Btn>
-      </div>
-      <Modal open={sync} onClose={() => setSync(false)} title={t('syncTitle')}>
-        <TuhfaSync lessons={lessons} onSaved={load} />
-      </Modal>
+      <Btn onClick={() => setEditL({ position: lessons.length + 1 })}>+ {t('addLesson')}</Btn>
       {lessons.map((l) => {
         const qs = questions.filter((q) => q.lesson_id === l.id)
         return (
@@ -313,7 +303,7 @@ function TajweedEditor() {
               <span className="grid h-8 w-8 place-items-center rounded-full bg-emerald-100 font-bold text-emerald-700">{l.position}</span>
               <b className="flex-1">{lang === 'ar' ? l.title_ar : l.title_en}</b>
               <span className="text-xs text-slate-500">
-                {lessonVerses(l).every((v) => v.time) ? '🔊 ' : ''}
+                {lessonAudio(l) ? '🔊 ' : ''}
                 {lessonVerses(l).length} {t('verses')} · {qs.length} {t('questions')}
               </span>
               <Btn variant="ghost" onClick={() => setEditL(l)}>
@@ -348,10 +338,14 @@ function TajweedEditor() {
               {t('summaryEn')}
               <textarea className={area} rows={2} dir="ltr" value={editL.summary_en ?? ''} onChange={(e) => setEditL({ ...editL, summary_en: e.target.value })} />
             </label>
-            <label className="block text-sm font-semibold">
-              {t('verses')} <span className="font-normal text-slate-500">({t('versesHint')})</span>
-              <textarea className={`${area} font-quran text-lg`} rows={6} dir="rtl" value={editL.verses ?? ''} onChange={(e) => setEditL({ ...editL, verses: e.target.value })} />
-            </label>
+            {editL.title_ar && lessonAudio({ title_ar: editL.title_ar }) ? (
+              <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">🔊 {t('versesFixed')}</p>
+            ) : (
+              <label className="block text-sm font-semibold">
+                {t('verses')} <span className="font-normal text-slate-500">({t('versesHint')})</span>
+                <textarea className={`${area} font-quran text-lg`} rows={6} dir="rtl" value={editL.verses ?? ''} onChange={(e) => setEditL({ ...editL, verses: e.target.value })} />
+              </label>
+            )}
             <div className="flex gap-2">
               <Btn className="flex-1" onClick={saveLesson}>
                 {t('save')}

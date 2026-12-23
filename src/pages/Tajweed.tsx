@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useI18n } from '../lib/i18n'
 import type { TajweedLesson, TajweedProgress, TajweedQuestion } from '../lib/types'
-import { lessonVerses } from '../lib/tuhfa'
+import { lessonAudio, lessonVerses } from '../lib/tuhfa'
 import VersePlayer from '../components/VersePlayer'
 import { Btn, Empty, Spinner, Stars } from '../components/ui'
 
@@ -148,7 +148,7 @@ export function LessonPage() {
               {verses.length === 0 ? (
                 <p className="text-slate-500">{t('versesSoon')}</p>
               ) : (
-                <VersePlayer key={lesson.id} verses={verses} />
+                <VersePlayer key={lesson.id} verses={verses} src={lessonAudio(lesson)} />
               )}
               {verses.length > 0 && (
                 <Btn variant={pr?.verses_done ? 'success' : 'soft'} className="mt-4 w-full" onClick={markVerses}>

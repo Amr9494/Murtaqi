@@ -14,6 +14,7 @@ import { Btn, Card, Empty, Modal, Spinner, Stars, TopBar, formatDate } from '../
 import { Stat } from './Family'
 import { StickerAlbum, StickerPicker, giveSticker } from '../components/Stickers'
 import { CertificateList } from '../components/Certificates'
+import TajweedReport from '../components/TajweedReport'
 import BulkSurahs from '../components/BulkSurahs'
 import TeacherCode from '../components/TeacherCode'
 import PasswordResetButton from '../components/PasswordReset'
@@ -196,7 +197,7 @@ export function TeacherStudent() {
   const { profile } = useAuth()
   const nav = useNavigate()
   const d = useLearnerData(id)
-  const [tab, setTab] = useState<'journey' | 'sessions' | 'rewards' | 'notes'>('journey')
+  const [tab, setTab] = useState<'journey' | 'sessions' | 'tajweed' | 'rewards' | 'notes'>('journey')
   const [gift, setGift] = useState<string | null>(null)
   const [giftBusy, setGiftBusy] = useState(false)
   const [form, setForm] = useState<Partial<Session> | null>(null)
@@ -261,13 +262,13 @@ export function TeacherStudent() {
         </div>
 
         <div className="no-scrollbar flex gap-1 overflow-x-auto">
-          {(['journey', 'sessions', 'rewards', 'notes'] as const).map((k) => (
+          {(['journey', 'sessions', 'tajweed', 'rewards', 'notes'] as const).map((k) => (
             <button
               key={k}
               onClick={() => setTab(k)}
               className={`shrink-0 rounded-full px-4 py-1.5 text-sm font-bold ${tab === k ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600'}`}
             >
-              {k === 'journey' ? t('journey') : k === 'sessions' ? t('history') : k === 'rewards' ? '🎁 ' + t('rewardsAdult') : `${t('notes')} (${d.notes.length})`}
+              {k === 'journey' ? t('journey') : k === 'sessions' ? t('history') : k === 'tajweed' ? '🎧 ' + t('tajweed') : k === 'rewards' ? '🎁 ' + t('rewardsAdult') : `${t('notes')} (${d.notes.length})`}
             </button>
           ))}
         </div>
@@ -281,6 +282,7 @@ export function TeacherStudent() {
           </>
         )}
         {tab === 'sessions' && <SessionList sessions={d.sessions} onEdit={(s) => setForm(s)} />}
+        {tab === 'tajweed' && <TajweedReport learnerId={l.id} rewards={d.rewards} onChange={d.reload} />}
         {tab === 'rewards' && (
           <div className="space-y-4">
             <h2 className="text-lg font-extrabold">📜 {t('certificates')}</h2>
