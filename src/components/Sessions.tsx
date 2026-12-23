@@ -7,6 +7,7 @@ import type { Learner, Note, Session, SurahStatus } from '../lib/types'
 import { fetchHomework, settleHomework, NO_HOMEWORK, type Homework } from '../lib/homework'
 import { computeProgress, groupScore, groupSessions, starsFor, daysSince, type SurahProgress } from '../lib/progress'
 import { fetchAllSessions, fetchRewards, NO_REWARDS } from '../lib/data'
+import { isGrown } from '../lib/age'
 import SurahGrid from './SurahGrid'
 import { StickerPicker, giveSticker } from './Stickers'
 import { Btn, Stars, Empty, formatDate, ProgressBar, Modal } from './ui'
@@ -340,7 +341,7 @@ export function SessionForm({
           className="w-full rounded-xl border border-slate-200 p-2"
         />
       </label>
-      {rewards.ready && (
+      {rewards.ready && !isGrown(learner) && (
         <div>
           <span className="mb-1 block text-sm font-semibold text-slate-700">🎁 {t('stickerGive')}</span>
           <StickerPicker rewards={rewards} value={sticker} onChange={setSticker} />

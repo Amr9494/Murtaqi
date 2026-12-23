@@ -1,3 +1,4 @@
+import { useGrown } from '../lib/age'
 import { useEffect, useState, type ReactNode, type ButtonHTMLAttributes, type InputHTMLAttributes } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useI18n, APP_NAME } from '../lib/i18n'
@@ -71,6 +72,7 @@ export const Spinner = () => {
 }
 
 export function Stars({ n, size = 16 }: { n: number; size?: number }) {
+  if (useGrown()) return null
   return (
     <span className="inline-flex" style={{ fontSize: size }} aria-label={`${n} stars`}>
       {[0, 1, 2].map((i) => (

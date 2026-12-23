@@ -17,6 +17,8 @@ import { HomeworkCard } from '../components/Homework'
 import { DemoBar } from '../components/Explore'
 import { isDemo } from '../lib/demo'
 import Celebrate from '../components/Celebrate'
+import { clearWorlds, GrownContext, isGrown, useGrown } from '../lib/age'
+import StudentHome from './Student'
 import TajweedJourney from './Tajweed'
 
 type Tab = 'journey' | 'review' | 'tajweed' | 'rewards' | 'me'
@@ -33,6 +35,12 @@ export default function KidHome() {
   if (d.loading) return <Spinner />
   if (!d.learner) return <Empty>{t('error')}</Empty>
   const l = d.learner
+  if (isGrown(l))
+    return (
+      <GrownContext.Provider value>
+        <StudentHome d={d} />
+      </GrownContext.Provider>
+    )
   const w = getWorld(l.world)
   const rank = currentRank(d.sessions)
   const lvlPct = ((d.stats.xp - d.stats.prevLevelXp) / (d.stats.nextLevelXp - d.stats.prevLevelXp)) * 100
@@ -152,7 +160,7 @@ export default function KidHome() {
             </section>
             <section className="rounded-3xl bg-white p-4 shadow-sm">
               <h2 className="mb-3 text-lg font-extrabold">{t('chooseWorld')}</h2>
-              <WorldPicker value={l.world} onChange={(world) => saveLearner({ world, juz_worlds: {} })} />
+              <WorldPicker value={l.world} onChange={(world) => saveLearner({ world, juz_worlds: clearWorlds(l) })} />
             </section>
           </div>
         )}
@@ -185,8 +193,9 @@ export default function KidHome() {
   )
 }
 
-function ReviewTab({ d, onSurah }: { d: ReturnType<typeof useLearnerData>; onSurah: (n: number) => void }) {
+export function ReviewTab({ d, onSurah }: { d: ReturnType<typeof useLearnerData>; onSurah: (n: number) => void }) {
   const { t, lang } = useI18n()
+  const grown = useGrown()
   const mem = [...d.progress.values()]
     .filter((p) => p.memorized)
     .map((p) => ({ p, strength: memoryStrength(p, d.sessions) }))
@@ -194,7 +203,8 @@ function ReviewTab({ d, onSurah }: { d: ReturnType<typeof useLearnerData>; onSur
 
   return (
     <div className="space-y-4">
-      <h2 className="text-lg font-extrabold">🔁 {t('reviewSuggest')}</h2>
+      <h2 className="text-lg font-extrabold">{!grown && '🔁 '}
+        {t('reviewSuggest')}</h2>
       {mem.length === 0 ? (
         <Empty>{t('noMemorizedYet')}</Empty>
       ) : (
@@ -206,7 +216,7 @@ function ReviewTab({ d, onSurah }: { d: ReturnType<typeof useLearnerData>; onSur
             const col = strength > 75 ? '#10b981' : strength > 45 ? '#f59e0b' : '#f43f5e'
             return (
               <button key={p.n} onClick={() => onSurah(p.n)} className="flex items-center gap-3 rounded-2xl bg-white p-3 text-start shadow-sm">
-                <span className="text-3xl">{plant}</span>
+                {grown ? <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: col }} /> : <span className="text-3xl">{plant}</span>}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between">
                     <b>{lang === 'ar' ? s.ar : s.en}</b>

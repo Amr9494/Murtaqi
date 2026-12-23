@@ -4,6 +4,7 @@ import { APP_NAME, useI18n, type Lang } from '../lib/i18n'
 import { surahName } from '../lib/quran'
 import type { Cert } from '../lib/certificates'
 import type { Learner } from '../lib/types'
+import { learnerAvatar } from '../lib/age'
 import Avatar from './Avatar'
 import { Btn, Empty, Modal } from './ui'
 
@@ -206,7 +207,7 @@ export function CertificateView({
   return (
     <div className="space-y-3">
       <span ref={holder} className="hidden">
-        <Avatar id={learner.avatar} size={272} />
+        <Avatar id={learnerAvatar(learner)} size={272} />
       </span>
       <canvas ref={canvas} width={W} height={H} role="img" aria-label={`${shown} · ${certTitle(cert, lang)}`} className="w-full rounded-2xl shadow-lg" />
       {canEdit && (

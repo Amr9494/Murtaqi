@@ -1,4 +1,5 @@
 import StudentStats from '../components/StudentStats'
+import { GrownContext, isGrown, learnerAvatar } from '../lib/age'
 import { HomeworkCard } from '../components/Homework'
 import { CertificateList } from '../components/Certificates'
 import { useCallback, useEffect, useState } from 'react'
@@ -118,7 +119,7 @@ export function WhoIsReading() {
             {learners.map((l) => (
               <button key={l.id} onClick={() => nav(`/kid/${l.id}`)} className="group flex flex-col items-center gap-2">
                 <div className="rounded-full bg-white p-1.5 shadow-lg transition group-hover:scale-105 group-active:scale-95">
-                  <Avatar id={l.avatar} size={120} />
+                  <Avatar id={learnerAvatar(l)} size={120} />
                 </div>
                 <span className="text-xl font-bold text-slate-800">{l.name}</span>
                 {l.status === 'pending' && l.teacher_id && (
@@ -232,9 +233,10 @@ function ChildPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
   const lvlPct = ((d.stats.xp - d.stats.prevLevelXp) / (d.stats.nextLevelXp - d.stats.prevLevelXp)) * 100
 
   return (
+    <GrownContext.Provider value={isGrown(l)}>
     <Card className="!p-0 overflow-hidden">
       <div className="flex flex-wrap items-center gap-3 bg-gradient-to-l from-indigo-50 to-white p-4">
-        <Avatar id={l.avatar} size={64} />
+        <Avatar id={learnerAvatar(l)} size={64} />
         <div className="min-w-0 flex-1">
           <div className="text-xl font-extrabold">{l.name}</div>
           <div className="text-sm text-slate-500">
@@ -257,7 +259,7 @@ function ChildPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
         </div>
       </div>
       <div className="grid grid-cols-2 gap-2 p-4 sm:grid-cols-4">
-        <Stat label={t('level')} value={`${d.stats.level}`} sub={<ProgressBar value={lvlPct} h={5} />} />
+        {isGrown(l) ? <Stat label={t('sessionsCount')} value={`${d.stats.sessions}`} /> : <Stat label={t('level')} value={`${d.stats.level}`} sub={<ProgressBar value={lvlPct} h={5} />} />}
         <Stat label={t('surahsMemorized')} value={`${d.stats.memorized}`} />
         <Stat label={t('ayahsMemorized')} value={`${d.stats.ayahsMemorized}`} />
         <Stat label={t('avgScore')} value={d.stats.avg == null ? '—' : d.stats.avg.toFixed(1)} />
@@ -300,6 +302,7 @@ function ChildPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
         />
       </Modal>
     </Card>
+    </GrownContext.Provider>
   )
 }
 

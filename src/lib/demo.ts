@@ -59,6 +59,11 @@ export const resetDemo = () => {
   db = seed()
 }
 
+/** شكل صفحة الطالب التجريبي: أطفال ولا كبار */
+export const setDemoGrown = (grown: boolean) => {
+  Object.assign(db.learners[0], { juz_worlds: grown ? { _look: 'grown' } : {} })
+}
+
 /** بيرجّع رد لو الطلب بتاع الطالب التجريبي، و null لو طلب حقيقي */
 export function demoFetch(input: RequestInfo | URL, init?: RequestInit): Response | null {
   const url = new URL(input instanceof Request ? input.url : String(input))

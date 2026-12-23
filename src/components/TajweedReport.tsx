@@ -77,7 +77,7 @@ export default function TajweedReport({ learnerId, rewards, onChange }: { learne
               </span>
             </span>
             <span className="text-xl" aria-hidden>
-              🎁
+              {rewards.ready ? '🎁' : '‹'}
             </span>
           </button>
         )

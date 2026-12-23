@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useI18n } from '../lib/i18n'
 import type { TajweedLesson, TajweedProgress, TajweedQuestion } from '../lib/types'
 import { lessonAudio, lessonVerses } from '../lib/tuhfa'
+import { GrownContext, useGrown } from '../lib/age'
 import { isDemo } from '../lib/demo'
 import VersePlayer from '../components/VersePlayer'
 import { Btn, Empty, Spinner, Stars } from '../components/ui'
@@ -34,6 +35,7 @@ const scoreStars = (pct: number) => (pct >= 90 ? 3 : pct >= 70 ? 2 : pct >= 50 ?
 export default function TajweedJourney({ learnerId }: { learnerId: string }) {
   const { t, lang } = useI18n()
   const nav = useNavigate()
+  const grown = useGrown()
   const { lessons, questions, progress } = useTajweed(learnerId)
   if (!lessons) return <Spinner />
   if (!lessons.length) return <Empty>{t('versesSoon')}</Empty>
@@ -57,7 +59,7 @@ export default function TajweedJourney({ learnerId }: { learnerId: string }) {
             <button
               key={les.id}
               disabled={!unlocked}
-              onClick={() => nav(`/kid/${learnerId}/tajweed/${les.id}`)}
+              onClick={() => nav(`/kid/${learnerId}/tajweed/${les.id}`, { state: { grown } })}
               className={`relative flex w-full items-center gap-3 rounded-2xl bg-white p-3 text-start shadow-sm transition ${unlocked ? 'hover:scale-[1.01]' : 'opacity-50'}`}
             >
               <span
@@ -86,6 +88,16 @@ export default function TajweedJourney({ learnerId }: { learnerId: string }) {
 
 // ================= صفحة الدرس + اللعبة =================
 export function LessonPage() {
+  // جاي من صفحة طالب كبير: من غير نجوم
+  const grown = !!(useLocation().state as { grown?: boolean } | null)?.grown
+  return (
+    <GrownContext.Provider value={grown}>
+      <Lesson />
+    </GrownContext.Provider>
+  )
+}
+
+function Lesson() {
   const { id, lessonId } = useParams()
   const { t, lang } = useI18n()
   const nav = useNavigate()

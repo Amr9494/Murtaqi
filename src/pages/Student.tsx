@@ -1,0 +1,204 @@
+import { useState, type ReactNode } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { learnerAvatar } from '../lib/age'
+import type { useLearnerData } from '../lib/data'
+import { isDemo } from '../lib/demo'
+import { useI18n } from '../lib/i18n'
+import { currentRank } from '../lib/progress'
+import { surahName, surahsByJuz } from '../lib/quran'
+import Avatar from '../components/Avatar'
+import Celebrate from '../components/Celebrate'
+import { CertificateList } from '../components/Certificates'
+import { DemoBar } from '../components/Explore'
+import { HomeworkCard } from '../components/Homework'
+import { SessionList, SurahSheet } from '../components/Sessions'
+import StudentStats from '../components/StudentStats'
+import { LangToggle, ProgressBar } from '../components/ui'
+import TajweedJourney from './Tajweed'
+import { ReviewTab } from './Kid'
+
+type Tab = 'home' | 'surahs' | 'review' | 'tajweed' | 'stats'
+
+const ICONS: Record<Tab, ReactNode> = {
+  home: <path d="M3 11.5 12 4l9 7.5M5.5 10v9.5h13V10" />,
+  surahs: <path d="M12 6.5C10 5 7 4.5 3.5 4.5v13c3.5 0 6.5.5 8.5 2 2-1.5 5-2 8.5-2v-13C17 4.5 14 5 12 6.5Zm0 0v13" />,
+  review: <path d="M4 12a8 8 0 0 1 14-5.3L20.5 9M20.5 4v5h-5M20 12a8 8 0 0 1-14 5.3L3.5 15M3.5 20v-5h5" />,
+  tajweed: <path d="M4.5 14v-2a7.5 7.5 0 0 1 15 0v2M4.5 14h3v5.5h-1.5A1.5 1.5 0 0 1 4.5 18Zm15 0h-3v5.5H18a1.5 1.5 0 0 0 1.5-1.5Z" />,
+  stats: <path d="M4 4v16h16M7.5 15l4-4.5 3 2.5 5-6" />
+}
+
+/** صفحة الطالب الكبير (15 سنة وطالع): نفس البيانات والإمكانيات، بشكل هادي */
+export default function StudentHome({ d }: { d: ReturnType<typeof useLearnerData> }) {
+  const { t, lang } = useI18n()
+  const nav = useNavigate()
+  const l = d.learner!
+  const [tab, setTab] = useState<Tab>('home')
+  const [openSurah, setOpenSurah] = useState<number | null>(null)
+  const groups = surahsByJuz(l.direction)
+  const [juz, setJuz] = useState(() => (groups.find((g) => g.surahs.some((s) => !d.progress.get(s.n)?.memorized)) ?? groups[0]).juz)
+  const rank = currentRank(d.sessions)
+  const done = (g: (typeof groups)[number]) => g.surahs.filter((s) => d.progress.get(s.n)?.memorized).length
+  const active = groups.filter((g) => g.juz === juz || g.surahs.some((s) => d.progress.get(s.n)?.started)).slice(0, 4)
+  const group = groups.find((g) => g.juz === juz) ?? groups[0]
+
+  const tabs: { k: Tab; label: string }[] = [
+    { k: 'home', label: t('home') },
+    { k: 'surahs', label: t('surahsTab') },
+    { k: 'review', label: t('review') },
+    { k: 'tajweed', label: t('tajweed') },
+    { k: 'stats', label: t('statistics') }
+  ]
+  const fact = (value: ReactNode, label: string) => (
+    <div>
+      <div className="text-2xl font-extrabold">{value}</div>
+      <div className="text-xs text-slate-300">{label}</div>
+    </div>
+  )
+
+  return (
+    <div className="min-h-screen bg-slate-50 pb-24">
+      <header className="bg-slate-900 px-4 pb-5 pt-4 text-white">
+        <div className="mx-auto max-w-3xl">
+          <div className="flex items-center justify-between">
+            <button onClick={() => nav(isDemo(l.id) ? '/' : '/family')} className="rounded-lg bg-white/10 px-3 py-1 text-sm font-semibold">
+              ↩ {t('back')}
+            </button>
+            <LangToggle light />
+          </div>
+          <div className="mt-4 flex items-center gap-3">
+            <Avatar id={learnerAvatar(l)} size={56} />
+            <div className="min-w-0">
+              <h1 className="truncate text-2xl font-extrabold leading-normal">{l.name}</h1>
+              {d.teacher && (
+                <div className="text-sm text-slate-300">
+                  {t('teacherLabel')}: {d.teacher.display_name}
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="mt-4 grid grid-cols-3 gap-3 border-t border-white/10 pt-3 text-center">
+            {fact(d.stats.memorized, t('surahsMemorized'))}
+            {fact(d.stats.ayahsMemorized, t('ayahsMemorized'))}
+            {fact(d.stats.avg == null ? '—' : d.stats.avg.toFixed(1), t('avgScore'))}
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-3xl space-y-4 px-4 pt-4">
+        {isDemo(l.id) && <DemoBar kid grown onReset={d.reload} />}
+
+        {tab === 'home' && (
+          <>
+            {d.homework.list.map((h) => (
+              <HomeworkCard key={h.kind + h.surahs.join()} hw={h} data={d.homework} canTick onChange={d.reload} />
+            ))}
+            <section className="rounded-2xl border border-slate-200 bg-white p-4">
+              <div className="text-sm text-slate-500">{t('lastPoint')}</div>
+              <div className="text-xl font-extrabold">{rank ? `${lang === 'ar' ? 'سورة ' : ''}${surahName(rank.surah.n, lang)} · ${t('ayah')} ${rank.ayah}` : '—'}</div>
+              {d.stats.bestStreak > 1 && <div className="mt-1 text-sm text-slate-600">🔥 {t('bestStreak', { n: d.stats.bestStreak })}</div>}
+            </section>
+            <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
+              <h2 className="font-extrabold">{t('juzProgress')}</h2>
+              {active.map((g) => (
+                <button
+                  key={g.juz}
+                  onClick={() => {
+                    setJuz(g.juz)
+                    setTab('surahs')
+                  }}
+                  className="block w-full text-start"
+                >
+                  <span className="mb-1 flex justify-between text-sm font-semibold">
+                    <span>
+                      {t('juz')} {g.juz}
+                    </span>
+                    <span className="text-slate-500" dir="ltr">
+                      {done(g)}/{g.surahs.length}
+                    </span>
+                  </span>
+                  <ProgressBar value={(done(g) / g.surahs.length) * 100} color="#0f766e" />
+                </button>
+              ))}
+            </section>
+            <h2 className="font-extrabold">{t('latest')}</h2>
+            <SessionList sessions={d.sessions} limit={5} />
+          </>
+        )}
+
+        {tab === 'surahs' && (
+          <>
+            <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
+              {groups.map((g) => (
+                <button
+                  key={g.juz}
+                  aria-pressed={g.juz === juz}
+                  onClick={() => setJuz(g.juz)}
+                  className={`shrink-0 rounded-lg border px-3 py-1.5 text-sm font-bold ${g.juz === juz ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-600'}`}
+                >
+                  {t('juz')} {g.juz}
+                  <span className="block text-[11px] font-medium opacity-75" dir="ltr">
+                    {done(g)}/{g.surahs.length}
+                  </span>
+                </button>
+              ))}
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {group.surahs.map((s) => {
+                const p = d.progress.get(s.n)!
+                return (
+                  <button key={s.n} onClick={() => setOpenSurah(s.n)} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 text-start">
+                    <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg text-sm font-bold ${p.memorized ? 'bg-teal-700 text-white' : 'bg-slate-100 text-slate-500'}`}>{p.memorized ? '✓' : s.n}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex justify-between">
+                        <b>{surahName(s.n, lang)}</b>
+                        <span className="text-xs text-slate-500">
+                          {s.ayahs} {t('ayah')}
+                        </span>
+                      </span>
+                      {!p.memorized && p.percent > 0 && <ProgressBar value={p.percent} color="#0f766e" h={5} />}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </>
+        )}
+
+        {tab === 'review' && <ReviewTab d={d} onSurah={setOpenSurah} />}
+        {tab === 'tajweed' && <TajweedJourney learnerId={l.id} />}
+        {tab === 'stats' && (
+          <>
+            <StudentStats sessions={d.sessions} certs={d.certs} />
+            {d.certs.length > 0 && (
+              <details className="rounded-2xl border border-slate-200 bg-white p-4">
+                <summary className="cursor-pointer font-extrabold">
+                  {t('certificates')} ({d.certs.length})
+                </summary>
+                <div className="mt-3">
+                  <CertificateList certs={d.certs} learner={l} teacher={d.teacher?.display_name} certName={d.rewards.certName} />
+                </div>
+              </details>
+            )}
+          </>
+        )}
+      </main>
+
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)]">
+        <div className="mx-auto grid max-w-3xl grid-cols-5">
+          {tabs.map((x) => (
+            <button key={x.k} aria-current={tab === x.k} onClick={() => setTab(x.k)} className={`flex flex-col items-center gap-0.5 py-2 text-xs font-bold ${tab === x.k ? 'text-slate-900' : 'text-slate-400'}`}>
+              <svg viewBox="0 0 24 24" width={24} height={24} fill="none" stroke="currentColor" strokeWidth={tab === x.k ? 2.2 : 1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                {ICONS[x.k]}
+              </svg>
+              {x.label}
+            </button>
+          ))}
+        </div>
+      </nav>
+
+      {/* الشهادة بس، من غير هدايا */}
+      <Celebrate learner={l} teacher={d.teacher?.display_name} rewards={{ ...d.rewards, stickers: [] }} certs={d.certs} />
+      <SurahSheet n={openSurah} progress={d.progress} sessions={d.sessions} onClose={() => setOpenSurah(null)} />
+    </div>
+  )
+}

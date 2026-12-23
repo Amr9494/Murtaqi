@@ -522,6 +522,16 @@ export function parseAvatar(id: string) {
 }
 
 export default function Avatar({ id, size = 64, ring, className = '' }: { id: string; size?: number; ring?: string; className?: string }) {
+  // الطلاب الكبار: أول حرف من الاسم
+  if (id.startsWith('ini:'))
+    return (
+      <svg viewBox="0 0 100 100" width={size} height={size} className={className} style={{ borderRadius: '50%', boxShadow: ring ? `0 0 0 3px ${ring}` : undefined, flexShrink: 0 }} aria-hidden>
+        <circle cx={50} cy={50} r={50} fill="#0f766e" />
+        <text x={50} y={66} textAnchor="middle" fontSize={46} fontWeight={800} fill="#fff" fontFamily="'Baloo Bhaijaan 2', system-ui, sans-serif">
+          {id.slice(4)}
+        </text>
+      </svg>
+    )
   const { arch, color, skin } = parseAvatar(id)
   const def = ARCH[arch]
   const clipId = `av-${arch}-${color}-${skin}`

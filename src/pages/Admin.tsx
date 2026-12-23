@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { useI18n } from '../lib/i18n'
 import type { Learner, Profile, TajweedLesson, TajweedQuestion } from '../lib/types'
 import { lessonAudio, lessonVerses } from '../lib/tuhfa'
+import { learnerAvatar } from '../lib/age'
 import Avatar from '../components/Avatar'
 import { Btn, Card, Empty, Field, Modal, Spinner, TopBar } from '../components/ui'
 import { Stat } from './Family'
@@ -217,7 +218,7 @@ export default function AdminHome() {
             ) : (
               learners.map((l) => (
                 <div key={l.id} className="flex flex-wrap items-center gap-2 border-t border-slate-100 py-2 first:border-0">
-                  <Avatar id={l.avatar} size={40} />
+                  <Avatar id={learnerAvatar(l)} size={40} />
                   <div className="min-w-0 flex-1">
                     <button onClick={() => nav(`/teacher/s/${l.id}`)} className="font-bold text-indigo-700 underline underline-offset-4">
                       {l.name}

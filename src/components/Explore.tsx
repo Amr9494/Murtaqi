@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { DEMO_ID, resetDemo } from '../lib/demo'
+import { DEMO_ID, resetDemo, setDemoGrown } from '../lib/demo'
 import { useI18n, type TKey } from '../lib/i18n'
 import { TUHFA, lessonAudio, lessonVerses } from '../lib/tuhfa'
 import VersePlayer from './VersePlayer'
@@ -45,7 +45,7 @@ export function ExplorePanel({ steps = false, narrow = false }: { steps?: boolea
 }
 
 /** شريط فوق صفحات الطالب التجريبي */
-export function DemoBar({ kid = false, onReset }: { kid?: boolean; onReset: () => void }) {
+export function DemoBar({ kid = false, grown = false, onReset }: { kid?: boolean; grown?: boolean; onReset: () => void }) {
   const { t } = useI18n()
   const nav = useNavigate()
   return (
@@ -53,6 +53,16 @@ export function DemoBar({ kid = false, onReset }: { kid?: boolean; onReset: () =
       <span className="min-w-[12rem] flex-1 font-semibold leading-6">🧪 {t('demoBar')}</span>
       <Btn variant="soft" className="!bg-white !py-1.5" onClick={() => nav(kid ? `/teacher/s/${DEMO_ID}` : `/kid/${DEMO_ID}`)}>
         {t(kid ? 'demoSeeTeacher' : 'demoSeeKid')}
+      </Btn>
+      <Btn
+        variant="soft"
+        className="!bg-white !py-1.5"
+        onClick={() => {
+          setDemoGrown(!grown)
+          onReset()
+        }}
+      >
+        {t(grown ? 'demoLookKid' : 'demoLookGrown')}
       </Btn>
       <Btn
         variant="ghost"

@@ -7,6 +7,7 @@ import { useLearnerData } from '../lib/data'
 import type { Learner, Profile, Session } from '../lib/types'
 import { currentRank, starsFor } from '../lib/progress'
 import { surah, surahName } from '../lib/quran'
+import { GrownContext, isGrown, learnerAge, learnerAvatar } from '../lib/age'
 import Avatar from '../components/Avatar'
 import JourneyMap from '../components/JourneyMap'
 import { NotesThread, SessionForm, SessionList, SurahSheet } from '../components/Sessions'
@@ -120,7 +121,7 @@ export function TeacherHome() {
             <div className="space-y-2">
               {pending.map((l) => (
                 <div key={l.id} className="flex items-center gap-3 rounded-2xl bg-white p-2">
-                  <Avatar id={l.avatar} size={44} />
+                  <Avatar id={learnerAvatar(l)} size={44} />
                   <div className="flex-1">
                     <div className="font-bold">{l.name}</div>
                     <div className="text-xs text-slate-500">
@@ -157,13 +158,13 @@ export function TeacherHome() {
               return (
                 <Card key={l.id} className="flex items-center gap-3 !p-3">
                   <button onClick={() => nav(`/teacher/s/${l.id}`)} className="flex min-w-0 flex-1 items-center gap-3 text-start">
-                    <Avatar id={l.avatar} size={52} />
+                    <Avatar id={learnerAvatar(l)} size={52} />
                     <div className="min-w-0">
                       <div className="truncate font-bold">{l.name}</div>
                       <div className="truncate text-xs text-slate-500">{families[l.family_id]}</div>
                       {s ? (
                         <div className="truncate text-xs text-slate-500">
-                          {formatDate(s.session_date, lang)} · {surahName(s.surah, lang)} <Stars n={starsFor(s.score)} size={10} />
+                          {formatDate(s.session_date, lang)} · {surahName(s.surah, lang)} {isGrown(l) ? s.score != null && `${s.score}/10` : <Stars n={starsFor(s.score)} size={10} />}
                         </div>
                       ) : (
                         <div className="text-xs text-slate-400">{t('noSessions')}</div>
@@ -234,18 +235,24 @@ export function TeacherStudent() {
     d.reload()
   }
 
+  const grown = isGrown(l)
+  const rewards = grown ? { ...d.rewards, ready: false } : d.rewards
+
   return (
+    <GrownContext.Provider value={grown}>
     <div className="min-h-screen bg-slate-50">
       <TopBar title={l.name} />
       <main className="mx-auto max-w-4xl space-y-4 px-4 py-5">
         <button onClick={() => nav('/teacher')} className="text-sm text-indigo-600">
           ← {t('myStudents')}
         </button>
-        {isDemo(l.id) && <DemoBar onReset={d.reload} />}
+        {isDemo(l.id) && <DemoBar grown={grown} onReset={d.reload} />}
         <Card className="flex flex-wrap items-center gap-3">
-          <Avatar id={l.avatar} size={72} />
+          <Avatar id={learnerAvatar(l)} size={72} />
           <div className="min-w-0 flex-1">
-            <div className="text-2xl font-extrabold">{l.name}</div>
+            <div className="text-2xl font-extrabold">
+              {l.name} {learnerAge(l) != null && <span className="text-sm font-semibold text-slate-500">({t('ageYears', { n: learnerAge(l)! })})</span>}
+            </div>
             <div className="flex items-center gap-1 text-sm text-slate-500">
               {t('family')}: {family?.display_name}
               {family?.role === 'family' && !isDemo(l.id) && (profile?.role === 'owner' || family.requested_teacher_id === profile?.id) && (
@@ -290,7 +297,7 @@ export function TeacherStudent() {
               onClick={() => setTab(k)}
               className={`shrink-0 rounded-full px-4 py-1.5 text-sm font-bold ${tab === k ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600'}`}
             >
-              {k === 'journey' ? t('journey') : k === 'stats' ? '📈 ' + t('statistics') : k === 'sessions' ? t('history') : k === 'tajweed' ? '🎧 ' + t('tajweed') : k === 'rewards' ? '🎁 ' + t('rewardsAdult') : `${t('notes')} (${d.notes.length})`}
+              {k === 'journey' ? t('journey') : k === 'stats' ? '📈 ' + t('statistics') : k === 'sessions' ? t('history') : k === 'tajweed' ? '🎧 ' + t('tajweed') : k === 'rewards' ? (grown ? '📜 ' + t('certificates') : '🎁 ' + t('rewardsAdult')) : `${t('notes')} (${d.notes.length})`}
             </button>
           ))}
         </div>
@@ -314,13 +321,13 @@ export function TeacherStudent() {
           />
         )}
         {tab === 'stats' && <StudentStats sessions={d.sessions} certs={d.certs} />}
-        {tab === 'tajweed' && <TajweedReport learnerId={l.id} rewards={d.rewards} onChange={d.reload} />}
+        {tab === 'tajweed' && <TajweedReport learnerId={l.id} rewards={rewards} onChange={d.reload} />}
         {tab === 'rewards' && (
           <div className="space-y-4">
             <h2 className="text-lg font-extrabold">📜 {t('certificates')}</h2>
             <CertificateList certs={d.certs} learner={l} teacher={d.teacher?.display_name} certName={d.rewards.certName} canEdit onSaved={d.reload} />
-            <h2 className="pt-2 text-lg font-extrabold">🎁 {t('stickers')}</h2>
-            {d.rewards.ready ? (
+            {!grown && <h2 className="pt-2 text-lg font-extrabold">🎁 {t('stickers')}</h2>}
+            {grown ? null : d.rewards.ready ? (
               <>
                 <Card className="space-y-3">
                   <StickerPicker rewards={d.rewards} value={gift} onChange={setGift} />
@@ -421,5 +428,6 @@ export function TeacherStudent() {
         )}
       />
     </div>
+    </GrownContext.Provider>
   )
 }

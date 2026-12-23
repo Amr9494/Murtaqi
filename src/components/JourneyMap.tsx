@@ -3,6 +3,7 @@ import { surahsByJuz } from '../lib/quran'
 import type { SurahProgress } from '../lib/progress'
 import { world as getWorld } from '../lib/worlds'
 import { useI18n } from '../lib/i18n'
+import { learnerAvatar } from '../lib/age'
 import Avatar from './Avatar'
 import type { Learner } from '../lib/types'
 
@@ -151,7 +152,7 @@ export default function JourneyMap({ learner, progress, onSurah, onChangeWorld }
                     <animateTransform attributeName="transform" type="translate" values="0 0;0 -6;0 0" dur="2.4s" repeatCount="indefinite" />
                     <g transform={`translate(${x - 6} ${y - r - 18})`}>
                       <circle cx={16} cy={16} r={18} fill="#fff" />
-                      <Avatar id={learner.avatar} size={32} />
+                      <Avatar id={learnerAvatar(learner)} size={32} />
                     </g>
                   </g>
                 )}
