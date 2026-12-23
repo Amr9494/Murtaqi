@@ -13,6 +13,7 @@ import { NotesThread, SessionForm, SessionList, SurahSheet } from '../components
 import { Btn, Card, Empty, Modal, Spinner, Stars, TopBar, formatDate } from '../components/ui'
 import { Stat } from './Family'
 import TeacherCode from '../components/TeacherCode'
+import PasswordResetButton from '../components/PasswordReset'
 
 // اقتراح الحلقة الجاية: يكمّل من بعد آخر آية في نفس السورة
 function nextChunk(s?: Session): Partial<Session> | undefined {
@@ -189,6 +190,7 @@ export function TeacherHome() {
 export function TeacherStudent() {
   const { id } = useParams()
   const { t, lang } = useI18n()
+  const { profile } = useAuth()
   const nav = useNavigate()
   const d = useLearnerData(id)
   const [tab, setTab] = useState<'journey' | 'sessions' | 'notes'>('journey')
@@ -230,6 +232,9 @@ export function TeacherStudent() {
             <div className="text-2xl font-extrabold">{l.name}</div>
             <div className="flex items-center gap-1 text-sm text-slate-500">
               {t('family')}: {family?.display_name}
+              {family?.role === 'family' && (profile?.role === 'owner' || family.requested_teacher_id === profile?.id) && (
+                <PasswordResetButton userId={family.id} name={family.display_name} />
+              )}
             </div>
             {rank && (
               <div className="text-sm text-indigo-700">

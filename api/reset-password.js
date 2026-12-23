@@ -1,4 +1,4 @@
-// Vercel Serverless Function: المالك يغيّر كلمة سر مدرس (الأسر مالهاش كلمة سر، بتدخل بكود المدرس)
+// Vercel Serverless Function: المالك يغيّر كلمة سر أي حد، والمدرس يغيّر كلمة سر الأسر بتاعته بس
 // محتاجة متغيّر SUPABASE_SERVICE_ROLE_KEY في Vercel (سرّي — ما يتحطش في الواجهة أبداً)
 import { createClient } from '@supabase/supabase-js'
 
@@ -12,7 +12,7 @@ export default async function handler(req, res) {
   const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '')
   const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {}
   const { user_id, password } = body
-  if (!token || !user_id || !password || String(password).length < 6) return res.status(400).json({ error: 'bad_request' })
+  if (!token || !user_id || !password || String(password).trim().length < 6) return res.status(400).json({ error: 'bad_request' })
 
   const admin = createClient(url, serviceKey, { auth: { persistSession: false } })
 
@@ -26,10 +26,14 @@ export default async function handler(req, res) {
   ])
   if (!me || !target || me.status !== 'active') return res.status(403).json({ error: 'forbidden' })
 
-  if (me.role !== 'owner' || target.role === 'family') return res.status(403).json({ error: 'forbidden' })
+  const myFamily = me.role === 'teacher' && target.role === 'family' && target.requested_teacher_id === me.id
+  if (me.role !== 'owner' && !myFamily) return res.status(403).json({ error: 'forbidden' })
   if (target.role === 'owner' && target.id !== me.id) return res.status(403).json({ error: 'forbidden' })
 
-  const { error } = await admin.auth.admin.updateUserById(user_id, { password: String(password) })
+  const { error } = await admin.auth.admin.updateUserById(user_id, {
+    password: String(password).trim(),
+    app_metadata: { has_password: true, login_fails: null }
+  })
   if (error) return res.status(400).json({ error: error.message })
   return res.status(200).json({ ok: true })
 }

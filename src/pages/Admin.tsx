@@ -37,7 +37,7 @@ export default function AdminHome() {
     await supabase.from('profiles').update({ status }).eq('id', id)
     load()
   }
-  // الأسرة بتدخل بكود المدرس ده
+  // المدرس المسؤول عن الأسرة
   const setFamilyTeacher = async (id: string, teacherId: string) => {
     await supabase.from('profiles').update({ requested_teacher_id: teacherId || null }).eq('id', id)
     load()
@@ -160,6 +160,7 @@ export default function AdminHome() {
                       <b>{p.display_name}</b> <span className="text-xs text-slate-500" dir="auto">@{p.username}</span>
                       <div className="text-xs text-slate-500">{learners.filter((l) => l.family_id === p.id).map((l) => l.name).join('، ') || '—'}</div>
                     </div>
+                    <PasswordResetButton userId={p.id} name={p.display_name} />
                     <select
                       value={p.requested_teacher_id ?? ''}
                       onChange={(e) => setFamilyTeacher(p.id, e.target.value)}

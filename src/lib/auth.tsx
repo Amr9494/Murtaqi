@@ -7,9 +7,11 @@ interface AuthCtx {
   session: AuthSession | null
   profile: Profile | null
   loading: boolean
-  /** دخول (أو تسجيل أسرة جديدة): اسم المستخدم + كود المدرس — والمدرس بيكتب كلمة السر بتاعته مكان الكود */
-  signIn: (username: string, code: string) => Promise<string | null>
+  /** دخول أي حد: اسم المستخدم + كلمة السر */
+  signIn: (username: string, password: string) => Promise<string | null>
   signUpTeacher: (username: string, password: string, displayName: string) => Promise<string | null>
+  /** ولي أمر جديد: محتاج كود المدرس كمان، وبيستنى الموافقة */
+  signUpFamily: (username: string, password: string, teacherCode: string) => Promise<string | null>
   signOut: () => Promise<void>
   refreshProfile: () => Promise<void>
 }
@@ -66,9 +68,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => sub.subscription.unsubscribe()
   }, [loadProfile])
 
-  const signIn = (username: string, code: string) => callLogin({ username, code })
+  const signIn = (username: string, password: string) => callLogin({ username, password })
   const signUpTeacher = (username: string, password: string, displayName: string) =>
-    callLogin({ action: 'teacher-signup', username, code: password, display_name: displayName })
+    callLogin({ action: 'teacher-signup', username, password, display_name: displayName })
+  const signUpFamily = (username: string, password: string, teacherCode: string) =>
+    callLogin({ action: 'family-signup', username, password, teacher_code: teacherCode })
 
   const signOut = async () => {
     try {
@@ -79,7 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <Ctx.Provider value={{ session, profile, loading, signIn, signUpTeacher, signOut, refreshProfile: () => loadProfile(session?.user.id) }}>
+    <Ctx.Provider value={{ session, profile, loading, signIn, signUpTeacher, signUpFamily, signOut, refreshProfile: () => loadProfile(session?.user.id) }}>
       {children}
     </Ctx.Provider>
   )

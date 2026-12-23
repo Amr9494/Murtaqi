@@ -12,20 +12,33 @@ const PARADE = ['astronaut-1-2', 'hijab-5-1', 'football-2-3', 'dragon-2-0', 'owl
 
 export default function AuthPage() {
   const { t, lang } = useI18n()
-  const { signIn, signUpTeacher } = useAuth()
+  const { signIn, signUpTeacher, signUpFamily } = useAuth()
   const nav = useNavigate()
-  const [mode, setMode] = useState<'login' | 'teacher'>('login')
+  const [who, setWho] = useState<'teacher' | 'parent' | null>(null)
+  const [isNew, setIsNew] = useState(false)
   const [username, setUsername] = useState('')
-  const [code, setCode] = useState('')
+  const [password, setPassword] = useState('')
+  const [teacherCode, setTeacherCode] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+
+  const go = (w: typeof who, signup = false) => {
+    setWho(w)
+    setIsNew(signup)
+    setErr(null)
+    setPassword('')
+  }
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setErr(null)
     setBusy(true)
-    const r = mode === 'login' ? await signIn(username, code) : await signUpTeacher(username, code, displayName)
+    const r = !isNew
+      ? await signIn(username, password)
+      : who === 'teacher'
+        ? await signUpTeacher(username, password, displayName)
+        : await signUpFamily(username, password, teacherCode)
     setBusy(false)
     if (r) {
       const key = `err_${r}` as TKey
@@ -34,6 +47,8 @@ export default function AuthPage() {
     }
     nav('/')
   }
+
+  const title = who === 'teacher' ? t(isNew ? 'teacherSignup' : 'teacherLogin') : t(isNew ? 'parentSignup' : 'parentLogin')
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-indigo-700 via-violet-700 to-fuchsia-600">
@@ -58,54 +73,95 @@ export default function AuthPage() {
           ))}
         </div>
 
-        <form onSubmit={submit} className="space-y-4 rounded-3xl bg-white p-5 shadow-2xl">
-          <h2 className="text-center text-xl font-extrabold text-slate-800">{mode === 'login' ? t('enter') : '👨‍🏫 ' + t('teacherSignup')}</h2>
-          {!isConfigured && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{t('notConfigured')}</p>}
-
-          <Field
-            label={t('username')}
-            hint={t('usernameHint')}
-            value={username}
-            onChange={(e) => setUsername(e.target.value.replace(/\s/g, '_'))}
-            autoCapitalize="none"
-            autoCorrect="off"
-            autoComplete="username"
-            required
-          />
-          {mode === 'teacher' && <Field label={t('displayName')} value={displayName} onChange={(e) => setDisplayName(e.target.value)} required />}
-          <Field
-            label={mode === 'login' ? t('teacherCode') : t('password')}
-            hint={mode === 'login' ? t('codeHint') : t('passwordHint')}
-            type="password"
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-            dir="ltr"
-            required
-          />
-          {mode === 'login' && <p className="rounded-xl bg-indigo-50 p-3 text-sm leading-6 text-indigo-900">💡 {t('loginHelp')}</p>}
-          {mode === 'teacher' && <p className="text-xs text-slate-500">{t('teacherSignupHint')}</p>}
-          {err && <p className="rounded-xl bg-rose-50 p-2 text-sm text-rose-700">{err}</p>}
-          <Btn type="submit" disabled={busy || !isConfigured} className="w-full !py-3 text-lg">
-            {busy ? '...' : mode === 'login' ? t('enter') : t('signup')}
-          </Btn>
-          <div className="text-center">
-            <button
-              type="button"
-              onClick={() => {
-                setMode(mode === 'login' ? 'teacher' : 'login')
-                setErr(null)
-                setCode('')
-              }}
-              className="text-sm text-indigo-600"
-            >
-              {mode === 'login' ? '👨‍🏫 ' + t('teacherSignup') : '← ' + t('backToLogin')}
-            </button>
+        {!who ? (
+          <div className="space-y-3">
+            {(
+              [
+                ['parent', '👪', t('imParent'), t('imParentSub')],
+                ['teacher', '👨‍🏫', t('imTeacher'), t('imTeacherSub')]
+              ] as const
+            ).map(([w, icon, label, sub]) => (
+              <button
+                key={w}
+                type="button"
+                onClick={() => go(w)}
+                className="flex w-full items-center gap-4 rounded-3xl bg-white p-5 text-start shadow-2xl transition active:scale-[.98]"
+              >
+                <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-indigo-50 text-4xl">{icon}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-xl font-extrabold text-slate-800">{label}</span>
+                  <span className="block text-sm text-slate-500">{sub}</span>
+                </span>
+                <span className="text-2xl text-indigo-400 ltr:rotate-180" aria-hidden>
+                  ‹
+                </span>
+              </button>
+            ))}
           </div>
-        </form>
+        ) : (
+          <form onSubmit={submit} className="space-y-4 rounded-3xl bg-white p-5 shadow-2xl">
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => go(null)} className="rounded-xl bg-slate-100 px-3 py-1.5 text-sm font-semibold text-slate-600">
+                {t('back')}
+              </button>
+              <h2 className="flex-1 text-center text-xl font-extrabold text-slate-800">{title}</h2>
+              <span className="w-12 text-center text-2xl" aria-hidden>
+                {who === 'teacher' ? '👨‍🏫' : '👪'}
+              </span>
+            </div>
+            {!isConfigured && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{t('notConfigured')}</p>}
+
+            <Field
+              label={t('username')}
+              hint={isNew ? t('usernameHint') : undefined}
+              value={username}
+              onChange={(e) => setUsername(e.target.value.replace(/\s/g, '_'))}
+              autoCapitalize="none"
+              autoCorrect="off"
+              autoComplete="username"
+              required
+            />
+            {isNew && who === 'teacher' && <Field label={t('displayName')} value={displayName} onChange={(e) => setDisplayName(e.target.value)} required />}
+            <Field
+              key={isNew ? 'new' : 'current'}
+              label={t('password')}
+              hint={isNew ? t('passwordHint') : undefined}
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete={isNew ? 'new-password' : 'current-password'}
+              dir="ltr"
+              required
+            />
+            {isNew && who === 'parent' && (
+              <Field
+                label={t('teacherCode')}
+                hint={t('codeHint')}
+                value={teacherCode}
+                onChange={(e) => setTeacherCode(e.target.value.toUpperCase())}
+                autoCapitalize="characters"
+                autoCorrect="off"
+                autoComplete="off"
+                spellCheck={false}
+                dir="ltr"
+                required
+              />
+            )}
+            {isNew && <p className="rounded-xl bg-indigo-50 p-3 text-sm leading-6 text-indigo-900">💡 {t(who === 'teacher' ? 'teacherSignupHint' : 'parentSignupHint')}</p>}
+            {err && (
+              <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm leading-6 text-rose-700">
+                {err}
+              </p>
+            )}
+            <Btn type="submit" disabled={busy || !isConfigured} className="w-full !py-3 text-lg">
+              {busy ? '...' : isNew ? t('createAccount') : t('enter')}
+            </Btn>
+            <Btn type="button" variant="soft" className="w-full" onClick={() => go(who, !isNew)}>
+              {t(isNew ? 'haveAccount' : 'firstTime')}
+            </Btn>
+            {!isNew && <p className="text-center text-xs text-slate-500">{t(who === 'teacher' ? 'forgotTeacher' : 'forgotParent')}</p>}
+          </form>
+        )}
 
         <figure className="mt-6 text-center text-white/90">
           <blockquote className="font-quran text-lg leading-9">{t('hadith')}</blockquote>
