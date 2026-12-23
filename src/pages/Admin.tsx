@@ -23,11 +23,11 @@ export default function AdminHome() {
     const [p, l, s] = await Promise.all([
       supabase.from('profiles').select('*').order('created_at', { ascending: false }),
       supabase.from('learners').select('*').order('created_at', { ascending: false }),
-      supabase.from('sessions').select('id', { count: 'exact', head: true }).gte('session_date', weekAgo)
+      supabase.from('sessions').select('created_at, learner_id').gte('session_date', weekAgo).limit(5000)
     ])
     setProfiles((p.data as Profile[]) ?? [])
     setLearners((l.data as Learner[]) ?? [])
-    setWeekSessions(s.count ?? 0)
+    setWeekSessions(new Set((s.data ?? []).map((x) => `${x.learner_id}|${x.created_at}`)).size)
   }, [])
 
   useEffect(() => {

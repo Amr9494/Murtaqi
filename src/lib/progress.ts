@@ -91,7 +91,20 @@ export interface Badge {
   earned: boolean
 }
 
-export function computeStats(sessions: Session[], progress: Map<number, SurahProgress>) {
+/** الحلقة اللي فيها كذا سورة بتتسجل صف لكل سورة، وكلهم بنفس وقت التسجيل */
+export const sessionKey = (s: Session) => `${s.created_at}|${s.kind}|${s.session_date}`
+export function groupSessions(sessions: Session[]): Session[][] {
+  const map = new Map<string, Session[]>()
+  for (const s of sessions) {
+    const k = sessionKey(s)
+    if (map.has(k)) map.get(k)!.push(s)
+    else map.set(k, [s])
+  }
+  return [...map.values()]
+}
+
+export function computeStats(all: Session[], progress: Map<number, SurahProgress>) {
+  const sessions = groupSessions(all).map((g) => g[0])
   const memorizedList = [...progress.values()].filter((p) => p.memorized)
   const ayahsMemorized = [...progress.values()].reduce((a, p) => a + p.covered, 0)
   const stars = sessions.reduce((a, s) => a + starsFor(s.score), 0)
@@ -128,7 +141,7 @@ export function computeStats(sessions: Session[], progress: Map<number, SurahPro
     { id: 'juz30', icon: '👑', ar: 'جزء عمّ كامل', en: 'Juz Amma', earned: juz30 }
   ]
 
-  return { memorized: memorizedList.length, ayahsMemorized, stars, xp, level, nextLevelXp, prevLevelXp, avg, bestStreak: best, badges }
+  return { sessions: sessions.length, memorized: memorizedList.length, ayahsMemorized, stars, xp, level, nextLevelXp, prevLevelXp, avg, bestStreak: best, badges }
 }
 
 /** «منزلتك عند آخر آية تقرؤها»: آخر سورة وآية وصل لها في الحفظ الجديد */

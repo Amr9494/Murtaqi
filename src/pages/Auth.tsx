@@ -7,6 +7,7 @@ import { fetchActiveTeachers } from '../lib/data'
 import type { Profile } from '../lib/types'
 import { Btn, Field, InstallButton, LangToggle, Logo } from '../components/ui'
 import Avatar from '../components/Avatar'
+import Showcase from '../components/Showcase'
 
 const PARADE = ['astronaut-1-2', 'hijab-5-1', 'football-2-3', 'dragon-2-0', 'owl-6-0', 'hero-0-4', 'robot-3-0', 'hijabHero-3-0', 'lion-4-0']
 
@@ -56,27 +57,28 @@ export default function AuthPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-indigo-700 via-violet-700 to-fuchsia-600">
-      <div className="mx-auto flex max-w-md flex-col px-5 pb-10 pt-5">
+      <div className={`mx-auto flex max-w-md flex-col px-5 pb-10 pt-5 ${who ? '' : 'lg:max-w-5xl'}`}>
         <div className="flex justify-between">
           <LangToggle light />
           <InstallButton compact />
         </div>
-        <div className="mt-6 text-center text-white">
-          <div className="mx-auto w-fit rounded-3xl bg-white/10 p-2">
-            <Logo size={72} />
-          </div>
-          <h1 className="mt-3 text-5xl font-extrabold">{APP_NAME[lang]}</h1>
-          <p className="mt-1 text-lg text-indigo-100">{t('tagline')}</p>
-        </div>
-
-        <div className="no-scrollbar my-5 flex justify-center -space-x-3 rtl:space-x-reverse">
-          {PARADE.map((a, i) => (
-            <div key={a} className="animate-float" style={{ animationDelay: `${i * 0.25}s` }}>
-              <Avatar id={a} size={44} ring="#fff" />
+        <div className={`grid gap-5 ${who ? '' : 'lg:mt-10 lg:grid-cols-2 lg:items-center lg:gap-12'}`}>
+          <div>
+            <div className="mt-4 flex items-center justify-center gap-4 text-white">
+              <Logo size={64} />
+              <div>
+                <h1 className="pb-1 text-4xl font-extrabold leading-[1.35]">{APP_NAME[lang]}</h1>
+                <p className="text-indigo-100">{t('tagline')}</p>
+              </div>
             </div>
-          ))}
-        </div>
-
+            {!who && (
+              <>
+                <p className="my-3 text-center font-semibold leading-7 text-white">{t('showTitle')}</p>
+                <Showcase />
+              </>
+            )}
+          </div>
+          <div>
         {!who ? (
           <div className="space-y-3">
             {(
@@ -101,6 +103,7 @@ export default function AuthPage() {
                 </span>
               </button>
             ))}
+            <p className="px-2 text-center text-sm leading-6 text-indigo-100">{t('showJoin')}</p>
           </div>
         ) : (
           <form onSubmit={submit} className="space-y-4 rounded-3xl bg-white p-5 shadow-2xl">
@@ -190,6 +193,17 @@ export default function AuthPage() {
             {!isNew && <p className="text-center text-xs text-slate-500">{t(who === 'teacher' ? 'forgotTeacher' : 'forgotParent')}</p>}
           </form>
         )}
+
+          </div>
+        </div>
+
+        <div className="no-scrollbar mt-6 flex justify-center -space-x-3 rtl:space-x-reverse">
+          {PARADE.map((a, i) => (
+            <div key={a} className="animate-float" style={{ animationDelay: `${i * 0.25}s` }}>
+              <Avatar id={a} size={44} ring="#fff" />
+            </div>
+          ))}
+        </div>
 
         <figure className="mt-6 text-center text-white/90">
           <blockquote className="font-quran text-lg leading-9">{t('hadith')}</blockquote>

@@ -258,7 +258,7 @@ export function TeacherStudent() {
           <Stat label={t('surahsMemorized')} value={`${d.stats.memorized}`} />
           <Stat label={t('ayahsMemorized')} value={`${d.stats.ayahsMemorized}`} />
           <Stat label={t('avgScore')} value={d.stats.avg == null ? '—' : d.stats.avg.toFixed(1)} />
-          <Stat label={t('sessionsCount')} value={`${d.sessions.length}`} />
+          <Stat label={t('sessionsCount')} value={`${d.stats.sessions}`} />
         </div>
 
         <div className="no-scrollbar flex gap-1 overflow-x-auto">
@@ -281,7 +281,16 @@ export function TeacherStudent() {
             <JourneyMap learner={l} progress={d.progress} onSurah={setOpenSurah} />
           </>
         )}
-        {tab === 'sessions' && <SessionList sessions={d.sessions} onEdit={(s) => setForm(s)} />}
+        {tab === 'sessions' && (
+          <SessionList
+            sessions={d.sessions}
+            onEdit={(s) => setForm(s)}
+            onDeleteMany={async (ids) => {
+              await supabase.from('sessions').delete().in('id', ids)
+              d.reload()
+            }}
+          />
+        )}
         {tab === 'tajweed' && <TajweedReport learnerId={l.id} rewards={d.rewards} onChange={d.reload} />}
         {tab === 'rewards' && (
           <div className="space-y-4">
