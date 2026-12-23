@@ -40,11 +40,18 @@ export default function AdminHome() {
   }
   // المدرس المسؤول عن الأسرة
   const setFamilyTeacher = async (id: string, teacherId: string) => {
-    await supabase.from('profiles').update({ requested_teacher_id: teacherId || null }).eq('id', id)
+    const kids = learners.filter((l) => l.family_id === id)
+    const teacher = teacherId ? famName[teacherId] : t('noTeacher')
+    if (kids.length && !confirm(t('moveConfirm', { kids: kids.map((k) => k.name).join('، '), teacher }))) return
+    // الأسرة وأولادها بيتنقلوا مع بعض، عشان المدرس الجديد يلاقيهم عنده
+    const a = await supabase.from('profiles').update({ requested_teacher_id: teacherId || null }).eq('id', id)
+    const b = a.error || !kids.length ? a : await supabase.from('learners').update({ teacher_id: teacherId || null, status: teacherId ? 'active' : 'pending' }).eq('family_id', id)
+    if (b.error) alert(t('error'))
     load()
   }
   const reassign = async (lid: string, teacher_id: string) => {
-    await supabase.from('learners').update({ teacher_id: teacher_id || null, status: teacher_id ? 'active' : 'pending' }).eq('id', lid)
+    const { error } = await supabase.from('learners').update({ teacher_id: teacher_id || null, status: teacher_id ? 'active' : 'pending' }).eq('id', lid)
+    if (error) alert(t('error'))
     load()
   }
 
@@ -124,8 +131,8 @@ export default function AdminHome() {
               {teachers
                 .filter((p) => p.status !== 'pending')
                 .map((p) => (
-                  <div key={p.id} className="flex items-center gap-2 border-t border-slate-100 py-2">
-                    <div className="min-w-0 flex-1">
+                  <div key={p.id} className="flex flex-wrap items-center gap-2 border-t border-slate-100 py-2">
+                    <div className="min-w-[14rem] flex-1">
                       <b>{p.display_name}</b> <span className="text-xs text-slate-500" dir="auto">@{p.username}</span>
                       {p.role === 'owner' && <span className="ms-2 rounded-full bg-indigo-100 px-2 text-xs text-indigo-700">owner</span>}
                       <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
@@ -156,10 +163,21 @@ export default function AdminHome() {
               {profiles
                 .filter((p) => p.role === 'family' && p.status !== 'pending')
                 .map((p) => (
-                  <div key={p.id} className="flex items-center gap-2 border-t border-slate-100 py-2">
-                    <div className="min-w-0 flex-1">
+                  <div key={p.id} className="flex flex-wrap items-center gap-2 border-t border-slate-100 py-2">
+                    <div className="min-w-[14rem] flex-1">
                       <b>{p.display_name}</b> <span className="text-xs text-slate-500" dir="auto">@{p.username}</span>
                       <div className="text-xs text-slate-500">{learners.filter((l) => l.family_id === p.id).map((l) => l.name).join('، ') || '—'}</div>
+                      {p.requested_teacher_id &&
+                        learners
+                          .filter((l) => l.family_id === p.id && l.teacher_id !== p.requested_teacher_id)
+                          .map((l) => (
+                            <div key={l.id} className="mt-1 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-2 py-1 text-xs text-amber-900">
+                              ⚠️ {t('kidElsewhere', { kid: l.name, teacher: l.teacher_id ? famName[l.teacher_id] : t('noTeacher') })}
+                              <button onClick={() => reassign(l.id, p.requested_teacher_id!)} className="rounded-lg bg-amber-500 px-2 py-1 font-bold text-white">
+                                {t('moveKid', { teacher: famName[p.requested_teacher_id!] })}
+                              </button>
+                            </div>
+                          ))}
                     </div>
                     <PasswordResetButton userId={p.id} name={p.display_name} />
                     <select

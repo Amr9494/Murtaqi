@@ -14,6 +14,8 @@ import { Btn, Empty, Modal, ProgressBar, Spinner, LangToggle } from '../componen
 import { StickerAlbum } from '../components/Stickers'
 import { CertificateList } from '../components/Certificates'
 import { HomeworkCard } from '../components/Homework'
+import { DemoBar } from '../components/Explore'
+import { isDemo } from '../lib/demo'
 import Celebrate from '../components/Celebrate'
 import TajweedJourney from './Tajweed'
 
@@ -57,8 +59,8 @@ export default function KidHome() {
         </svg>
         <div className="relative mx-auto max-w-3xl">
           <div className="flex items-center justify-between">
-            <button onClick={() => nav('/family')} className="rounded-full bg-black/15 px-3 py-1 text-sm font-bold backdrop-blur">
-              ↩ {t('exitKid')}
+            <button onClick={() => nav(isDemo(l.id) ? '/' : '/family')} className="rounded-full bg-black/15 px-3 py-1 text-sm font-bold backdrop-blur">
+              ↩ {t(isDemo(l.id) ? 'back' : 'exitKid')}
             </button>
             <LangToggle light={w.dark} />
           </div>
@@ -83,6 +85,11 @@ export default function KidHome() {
           </div>
         </div>
       </header>
+      {isDemo(l.id) && (
+        <div className="px-4 pt-4">
+          <DemoBar kid onReset={d.reload} />
+        </div>
+      )}
 
       <main className="mx-auto max-w-3xl px-4 pt-4">
         {tab === 'journey' && (

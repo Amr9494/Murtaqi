@@ -18,6 +18,8 @@ import { HomeworkCard, HomeworkForm } from '../components/Homework'
 import type { Homework, Kind } from '../lib/homework'
 import TajweedReport from '../components/TajweedReport'
 import BulkSurahs from '../components/BulkSurahs'
+import { DemoBar, ExplorePanel } from '../components/Explore'
+import { isDemo } from '../lib/demo'
 import TeacherCode from '../components/TeacherCode'
 import PasswordResetButton from '../components/PasswordReset'
 
@@ -175,6 +177,7 @@ export function TeacherHome() {
             })}
           </div>
         )}
+        {learners && !q && <ExplorePanel steps={active.length === 0} />}
       </main>
       <Modal open={!!recordFor} onClose={() => setRecordFor(null)} title={`${t('addSession')} · ${recordFor?.name ?? ''}`}>
         {recordFor && (
@@ -237,13 +240,14 @@ export function TeacherStudent() {
         <button onClick={() => nav('/teacher')} className="text-sm text-indigo-600">
           ← {t('myStudents')}
         </button>
+        {isDemo(l.id) && <DemoBar onReset={d.reload} />}
         <Card className="flex flex-wrap items-center gap-3">
           <Avatar id={l.avatar} size={72} />
           <div className="min-w-0 flex-1">
             <div className="text-2xl font-extrabold">{l.name}</div>
             <div className="flex items-center gap-1 text-sm text-slate-500">
               {t('family')}: {family?.display_name}
-              {family?.role === 'family' && (profile?.role === 'owner' || family.requested_teacher_id === profile?.id) && (
+              {family?.role === 'family' && !isDemo(l.id) && (profile?.role === 'owner' || family.requested_teacher_id === profile?.id) && (
                 <PasswordResetButton userId={family.id} name={family.display_name} />
               )}
             </div>

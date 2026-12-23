@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { useI18n } from '../lib/i18n'
 import type { TajweedLesson, TajweedProgress, TajweedQuestion } from '../lib/types'
 import { lessonAudio, lessonVerses } from '../lib/tuhfa'
+import { isDemo } from '../lib/demo'
 import VersePlayer from '../components/VersePlayer'
 import { Btn, Empty, Spinner, Stars } from '../components/ui'
 
@@ -49,7 +50,7 @@ export default function TajweedJourney({ learnerId }: { learnerId: string }) {
         {lessons.map((les, i) => {
           const qs = questions.filter((q) => q.lesson_id === les.id).length
           const pr = progress.find((p) => p.lesson_id === les.id)
-          const unlocked = prevDone
+          const unlocked = prevDone || isDemo(learnerId)
           const done = qs === 0 ? true : (pr?.best_score ?? 0) >= 60
           prevDone = unlocked && done
           return (

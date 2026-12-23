@@ -7,6 +7,7 @@ import { fetchActiveTeachers } from '../lib/data'
 import type { Profile } from '../lib/types'
 import { Btn, Field, InstallButton, LangToggle, Logo } from '../components/ui'
 import Avatar from '../components/Avatar'
+import { ExplorePanel } from '../components/Explore'
 import Showcase from '../components/Showcase'
 
 const PARADE = ['astronaut-1-2', 'hijab-5-1', 'football-2-3', 'dragon-2-0', 'owl-6-0', 'hero-0-4', 'robot-3-0', 'hijabHero-3-0', 'lion-4-0']
@@ -155,12 +156,12 @@ export default function AuthPage() {
                 label={t('teacherCode')}
                 hint={t('codeHint')}
                 value={teacherCode}
-                onChange={(e) => setTeacherCode(e.target.value.toUpperCase())}
-                autoCapitalize="characters"
+                onChange={(e) => setTeacherCode(e.target.value)}
+                autoCapitalize="none"
                 autoCorrect="off"
                 autoComplete="off"
                 spellCheck={false}
-                dir="ltr"
+                dir="auto"
                 required
               />
             )}
@@ -245,6 +246,11 @@ export function PendingPage() {
         <p className="text-sm text-slate-400">
           {t('username')}: <b dir="auto">{profile?.username}</b>
         </p>
+        {!isFamily && !rejected && (
+          <div className="text-start">
+            <ExplorePanel narrow />
+          </div>
+        )}
         <div className="flex justify-center gap-2">
           <Btn variant="soft" onClick={refreshProfile}>
             {t('refresh')}

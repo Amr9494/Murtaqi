@@ -3,7 +3,7 @@
 //  • حساب مدرس جديد:     action = 'teacher-signup'  (اسم + كلمة سر) ← المالك يوافق
 //  • حساب ولي أمر جديد:  action = 'family-signup'   (اسم + كلمة سر + كود المدرس) ← المدرس أو المالك يوافق
 import crypto from 'node:crypto'
-import { clients, readBody, USERNAME_RE, normUsername, cleanName, isFullName } from './_shared.js'
+import { clients, readBody, USERNAME_RE, normUsername, cleanName, isFullName, normCode } from './_shared.js'
 
 const MAX_FAILS = 8
 const LOCK_MINUTES = 5
@@ -64,7 +64,7 @@ async function teacherSignup(res, c, { username, password, profile, displayName 
 async function familySignup(res, c, { username, password, profile, code, displayName }) {
   const { admin } = c
   if (!isFullName(displayName)) return fail(res, 400, 'full_name')
-  const teacherCode = String(code || '').trim().toUpperCase()
+  const teacherCode = normCode(code)
   if (password.length < 6) return fail(res, 400, 'password_short')
   if (!teacherCode) return fail(res, 400, 'missing_code')
 
@@ -77,7 +77,9 @@ async function familySignup(res, c, { username, password, profile, code, display
     if (isLocked(oldUser)) return fail(res, 429, 'too_many')
   }
 
-  const { data: tc } = await admin.from('teacher_codes').select('teacher_id').eq('code', teacherCode).maybeSingle()
+  const { data: codes, error: codesErr } = await admin.from('teacher_codes').select('teacher_id, code')
+  if (codesErr) return fail(res, 500, 'server_error')
+  const tc = codes.find((r) => normCode(r.code) === teacherCode)
   const { data: teacher } = tc ? await admin.from('profiles').select('id, status').eq('id', tc.teacher_id).maybeSingle() : { data: null }
   const validCode = teacher?.status === 'active'
 
