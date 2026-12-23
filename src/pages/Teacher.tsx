@@ -12,6 +12,7 @@ import JourneyMap from '../components/JourneyMap'
 import { NotesThread, SessionForm, SessionList, SurahSheet } from '../components/Sessions'
 import { Btn, Card, Empty, Modal, Spinner, Stars, TopBar, formatDate } from '../components/ui'
 import { Stat } from './Family'
+import BulkSurahs from '../components/BulkSurahs'
 import TeacherCode from '../components/TeacherCode'
 import PasswordResetButton from '../components/PasswordReset'
 
@@ -196,6 +197,7 @@ export function TeacherStudent() {
   const [tab, setTab] = useState<'journey' | 'sessions' | 'notes'>('journey')
   const [form, setForm] = useState<Partial<Session> | null>(null)
   const [openSurah, setOpenSurah] = useState<number | null>(null)
+  const [bulk, setBulk] = useState(false)
   const [family, setFamily] = useState<Profile | null>(null)
 
   useEffect(() => {
@@ -266,7 +268,14 @@ export function TeacherStudent() {
           ))}
         </div>
 
-        {tab === 'journey' && <JourneyMap learner={l} progress={d.progress} onSurah={setOpenSurah} />}
+        {tab === 'journey' && (
+          <>
+            <Btn variant="success" className="w-full !py-3" onClick={() => setBulk(true)}>
+              🏆 {t('bulkButton')}
+            </Btn>
+            <JourneyMap learner={l} progress={d.progress} onSurah={setOpenSurah} />
+          </>
+        )}
         {tab === 'sessions' && <SessionList sessions={d.sessions} onEdit={(s) => setForm(s)} />}
         {tab === 'notes' && <NotesThread learnerId={l.id} notes={d.notes} onChange={d.reload} />}
       </main>
@@ -282,6 +291,17 @@ export function TeacherStudent() {
             }}
           />
         )}
+      </Modal>
+      <Modal open={bulk} onClose={() => setBulk(false)} title={`${t('bulkTitle')} · ${l.name}`}>
+        <BulkSurahs
+          learner={l}
+          sessions={d.sessions}
+          statuses={d.statuses}
+          onDone={() => {
+            setBulk(false)
+            d.reload()
+          }}
+        />
       </Modal>
       <SurahSheet
         n={openSurah}
