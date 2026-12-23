@@ -85,7 +85,7 @@ export default function BulkSurahs({
         </Btn>
       )}
 
-      <div className="grid max-h-[42vh] grid-cols-3 gap-2 overflow-y-auto sm:grid-cols-4">
+      <div className="grid max-h-[52vh] grid-cols-4 gap-1.5 overflow-y-auto sm:grid-cols-6">
         {group.surahs.map((s) => {
           const on = picked.has(s.n)
           return (
@@ -95,7 +95,7 @@ export default function BulkSurahs({
               aria-pressed={on}
               disabled={fromSessions.has(s.n)}
               onClick={() => set([s.n], !on)}
-              className={`rounded-xl border-2 px-1 py-2.5 text-sm font-bold transition disabled:opacity-60 ${
+              className={`rounded-xl border-2 px-0.5 py-2 text-xs font-bold transition disabled:opacity-60 ${
                 on ? 'border-emerald-500 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white text-slate-600'
               }`}
             >

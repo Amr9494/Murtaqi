@@ -3,6 +3,9 @@ import { supabase } from '../lib/supabase'
 import { useI18n } from '../lib/i18n'
 import { Btn } from './ui'
 
+// الرابط العام: ثابت عشان المشاركة تبعت الصح حتى لو التطبيق مفتوح من رابط Vercel داخلي
+const PUBLIC_URL = 'https://murtaqi-three.vercel.app'
+
 /** كارت كود المدرس: نسخ، مشاركة (واتساب)، وتغيير الكود */
 export default function TeacherCode({ teacherId, compact = false }: { teacherId: string; compact?: boolean }) {
   const { t } = useI18n()
@@ -33,7 +36,7 @@ export default function TeacherCode({ teacherId, compact = false }: { teacherId:
   }
   const share = async () => {
     if (!code) return
-    const text = t('shareMsg', { url: window.location.origin, code })
+    const text = t('shareMsg', { url: PUBLIC_URL, code })
     if (navigator.share) {
       try {
         await navigator.share({ text })

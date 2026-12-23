@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { surahsByJuz } from '../lib/quran'
 import type { SurahProgress } from '../lib/progress'
 import { world as getWorld } from '../lib/worlds'
@@ -13,8 +13,11 @@ interface Props {
   onChangeWorld?: (juz: number) => void
 }
 
-const W = 360
-const GAP = 118
+const TOP = 88 // مكان العنوان فوق الخريطة
+const ROW = 86 // المسافة بين كل صف والتاني
+
+/** عدد السور في الصف: كل ما الجزء فيه سور أكتر، الصف بيشيل أكتر */
+const perRow = (n: number, wide: boolean) => (n <= 6 ? 3 : wide ? (n <= 12 ? 6 : 9) : n <= 12 ? 4 : 5)
 
 export default function JourneyMap({ learner, progress, onSurah, onChangeWorld }: Props) {
   const { t, lang } = useI18n()
@@ -28,11 +31,36 @@ export default function JourneyMap({ learner, progress, onSurah, onChangeWorld }
 
   const group = groups.find((g) => g.juz === juz) ?? groups[0]
   const w = getWorld(learner.juz_worlds?.[String(juz)] ?? learner.world)
-  const H = group.surahs.length * GAP + 90
-  const xs = [0.5, 0.78, 0.5, 0.22]
-  const pts = group.surahs.map((_, i) => ({ x: xs[i % 4] * W, y: 70 + i * GAP }))
+
+  // الشاشة العريضة بتشيل سور أكتر في الصف
+  const box = useRef<HTMLDivElement>(null)
+  const [wide, setWide] = useState(false)
+  useEffect(() => {
+    if (!box.current) return
+    const ro = new ResizeObserver(([e]) => setWide(e.contentRect.width >= 600))
+    ro.observe(box.current)
+    return () => ro.disconnect()
+  }, [])
+
+  // الطريق بيمشي أفقي، وفي آخر الصف ينزل ويرجع من الناحية التانية
+  const W = wide ? 648 : 360
+  const cols = perRow(group.surahs.length, wide)
+  const cell = W / cols
+  const r = cols === 5 ? 21 : 24
+  const rtl = lang === 'ar'
+  const H = TOP + (Math.ceil(group.surahs.length / cols) - 1) * ROW + 62
+  const pts = group.surahs.map((_, i) => {
+    const row = Math.floor(i / cols)
+    const col = row % 2 === 0 ? i % cols : cols - 1 - (i % cols)
+    return { x: (rtl ? cols - 1 - col : col) * cell + cell / 2, y: TOP + row * ROW }
+  })
   const pathD = pts
-    .map((p, i) => (i === 0 ? `M${p.x} ${p.y}` : `C${pts[i - 1].x} ${pts[i - 1].y + GAP / 2} ${p.x} ${p.y - GAP / 2} ${p.x} ${p.y}`))
+    .map((p, i) => {
+      if (i === 0) return `M${p.x} ${p.y}`
+      if (i % cols !== 0) return `L${p.x} ${p.y}`
+      const out = p.x + (p.x > W / 2 ? 1 : -1) * Math.min(cell / 2, 40)
+      return `C${out} ${p.y - ROW} ${out} ${p.y} ${p.x} ${p.y}`
+    })
     .join(' ')
   const txt = w.dark ? '#fff' : '#1f2937'
 
@@ -63,7 +91,7 @@ export default function JourneyMap({ learner, progress, onSurah, onChangeWorld }
         })}
       </div>
 
-      <div className="relative overflow-hidden rounded-3xl shadow-lg" style={{ background: w.bg }}>
+      <div ref={box} className="relative overflow-hidden rounded-3xl shadow-lg" style={{ background: w.bg }}>
         <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between p-3" style={{ color: txt }}>
           <span className="rounded-full bg-black/15 px-3 py-1 text-sm font-bold backdrop-blur">
             {w.icon} {t('juz')} {juz} · {lang === 'ar' ? w.ar : w.en}
@@ -76,15 +104,15 @@ export default function JourneyMap({ learner, progress, onSurah, onChangeWorld }
         </div>
         <svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ display: 'block' }} direction="ltr">
           <g>{w.decor(H)}</g>
-          <path d={pathD} stroke={w.path} strokeWidth={14} fill="none" strokeLinecap="round" opacity={0.35} transform="translate(0 30)" />
-          <path d={pathD} stroke={w.path} strokeWidth={4} strokeDasharray="2 12" fill="none" strokeLinecap="round" transform="translate(0 30)" />
+          <path d={pathD} stroke={w.path} strokeWidth={12} fill="none" strokeLinecap="round" opacity={0.35} />
+          <path d={pathD} stroke={w.path} strokeWidth={4} strokeDasharray="2 12" fill="none" strokeLinecap="round" />
           {group.surahs.map((s, i) => {
             const p = progress.get(s.n)!
-            const { x } = pts[i]
-            const y = pts[i].y + 30
+            const { x, y } = pts[i]
+            const name = lang === 'ar' ? s.ar : s.en
+            const labelW = cell - 6
             const isCur = current?.n === s.n
-            const r = 30
-            const circ = 2 * Math.PI * (r + 5)
+            const circ = 2 * Math.PI * (r + 4)
             const fill = p.memorized ? w.done : w.node
             return (
               <g key={s.n} onClick={() => onSurah(s.n)} style={{ cursor: 'pointer' }}>
@@ -94,26 +122,26 @@ export default function JourneyMap({ learner, progress, onSurah, onChangeWorld }
                   <circle
                     cx={x}
                     cy={y}
-                    r={r + 5}
+                    r={r + 4}
                     fill="none"
                     stroke={w.done}
-                    strokeWidth={5}
+                    strokeWidth={4}
                     strokeLinecap="round"
                     strokeDasharray={`${(p.percent / 100) * circ} ${circ}`}
                     transform={`rotate(-90 ${x} ${y})`}
                   />
                 )}
-                <text x={x} y={y + 7} textAnchor="middle" fontSize={20} fontWeight={800} fill={p.memorized ? '#1f2937' : '#fff'}>
+                <text x={x} y={y + 6} textAnchor="middle" fontSize={16} fontWeight={800} fill={p.memorized ? '#1f2937' : '#fff'}>
                   {p.memorized ? '★' : s.n}
                 </text>
-                <rect x={x - 46} y={y + r + 6} width={92} height={22} rx={11} fill={w.dark ? 'rgba(0,0,0,.35)' : 'rgba(255,255,255,.75)'} />
-                <text x={x} y={y + r + 22} textAnchor="middle" fontSize={13} fontWeight={700} fill={txt}>
-                  {lang === 'ar' ? s.ar : s.en}
+                <rect x={x - labelW / 2} y={y + r + 5} width={labelW} height={19} rx={9.5} fill={w.dark ? 'rgba(0,0,0,.35)' : 'rgba(255,255,255,.75)'} />
+                <text x={x} y={y + r + 18.5} textAnchor="middle" fontSize={Math.min(12, (labelW - 6) / (name.length * 0.56))} fontWeight={700} fill={txt}>
+                  {name}
                 </text>
                 {p.stumbles > 0 && (
                   <g>
-                    <circle cx={x - r + 2} cy={y - r + 4} r={11} fill="#f43f5e" stroke="#fff" strokeWidth={2} />
-                    <text x={x - r + 2} y={y - r + 8.5} textAnchor="middle" fontSize={11} fontWeight={800} fill="#fff">
+                    <circle cx={x - r + 2} cy={y - r + 4} r={9} fill="#f43f5e" stroke="#fff" strokeWidth={2} />
+                    <text x={x - r + 2} y={y - r + 7.5} textAnchor="middle" fontSize={9} fontWeight={800} fill="#fff">
                       {p.stumbles > 99 ? '99+' : p.stumbles}
                     </text>
                   </g>
@@ -121,9 +149,9 @@ export default function JourneyMap({ learner, progress, onSurah, onChangeWorld }
                 {isCur && (
                   <g>
                     <animateTransform attributeName="transform" type="translate" values="0 0;0 -6;0 0" dur="2.4s" repeatCount="indefinite" />
-                    <g transform={`translate(${x + (x > W / 2 ? -96 : 40)} ${y - 46})`}>
-                      <circle cx={28} cy={28} r={30} fill="#fff" />
-                      <Avatar id={learner.avatar} size={56} />
+                    <g transform={`translate(${x - 6} ${y - r - 18})`}>
+                      <circle cx={16} cy={16} r={18} fill="#fff" />
+                      <Avatar id={learner.avatar} size={32} />
                     </g>
                   </g>
                 )}

@@ -3,30 +3,36 @@ import type { Session as AuthSession } from '@supabase/supabase-js'
 import { supabase, isConfigured } from './supabase'
 import type { Profile } from './types'
 
+export interface LoginError {
+  error: string
+  /** اسم مستخدم فاضي قريب من اللي اتكتب */
+  suggestion?: string
+}
+
 interface AuthCtx {
   session: AuthSession | null
   profile: Profile | null
   loading: boolean
   /** دخول أي حد: اسم المستخدم + كلمة السر */
-  signIn: (username: string, password: string) => Promise<string | null>
-  signUpTeacher: (username: string, password: string, displayName: string) => Promise<string | null>
+  signIn: (username: string, password: string) => Promise<LoginError | null>
+  signUpTeacher: (username: string, password: string, displayName: string) => Promise<LoginError | null>
   /** ولي أمر جديد: محتاج كود المدرس كمان، وبيستنى الموافقة */
-  signUpFamily: (username: string, password: string, teacherCode: string) => Promise<string | null>
+  signUpFamily: (username: string, password: string, displayName: string, teacherCode: string) => Promise<LoginError | null>
   signOut: () => Promise<void>
   refreshProfile: () => Promise<void>
 }
 
 const Ctx = createContext<AuthCtx>(null as unknown as AuthCtx)
 
-async function callLogin(payload: Record<string, string>) {
+async function callLogin(payload: Record<string, string>): Promise<LoginError | null> {
   try {
     const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
     const j = await r.json().catch(() => ({}))
-    if (!r.ok) return j.error || 'server_error'
+    if (!r.ok) return { error: j.error || 'server_error', suggestion: j.suggestion }
     const { error } = await supabase.auth.setSession({ access_token: j.access_token, refresh_token: j.refresh_token })
-    return error ? error.message : null
+    return error ? { error: error.message } : null
   } catch {
-    return 'server_error'
+    return { error: 'server_error' }
   }
 }
 
@@ -71,8 +77,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = (username: string, password: string) => callLogin({ username, password })
   const signUpTeacher = (username: string, password: string, displayName: string) =>
     callLogin({ action: 'teacher-signup', username, password, display_name: displayName })
-  const signUpFamily = (username: string, password: string, teacherCode: string) =>
-    callLogin({ action: 'family-signup', username, password, teacher_code: teacherCode })
+  const signUpFamily = (username: string, password: string, displayName: string, teacherCode: string) =>
+    callLogin({ action: 'family-signup', username, password, display_name: displayName, teacher_code: teacherCode })
 
   const signOut = async () => {
     try {

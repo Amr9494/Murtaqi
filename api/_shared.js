@@ -24,4 +24,8 @@ export function readBody(req) {
 
 // اسم المستخدم: حروف عربي أو إنجليزي وأرقام و _ . -  من 3 لـ 24
 export const USERNAME_RE = /^[\p{L}\p{N}_.-]{3,24}$/u
+// الاسم الثنائي: «عبد الله» أو «أبو أحمد» بيتحسبوا كلمة واحدة، فلازم اسم كمان بعدهم
+export const cleanName = (s) => String(s || '').trim().replace(/\s+/g, ' ').slice(0, 60)
+export const isFullName = (s) =>
+  s.replace(/(^|\s)(عبد|أبو|ابو|أم|ام|آل|ال)\s+/g, '$1$2').split(' ').filter((w) => w.length >= 2).length >= 2
 export const normUsername = (u) => String(u || '').trim().toLowerCase().replace(/\s+/g, '_')

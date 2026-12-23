@@ -3,12 +3,20 @@
 //  • حساب مدرس جديد:     action = 'teacher-signup'  (اسم + كلمة سر) ← المالك يوافق
 //  • حساب ولي أمر جديد:  action = 'family-signup'   (اسم + كلمة سر + كود المدرس) ← المدرس أو المالك يوافق
 import crypto from 'node:crypto'
-import { clients, readBody, USERNAME_RE, normUsername } from './_shared.js'
+import { clients, readBody, USERNAME_RE, normUsername, cleanName, isFullName } from './_shared.js'
 
 const MAX_FAILS = 8
 const LOCK_MINUTES = 5
 
 const fail = (res, status, error) => res.status(status).json({ error })
+
+/** الاسم محجوز: بنقترح أقرب اسم فاضي (عبدالله ← عبدالله2) */
+async function nameTaken(res, admin, username) {
+  const options = Array.from({ length: 30 }, (_, i) => username.slice(0, 22) + (i + 2))
+  const { data } = await admin.from('profiles').select('username').in('username', options)
+  const used = new Set((data ?? []).map((p) => p.username))
+  return res.status(409).json({ error: 'username_taken', suggestion: options.find((o) => !used.has(o)) })
+}
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return fail(res, 405, 'method_not_allowed')
@@ -29,8 +37,8 @@ export default async function handler(req, res) {
     .maybeSingle()
   if (profileErr) return fail(res, 500, 'server_error')
 
-  if (body.action === 'teacher-signup') return teacherSignup(res, c, { username, password, profile, displayName: body.display_name })
-  if (body.action === 'family-signup') return familySignup(res, c, { username, password, profile, code: body.teacher_code })
+  if (body.action === 'teacher-signup') return teacherSignup(res, c, { username, password, profile, displayName: cleanName(body.display_name) })
+  if (body.action === 'family-signup') return familySignup(res, c, { username, password, profile, code: body.teacher_code, displayName: cleanName(body.display_name) })
 
   // ---------- دخول عادي ----------
   if (!profile) return fail(res, 401, 'bad_login')
@@ -43,17 +51,19 @@ export default async function handler(req, res) {
 }
 
 async function teacherSignup(res, c, { username, password, profile, displayName }) {
-  if (profile) return fail(res, 409, 'username_taken')
+  if (!isFullName(displayName)) return fail(res, 400, 'full_name')
+  if (profile) return nameTaken(res, c.admin, username)
   if (password.length < 6) return fail(res, 400, 'password_short')
   return createAndEnter(res, c, 't', password, {
     username,
-    display_name: String(displayName || '').trim() || username,
+    display_name: displayName,
     role: 'teacher'
   })
 }
 
-async function familySignup(res, c, { username, password, profile, code }) {
+async function familySignup(res, c, { username, password, profile, code, displayName }) {
   const { admin } = c
+  if (!isFullName(displayName)) return fail(res, 400, 'full_name')
   const teacherCode = String(code || '').trim().toUpperCase()
   if (password.length < 6) return fail(res, 400, 'password_short')
   if (!teacherCode) return fail(res, 400, 'missing_code')
@@ -61,9 +71,9 @@ async function familySignup(res, c, { username, password, profile, code }) {
   // الاسم موجود: يا إما حد تاني واخده، يا إما أسرة قديمة بتحط كلمة سر لأول مرة
   let oldUser = null
   if (profile) {
-    if (profile.role !== 'family') return fail(res, 409, 'username_taken')
+    if (profile.role !== 'family') return nameTaken(res, admin, username)
     oldUser = await getUser(admin, profile.id)
-    if (!oldUser?.email || oldUser.app_metadata?.has_password) return fail(res, 409, 'username_taken')
+    if (!oldUser?.email || oldUser.app_metadata?.has_password) return nameTaken(res, admin, username)
     if (isLocked(oldUser)) return fail(res, 429, 'too_many')
   }
 
@@ -74,15 +84,16 @@ async function familySignup(res, c, { username, password, profile, code }) {
   if (oldUser) {
     if (!validCode || profile.requested_teacher_id !== teacher.id) {
       await countFail(admin, oldUser)
-      return fail(res, 409, 'username_taken')
+      return nameTaken(res, admin, username)
     }
     const { error } = await admin.auth.admin.updateUserById(oldUser.id, { password, app_metadata: { has_password: true, login_fails: null } })
     if (error) return fail(res, 400, error.message)
+    await admin.from('profiles').update({ display_name: displayName }).eq('id', profile.id)
     return startSession(res, c, oldUser, password)
   }
 
   if (!validCode) return fail(res, 401, 'unknown_code')
-  return createAndEnter(res, c, 'f', password, { username, display_name: username, role: 'family', teacher_id: teacher.id })
+  return createAndEnter(res, c, 'f', password, { username, display_name: displayName, role: 'family', teacher_id: teacher.id })
 }
 
 async function createAndEnter(res, c, prefix, password, user_metadata) {
@@ -93,7 +104,11 @@ async function createAndEnter(res, c, prefix, password, user_metadata) {
     user_metadata,
     app_metadata: { has_password: true }
   })
-  if (error) return fail(res, 400, error.message)
+  if (error) {
+    // اتنين سجلوا نفس الاسم في نفس اللحظة: قاعدة البيانات بتقبل واحد بس
+    const { data: taken } = await c.admin.from('profiles').select('id').eq('username', user_metadata.username).maybeSingle()
+    return taken ? nameTaken(res, c.admin, user_metadata.username) : fail(res, 400, error.message)
+  }
   return startSession(res, c, data.user, password)
 }
 

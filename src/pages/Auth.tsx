@@ -21,29 +21,33 @@ export default function AuthPage() {
   const [teacherCode, setTeacherCode] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [err, setErr] = useState<string | null>(null)
+  const [suggestion, setSuggestion] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   const go = (w: typeof who, signup = false) => {
     setWho(w)
     setIsNew(signup)
     setErr(null)
+    setSuggestion(null)
     setPassword('')
   }
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setErr(null)
+    setSuggestion(null)
     setBusy(true)
     const r = !isNew
       ? await signIn(username, password)
       : who === 'teacher'
         ? await signUpTeacher(username, password, displayName)
-        : await signUpFamily(username, password, teacherCode)
+        : await signUpFamily(username, password, displayName, teacherCode)
     setBusy(false)
     if (r) {
-      const key = `err_${r}` as TKey
+      const key = `err_${r.error}` as TKey
       const msg = t(key)
-      return setErr(msg === key ? r : msg)
+      setSuggestion(r.suggestion ?? null)
+      return setErr(msg === key ? r.error : msg)
     }
     nav('/')
   }
@@ -111,6 +115,17 @@ export default function AuthPage() {
             </div>
             {!isConfigured && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{t('notConfigured')}</p>}
 
+            {isNew && (
+              <Field
+                label={t('fullName')}
+                hint={t('fullNameHint')}
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                autoComplete="name"
+                maxLength={60}
+                required
+              />
+            )}
             <Field
               label={t('username')}
               hint={isNew ? t('usernameHint') : undefined}
@@ -121,7 +136,6 @@ export default function AuthPage() {
               autoComplete="username"
               required
             />
-            {isNew && who === 'teacher' && <Field label={t('displayName')} value={displayName} onChange={(e) => setDisplayName(e.target.value)} required />}
             <Field
               key={isNew ? 'new' : 'current'}
               label={t('password')}
@@ -152,6 +166,20 @@ export default function AuthPage() {
               <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm leading-6 text-rose-700">
                 {err}
               </p>
+            )}
+            {suggestion && (
+              <Btn
+                type="button"
+                variant="soft"
+                className="w-full"
+                onClick={() => {
+                  setUsername(suggestion)
+                  setSuggestion(null)
+                  setErr(null)
+                }}
+              >
+                {t('useName')} <bdi>{suggestion}</bdi>
+              </Btn>
             )}
             <Btn type="submit" disabled={busy || !isConfigured} className="w-full !py-3 text-lg">
               {busy ? '...' : isNew ? t('createAccount') : t('enter')}
