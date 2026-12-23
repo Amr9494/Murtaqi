@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom'
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useI18n } from '../lib/i18n'
@@ -13,6 +14,7 @@ type Tab = 'teachers' | 'students' | 'tajweed'
 
 export default function AdminHome() {
   const { t } = useI18n()
+  const nav = useNavigate()
   const [tab, setTab] = useState<Tab>('teachers')
   const [profiles, setProfiles] = useState<Profile[] | null>(null)
   const [learners, setLearners] = useState<Learner[]>([])
@@ -217,7 +219,9 @@ export default function AdminHome() {
                 <div key={l.id} className="flex flex-wrap items-center gap-2 border-t border-slate-100 py-2 first:border-0">
                   <Avatar id={l.avatar} size={40} />
                   <div className="min-w-0 flex-1">
-                    <b>{l.name}</b>
+                    <button onClick={() => nav(`/teacher/s/${l.id}`)} className="font-bold text-indigo-700 underline underline-offset-4">
+                      {l.name}
+                    </button>
                     <div className="text-xs text-slate-500">
                       {t('family')}: {famName[l.family_id]} {l.status === 'pending' && l.teacher_id && `· ${t('waitingTeacher')}`}
                     </div>

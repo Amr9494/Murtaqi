@@ -6,7 +6,7 @@ import { useAuth } from '../lib/auth'
 import type { Learner, Note, Session, SurahStatus } from '../lib/types'
 import { fetchHomework, settleHomework, NO_HOMEWORK, type Homework } from '../lib/homework'
 import { computeProgress, groupScore, groupSessions, starsFor, daysSince, type SurahProgress } from '../lib/progress'
-import { fetchRewards, NO_REWARDS } from '../lib/data'
+import { fetchAllSessions, fetchRewards, NO_REWARDS } from '../lib/data'
 import SurahGrid from './SurahGrid'
 import { StickerPicker, giveSticker } from './Stickers'
 import { Btn, Stars, Empty, formatDate, ProgressBar, Modal } from './ui'
@@ -55,10 +55,10 @@ export function SessionForm({
     fetchRewards(learner.id).then(setRewards)
     fetchHomework(learner.id).then(setHwData)
     Promise.all([
-      supabase.from('sessions').select('*').eq('learner_id', learner.id),
+      fetchAllSessions(learner.id),
       supabase.from('surah_status').select('*').eq('learner_id', learner.id)
     ]).then(([s, st]) => {
-      const p = computeProgress((s.data as Session[]) ?? [], (st.data as SurahStatus[]) ?? [])
+      const p = computeProgress(s, (st.data as SurahStatus[]) ?? [])
       setMemorized([...p.values()].filter((x) => x.memorized).map((x) => x.n))
     })
   }, [learner.id, initial?.id])

@@ -23,6 +23,26 @@ export async function fetchRewards(learnerId: string): Promise<Rewards> {
   return { ready: !s.error, stickers: (s.data as LearnerSticker[]) ?? [], wish: w.data?.sticker ?? null, certName: c.data?.name ?? null }
 }
 
+/** كل حلقات الطالب. Supabase بيرجّع 1000 صف بالكتير في المرة، وسنة مراجعات ممكن تعدّيهم */
+export async function fetchAllSessions(learnerId: string): Promise<Session[]> {
+  const size = 1000
+  const all: Session[] = []
+  for (let from = 0; ; from += size) {
+    const { data, error } = await supabase
+      .from('sessions')
+      .select('*')
+      .eq('learner_id', learnerId)
+      .order('session_date', { ascending: false })
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(from, from + size - 1)
+    if (error) break
+    all.push(...((data as Session[]) ?? []))
+    if ((data?.length ?? 0) < size) break
+  }
+  return all
+}
+
 export function useLearnerData(learnerId: string | undefined) {
   const [learner, setLearner] = useState<Learner | null>(null)
   const [sessions, setSessions] = useState<Session[]>([])
@@ -38,7 +58,7 @@ export function useLearnerData(learnerId: string | undefined) {
     if (!learnerId) return
     const [l, s, st, n, r, hw] = await Promise.all([
       supabase.from('learners').select('*').eq('id', learnerId).maybeSingle(),
-      supabase.from('sessions').select('*').eq('learner_id', learnerId).order('session_date', { ascending: false }).order('created_at', { ascending: false }),
+      fetchAllSessions(learnerId),
       supabase.from('surah_status').select('*').eq('learner_id', learnerId),
       supabase.from('notes').select('*').eq('learner_id', learnerId).order('created_at', { ascending: false }).limit(100),
       fetchRewards(learnerId),
@@ -48,7 +68,7 @@ export function useLearnerData(learnerId: string | undefined) {
     setHomework(hw)
     if (l.error || !l.data) setError(l.error?.message ?? 'not found')
     setLearner((l.data as Learner) ?? null)
-    setSessions((s.data as Session[]) ?? [])
+    setSessions(s)
     setStatuses((st.data as SurahStatus[]) ?? [])
     setNotes((n.data as Note[]) ?? [])
     if (l.data?.teacher_id) {

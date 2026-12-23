@@ -24,6 +24,9 @@ function seed(): Record<string, Row[]> {
   })
   // مراجعة كذا سورة في حلقة واحدة = نفس وقت التسجيل
   const review = [114, 113, 112, 111].map((s, i) => ({ ...session(20 + i, 3, 'review', s, [6, 5, 4, 5][i], [10, 9, 10, 7][i], i === 3 ? 2 : 0, i === 3 ? 'راجع آخر آيتين' : null), created_at: ago(3) }))
+  // سجل 6 شهور عشان الإحصائيات يبقى فيها حاجة تتشاف: بداية كويسة، نزول، انقطاع، وبعدين تحسّن
+  const scores = [7, 8, 7, 8, 9, 8, 9, 8, 9, 6, 5, 6, 5, 7, 7, 8, 8, 9, 9, 10]
+  const history = scores.map((sc, i) => session(100 + i, 175 - i * 8 - (i >= 13 ? 0 : 6), i % 3 ? 'review' : 'new', 114 - (i % 7), 3, sc, Math.max(0, 9 - sc)))
   return {
     learners: [{ id: DEMO_ID, family_id: `${PREFIX}family`, teacher_id: `${PREFIX}teacher`, name: 'يوسف', avatar: 'hero-0-2', world: 'space', juz_worlds: {}, direction: 'desc', status: 'active', created_at: ago(60) }],
     profiles: [
@@ -36,7 +39,8 @@ function seed(): Record<string, Row[]> {
       ...review,
       session(2, 8, 'new', 106, 4, 8, 1),
       session(3, 12, 'new', 107, 7, 7, 3, null, 1),
-      session(4, 15, 'review', 110, 3, 9)
+      session(4, 15, 'review', 110, 3, 9),
+      ...history
     ],
     notes: [
       { id: `${PREFIX}n1`, learner_id: DEMO_ID, session_id: null, author_id: `${PREFIX}teacher`, author_name: 'الشيخ أحمد', author_role: 'teacher', body: 'يوسف مستواه بيتحسن، شجعوه على المراجعة كل يوم.', created_at: ago(3) }
@@ -88,7 +92,8 @@ export function demoFetch(input: RequestInfo | URL, init?: RequestInit): Respons
       return 0
     })
     if (new Headers(init?.headers).get('Accept')?.includes('vnd.pgrst.object')) return found[0] ? json(200, found[0]) : json(406, { code: 'PGRST116', details: '0 rows', message: '' })
-    return json(200, found)
+    const offset = Number(url.searchParams.get('offset') ?? 0)
+    return json(200, found.slice(offset, offset + Number(url.searchParams.get('limit') ?? 1000)))
   }
   if (method === 'POST') {
     const created_at = new Date().toISOString()
