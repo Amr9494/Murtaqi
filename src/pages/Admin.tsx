@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useI18n } from '../lib/i18n'
 import type { Learner, Profile, TajweedLesson, TajweedQuestion } from '../lib/types'
+import { lessonVerses } from '../lib/tuhfa'
 import Avatar from '../components/Avatar'
 import { Btn, Card, Empty, Field, Modal, Spinner, TopBar } from '../components/ui'
 import { Stat } from './Family'
 import PasswordResetButton from '../components/PasswordReset'
+import TuhfaSync from '../components/TuhfaSync'
 import TeacherCode from '../components/TeacherCode'
 
 type Tab = 'teachers' | 'students' | 'tajweed'
@@ -230,6 +232,7 @@ function TajweedEditor() {
   const [questions, setQuestions] = useState<TajweedQuestion[]>([])
   const [editL, setEditL] = useState<Partial<TajweedLesson> | null>(null)
   const [editQ, setEditQ] = useState<Partial<TajweedQuestion> | null>(null)
+  const [sync, setSync] = useState(false)
 
   const load = async () => {
     const [l, q] = await Promise.all([supabase.from('tajweed_lessons').select('*').order('position'), supabase.from('tajweed_questions').select('*').order('created_at')])
@@ -293,7 +296,15 @@ function TajweedEditor() {
 
   return (
     <div className="space-y-3">
-      <Btn onClick={() => setEditL({ position: lessons.length + 1 })}>+ {t('addLesson')}</Btn>
+      <div className="flex flex-wrap gap-2">
+        <Btn variant="success" onClick={() => setSync(true)}>
+          🎙️ {t('syncTitle')}
+        </Btn>
+        <Btn onClick={() => setEditL({ position: lessons.length + 1 })}>+ {t('addLesson')}</Btn>
+      </div>
+      <Modal open={sync} onClose={() => setSync(false)} title={t('syncTitle')}>
+        <TuhfaSync lessons={lessons} onSaved={load} />
+      </Modal>
       {lessons.map((l) => {
         const qs = questions.filter((q) => q.lesson_id === l.id)
         return (
@@ -302,7 +313,8 @@ function TajweedEditor() {
               <span className="grid h-8 w-8 place-items-center rounded-full bg-emerald-100 font-bold text-emerald-700">{l.position}</span>
               <b className="flex-1">{lang === 'ar' ? l.title_ar : l.title_en}</b>
               <span className="text-xs text-slate-500">
-                {(l.verses ?? '').split('\n').filter(Boolean).length} {t('verses')} · {qs.length} {t('questions')}
+                {lessonVerses(l).every((v) => v.time) ? '🔊 ' : ''}
+                {lessonVerses(l).length} {t('verses')} · {qs.length} {t('questions')}
               </span>
               <Btn variant="ghost" onClick={() => setEditL(l)}>
                 ✏️

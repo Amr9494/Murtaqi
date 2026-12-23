@@ -3,6 +3,8 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useI18n } from '../lib/i18n'
 import type { TajweedLesson, TajweedProgress, TajweedQuestion } from '../lib/types'
+import { lessonVerses } from '../lib/tuhfa'
+import VersePlayer from '../components/VersePlayer'
 import { Btn, Empty, Spinner, Stars } from '../components/ui'
 
 function useTajweed(learnerId: string | undefined) {
@@ -95,7 +97,7 @@ export function LessonPage() {
   if (!lessons) return <Spinner />
   if (!lesson) return <Empty>{t('error')}</Empty>
 
-  const verses = (lesson.verses ?? '').split('\n').map((v) => v.trim()).filter(Boolean)
+  const verses = lessonVerses(lesson)
 
   const markVerses = async () => {
     await supabase.from('tajweed_progress').upsert({
@@ -146,17 +148,7 @@ export function LessonPage() {
               {verses.length === 0 ? (
                 <p className="text-slate-500">{t('versesSoon')}</p>
               ) : (
-                <div className="space-y-3" dir="rtl">
-                  {verses.map((v, i) => {
-                    const [a, b] = v.split('*').map((x) => x.trim())
-                    return (
-                      <div key={i} className="grid gap-1 rounded-2xl bg-amber-50/60 px-3 py-2 font-quran text-xl leading-10 text-slate-800 sm:grid-cols-2 sm:gap-6">
-                        <span className="text-center sm:text-start">{a}</span>
-                        {b && <span className="text-center sm:text-end">{b}</span>}
-                      </div>
-                    )
-                  })}
-                </div>
+                <VersePlayer key={lesson.id} verses={verses} />
               )}
               {verses.length > 0 && (
                 <Btn variant={pr?.verses_done ? 'success' : 'soft'} className="mt-4 w-full" onClick={markVerses}>

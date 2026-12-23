@@ -103,7 +103,9 @@ export function StickerAlbum({ learnerId, rewards, onChange, canWish = false }: 
     <div className="space-y-4">
       <div className="rounded-3xl bg-gradient-to-l from-fuchsia-100 to-indigo-100 p-4">
         <div className="mb-2 flex items-center justify-between font-extrabold text-indigo-900">
-          <span>🎁 {t('stickerAlbum')}</span>
+          <span>
+            🎁 {t('stickerAlbum')} · {rewards.stickers.length}
+          </span>
           <span dir="ltr">
             {count.size}/{STICKER_COUNT}
           </span>
@@ -126,11 +128,12 @@ export function StickerAlbum({ learnerId, rewards, onChange, canWish = false }: 
             </span>
           </h3>
           <div className="grid grid-cols-5 gap-2 sm:grid-cols-8">
-            {g.items.map((s, i) => {
+            {/* الملصق المتكرر بينزل جنب نفسه بعدد المرات */}
+            {g.items.flatMap((s) => Array.from({ length: Math.max(1, count.get(s) ?? 0) }, (_, copy) => ({ s, copy }))).map(({ s, copy }, i) => {
               const n = count.get(s) ?? 0
               return (
                 <button
-                  key={s}
+                  key={`${s}-${copy}`}
                   type="button"
                   disabled={!canWish}
                   onClick={() => setPick(s)}
@@ -138,7 +141,6 @@ export function StickerAlbum({ learnerId, rewards, onChange, canWish = false }: 
                   style={n ? { transform: `rotate(${(i % 3) * 4 - 4}deg)` } : undefined}
                 >
                   <Sticker id={s} size={50} off={!n} />
-                  {n > 1 && <span className="absolute -end-1 -top-1 rounded-full bg-rose-500 px-1.5 text-xs font-bold text-white">×{n}</span>}
                 </button>
               )
             })}
@@ -153,9 +155,9 @@ export function StickerAlbum({ learnerId, rewards, onChange, canWish = false }: 
             </div>
             <p className="text-lg font-extrabold">{t(rewards.wish === pick ? 'wishSent' : count.has(pick) ? 'stickerMine' : 'stickerWant')}</p>
             {err && <p className="text-sm text-rose-600">{t('error')}</p>}
-            {!count.has(pick) && rewards.wish !== pick && (
+            {rewards.wish !== pick && (
               <Btn className="w-full !py-3" disabled={busy} onClick={ask}>
-                🙋 {t('askTeacher')}
+                🙋 {t(count.has(pick) ? 'askAgain' : 'askTeacher')}
               </Btn>
             )}
             <Btn variant="ghost" className="w-full" onClick={() => setPick(null)}>
