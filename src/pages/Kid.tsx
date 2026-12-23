@@ -13,6 +13,7 @@ import { AvatarPicker, WorldPicker } from '../components/Pickers'
 import { Btn, Empty, Modal, ProgressBar, Spinner, LangToggle } from '../components/ui'
 import { StickerAlbum } from '../components/Stickers'
 import { CertificateList } from '../components/Certificates'
+import { HomeworkCard } from '../components/Homework'
 import Celebrate from '../components/Celebrate'
 import TajweedJourney from './Tajweed'
 
@@ -86,6 +87,9 @@ export default function KidHome() {
       <main className="mx-auto max-w-3xl px-4 pt-4">
         {tab === 'journey' && (
           <div className="space-y-4">
+            {d.homework.list.map((h) => (
+              <HomeworkCard key={h.kind + h.surahs.join()} hw={h} data={d.homework} canTick onChange={d.reload} />
+            ))}
             <div className="flex items-center gap-3 rounded-3xl bg-gradient-to-l from-amber-100 to-amber-50 p-4">
               <div className="text-4xl">🏔️</div>
               <div className="flex-1">

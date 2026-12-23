@@ -4,27 +4,40 @@ import { SURAHS, surah, surahName } from '../lib/quran'
 import { useI18n, type TKey } from '../lib/i18n'
 import { useAuth } from '../lib/auth'
 import type { Learner, Note, Session, SurahStatus } from '../lib/types'
-import { computeProgress, groupSessions, starsFor, daysSince, type SurahProgress } from '../lib/progress'
+import { fetchHomework, settleHomework, NO_HOMEWORK, type Homework } from '../lib/homework'
+import { computeProgress, groupScore, groupSessions, starsFor, daysSince, type SurahProgress } from '../lib/progress'
 import { fetchRewards, NO_REWARDS } from '../lib/data'
 import SurahGrid from './SurahGrid'
 import { StickerPicker, giveSticker } from './Stickers'
 import { Btn, Stars, Empty, formatDate, ProgressBar, Modal } from './ui'
 
+interface Mark {
+  /** null = الدرجة العامة */
+  score: number | null
+  mistakes: number
+  tajweed_mistakes: number
+  note: string
+}
+
 // ---------------- نموذج تسجيل حلقة (للمدرس) ----------------
 export function SessionForm({
   learner,
   initial,
+  homework,
   onDone
 }: {
   learner: Learner
   initial?: Partial<Session>
+  /** فتح النموذج على سور الواجب عشان تتقيّم */
+  homework?: Homework
   onDone: () => void
 }) {
   const { t, lang } = useI18n()
+  const { profile } = useAuth()
   const today = new Date().toISOString().slice(0, 10)
   const [f, setF] = useState({
     session_date: initial?.session_date ?? today,
-    kind: (initial?.kind ?? 'new') as 'new' | 'review',
+    kind: (homework?.kind ?? initial?.kind ?? 'new') as 'new' | 'review',
     surah: initial?.surah ?? 114,
     from_ayah: initial?.from_ayah ?? 1,
     to_ayah: initial?.to_ayah ?? surah(initial?.surah ?? 114).ayahs,
@@ -40,6 +53,7 @@ export function SessionForm({
   useEffect(() => {
     if (initial?.id) return
     fetchRewards(learner.id).then(setRewards)
+    fetchHomework(learner.id).then(setHwData)
     Promise.all([
       supabase.from('sessions').select('*').eq('learner_id', learner.id),
       supabase.from('surah_status').select('*').eq('learner_id', learner.id)
@@ -50,15 +64,23 @@ export function SessionForm({
   }, [learner.id, initial?.id])
   // أكتر من سورة في نفس الحلقة: كل سورة كاملة، وأخطاءها لوحدها
   const [memorized, setMemorized] = useState<number[]>([])
-  const [multi, setMulti] = useState(!initial?.id && initial?.kind === 'review')
-  const [picked, setPicked] = useState<Set<number>>(() => new Set(initial?.surah ? [initial.surah] : []))
-  const [slips, setSlips] = useState<Record<number, { mistakes: number; tajweed_mistakes: number }>>({})
+  const [multi, setMulti] = useState(!!homework || (!initial?.id && initial?.kind === 'review'))
+  const [picked, setPicked] = useState<Set<number>>(() => new Set(homework?.surahs ?? (initial?.surah ? [initial.surah] : [])))
+  const [hwData, setHwData] = useState(NO_HOMEWORK)
+  const [fromHw, setFromHw] = useState(!!homework)
+  const [showGrid, setShowGrid] = useState(!homework)
+  const [open, setOpen] = useState<number | null>(null)
+  const [marks, setMarks] = useState<Record<number, Mark>>({})
+  const pending = hwData.list.find((h) => h.kind === f.kind)
+  const loadHomework = (h: Homework) => {
+    setMulti(true)
+    setPicked(new Set(h.surahs))
+    setFromHw(true)
+    setShowGrid(false)
+  }
   const list = useMemo(() => [...picked].sort((a, b) => (learner.direction === 'desc' ? b - a : a - b)), [picked, learner.direction])
-  const slip = (n: number, k: 'mistakes' | 'tajweed_mistakes', d: number) =>
-    setSlips((o) => {
-      const cur = o[n] ?? { mistakes: 0, tajweed_mistakes: 0 }
-      return { ...o, [n]: { ...cur, [k]: Math.max(0, cur[k] + d) } }
-    })
+  const markOf = (n: number): Mark => marks[n] ?? { score: null, mistakes: 0, tajweed_mistakes: 0, note: '' }
+  const mark = (n: number, p: Partial<Mark>) => setMarks((o) => ({ ...o, [n]: { ...markOf(n), ...p } }))
   const max = surah(f.surah).ayahs
   const set = (p: Partial<typeof f>) => setF((o) => ({ ...o, ...p }))
 
@@ -72,14 +94,15 @@ export function SessionForm({
       teacher_note: f.teacher_note.trim() || null,
       learner_id: learner.id
     }
-    const rows = list.map((n, i) => ({
+    const rows = list.map((n) => ({
       ...row,
       surah: n,
       from_ayah: 1,
       to_ayah: surah(n).ayahs,
-      mistakes: slips[n]?.mistakes ?? 0,
-      tajweed_mistakes: slips[n]?.tajweed_mistakes ?? 0,
-      teacher_note: i === 0 ? row.teacher_note : null
+      score: markOf(n).score ?? f.score,
+      mistakes: markOf(n).mistakes,
+      tajweed_mistakes: markOf(n).tajweed_mistakes,
+      teacher_note: markOf(n).note.trim() || null
     }))
     const res = initial?.id
       ? await supabase.from('sessions').update(row).eq('id', initial.id)
@@ -87,6 +110,12 @@ export function SessionForm({
     if (res.error) {
       setBusy(false)
       return setErr(res.error.message)
+    }
+    if (!initial?.id) {
+      if (await settleHomework(learner.id, hwData, multi ? rows : [row])) alert(t('hwSettleFail'))
+      // الملاحظة العامة على حلقة فيها كذا سورة بتروح لصفحة الملاحظات
+      if (multi && row.teacher_note && profile)
+        await supabase.from('notes').insert({ learner_id: learner.id, body: row.teacher_note, author_id: profile.id, author_name: profile.display_name, author_role: 'teacher' })
     }
     if (sticker && (await giveSticker(learner.id, sticker, rewards.wish))) alert(t('stickerFail'))
     setBusy(false)
@@ -139,7 +168,14 @@ export function SessionForm({
           </button>
         ))}
       </div>
-      {!initial?.id && (
+      {!initial?.id && !fromHw && pending && (
+        <button type="button" onClick={() => loadHomework(pending)} className="flex w-full items-center gap-3 rounded-2xl border-2 border-sky-200 bg-sky-50 p-3 text-start">
+          <span className="text-2xl">📌</span>
+          <span className="flex-1 font-bold text-sky-900">{t('hwPending', { n: pending.surahs.length })}</span>
+          <span className="rounded-xl bg-sky-600 px-3 py-1.5 text-sm font-bold text-white">{t('hwGrade')}</span>
+        </button>
+      )}
+      {!initial?.id && !fromHw && (
         <div className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-100 p-1 text-sm font-bold">
           {[false, true].map((m) => (
             <button key={String(m)} type="button" aria-pressed={multi === m} onClick={() => setMulti(m)} className={`rounded-xl py-2 ${multi === m ? 'bg-white text-indigo-700 shadow' : 'text-slate-500'}`}>
@@ -179,6 +215,8 @@ export function SessionForm({
       </div>
       {multi && (
         <>
+          {fromHw && <p className="rounded-xl bg-sky-50 p-3 text-sm leading-6 text-sky-900">{t('hwGradeHint')}</p>}
+          {!showGrid ? null : (
           <SurahGrid
             direction={learner.direction}
             picked={picked}
@@ -191,6 +229,7 @@ export function SessionForm({
               )
             }
           />
+          )}
           {list.length > 0 && (
             <div className="rounded-2xl border border-slate-100 p-2">
               <div className="mb-1 flex items-center justify-between px-1 text-sm font-extrabold">
@@ -199,41 +238,87 @@ export function SessionForm({
                   {t('clearAll')}
                 </button>
               </div>
-              <div className="grid grid-cols-[1fr_auto_auto] items-center gap-x-3 gap-y-1 px-1 text-xs text-slate-500">
-                <span />
-                <span className="w-[92px] text-center">{t('mistakes')}</span>
-                <span className="w-[92px] text-center">{t('tajweedMistakes')}</span>
-              </div>
-              <div className="max-h-56 space-y-1 overflow-y-auto">
-                {list.map((n) => (
-                  <div key={n} className="grid grid-cols-[1fr_auto_auto] items-center gap-x-3 rounded-xl bg-slate-50 px-2 py-1">
-                    <span className="truncate text-sm font-bold">{surahName(n, lang)}</span>
-                    {(['mistakes', 'tajweed_mistakes'] as const).map((k) => {
-                      const v = slips[n]?.[k] ?? 0
-                      const name = `${surahName(n, lang)} · ${t(k === 'mistakes' ? 'mistakes' : 'tajweedMistakes')}`
-                      return (
-                        <span key={k} className="flex w-[92px] items-center justify-between">
-                          <button type="button" aria-label={`− ${name}`} disabled={!v} onClick={() => slip(n, k, -1)} className="h-8 w-8 rounded-lg bg-white font-bold shadow-sm disabled:opacity-30">
-                            −
-                          </button>
-                          <b className={v ? 'text-rose-600' : 'text-slate-400'}>{v}</b>
-                          <button type="button" aria-label={`+ ${name}`} onClick={() => slip(n, k, 1)} className="h-8 w-8 rounded-lg bg-white font-bold shadow-sm">
-                            +
-                          </button>
-                        </span>
-                      )
-                    })}
-                  </div>
-                ))}
+              <div className="max-h-[50vh] space-y-1 overflow-y-auto">
+                {list.map((n) => {
+                  const m = markOf(n)
+                  const score = m.score ?? f.score
+                  const ticked = fromHw && hwData.ticks.some((x) => x.kind === f.kind && x.surah === n)
+                  const counter = (k: 'score' | 'mistakes' | 'tajweed_mistakes', label: string, v: number, top: number) => (
+                    <div className="flex items-center gap-2">
+                      <span className="flex-1 text-sm font-semibold text-slate-700">{label}</span>
+                      <button type="button" aria-label={`− ${label}`} disabled={v <= 0} onClick={() => mark(n, { [k]: v - 1 })} className="h-9 w-9 rounded-lg bg-slate-100 font-bold disabled:opacity-30">
+                        −
+                      </button>
+                      <b className="w-10 text-center">{k === 'score' ? `${v}/10` : v}</b>
+                      <button type="button" aria-label={`+ ${label}`} disabled={v >= top} onClick={() => mark(n, { [k]: v + 1 })} className="h-9 w-9 rounded-lg bg-slate-100 font-bold disabled:opacity-30">
+                        +
+                      </button>
+                    </div>
+                  )
+                  return (
+                    <div key={n} className="rounded-xl bg-slate-50">
+                      <div className="flex items-center gap-1 px-1">
+                        <button type="button" aria-expanded={open === n} onClick={() => setOpen(open === n ? null : n)} className="flex min-w-0 flex-1 items-center gap-2 px-1 py-2.5 text-start">
+                          <span className="text-slate-400">{open === n ? '▾' : '✏️'}</span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-bold">
+                              {surahName(n, lang)} {ticked && <span className="text-xs text-emerald-600">✓ {t('hwTicked')}</span>}
+                            </span>
+                            {m.note && open !== n && <span className="block truncate text-xs text-amber-700">💬 {m.note}</span>}
+                          </span>
+                          {m.mistakes + m.tajweed_mistakes > 0 && (
+                            <span className="text-xs text-rose-600">
+                              {m.mistakes + m.tajweed_mistakes} {t('stumblesShort')}
+                            </span>
+                          )}
+                          <span className={`rounded-lg px-2 py-0.5 text-sm font-bold ${m.score == null ? 'bg-slate-200 text-slate-600' : 'bg-indigo-600 text-white'}`} dir="ltr">
+                            {score}/10
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`${t(fromHw ? 'hwNotDone' : 'delete')} ${surahName(n, lang)}`}
+                          onClick={() => setPicked(new Set(list.filter((x) => x !== n)))}
+                          className="h-9 shrink-0 rounded-lg px-2 text-xs font-bold text-rose-600"
+                        >
+                          {fromHw ? t('hwNotDone') : '✕'}
+                        </button>
+                      </div>
+                      {open === n && (
+                        <div className="m-1 space-y-2 rounded-xl bg-white p-3 shadow-sm">
+                          {counter('score', t('score'), score, 10)}
+                          {counter('mistakes', t('mistakes'), m.mistakes, 99)}
+                          {counter('tajweed_mistakes', t('tajweedMistakes'), m.tajweed_mistakes, 99)}
+                          <input
+                            value={m.note}
+                            maxLength={500}
+                            onChange={(e) => mark(n, { note: e.target.value })}
+                            placeholder={t('surahNote', { s: surahName(n, lang) })}
+                            aria-label={t('surahNote', { s: surahName(n, lang) })}
+                            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
               </div>
             </div>
+          )}
+          {fromHw && !showGrid && (
+            <Btn type="button" variant="ghost" className="w-full text-sm" onClick={() => setShowGrid(true)}>
+              ＋ {t('hwAddMore')}
+            </Btn>
+          )}
+          {fromHw && pending && pending.surahs.some((n) => !picked.has(n)) && (
+            <p className="rounded-xl bg-amber-50 p-2 text-sm text-amber-800">{t('hwRest', { n: pending.surahs.filter((n) => !picked.has(n)).length })}</p>
           )}
           {f.kind === 'new' && list.length > 0 && <p className="rounded-xl bg-amber-50 p-2 text-sm text-amber-800">{t('newManyHint')}</p>}
         </>
       )}
       <div>
         <div className="mb-1 flex items-center justify-between text-sm font-semibold text-slate-700">
-          <span>{t('score')}</span>
+          <span>{t(multi ? 'scoreAll' : 'score')}</span>
           <span className="flex items-center gap-2">
             <Stars n={starsFor(f.score)} /> <b className="text-lg text-indigo-700">{f.score}/10</b>
           </span>
@@ -247,7 +332,7 @@ export function SessionForm({
         </div>
       )}
       <label className="block">
-        <span className="mb-1 block text-sm font-semibold text-slate-700">{t('teacherNote')}</span>
+        <span className="mb-1 block text-sm font-semibold text-slate-700">{t(multi ? 'generalNote' : 'teacherNote')}</span>
         <textarea
           value={f.teacher_note}
           onChange={(e) => set({ teacher_note: e.target.value })}
@@ -286,7 +371,8 @@ export function SessionList(p: { sessions: Session[]; onEdit?: (s: Session) => v
       {groups.map((g) => {
         if (g.length === 1) return <SessionRows key={g[0].id} sessions={g} onEdit={p.onEdit} />
         const slips = g.reduce((a, s) => a + s.mistakes + s.tajweed_mistakes, 0)
-        const note = g.find((s) => s.teacher_note)?.teacher_note
+        const score = groupScore(g)
+        const notes = g.filter((s) => s.teacher_note).length
         return (
           <details key={g[0].id} className="rounded-2xl border border-slate-100 bg-white p-3">
             <summary className="cursor-pointer list-none">
@@ -306,11 +392,11 @@ export function SessionList(p: { sessions: Session[]; onEdit?: (s: Session) => v
                   )}
                 </div>
                 <div className="text-end">
-                  <Stars n={starsFor(g[0].score)} size={13} />
-                  {g[0].score != null && <div className="text-sm font-bold text-indigo-700">{g[0].score}/10</div>}
+                  <Stars n={starsFor(score)} size={13} />
+                  {score != null && <div className="text-sm font-bold text-indigo-700">{score}/10</div>}
                 </div>
               </div>
-              {note && <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">💬 {note}</p>}
+              {notes > 0 && <p className="mt-2 text-sm font-semibold text-amber-800">💬 {t('notesInside', { n: notes })}</p>}
             </summary>
             <div className="mt-3 space-y-2">
               <SessionRows sessions={g} onEdit={p.onEdit} />

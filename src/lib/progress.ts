@@ -103,8 +103,14 @@ export function groupSessions(sessions: Session[]): Session[][] {
   return [...map.values()]
 }
 
+/** درجة الحلقة = متوسط درجات سورها */
+export function groupScore(g: Session[]) {
+  const n = g.filter((s) => s.score != null)
+  return n.length ? Math.round(n.reduce((a, s) => a + s.score!, 0) / n.length) : null
+}
+
 export function computeStats(all: Session[], progress: Map<number, SurahProgress>) {
-  const sessions = groupSessions(all).map((g) => g[0])
+  const sessions = groupSessions(all).map((g) => ({ ...g[0], score: groupScore(g) }))
   const memorizedList = [...progress.values()].filter((p) => p.memorized)
   const ayahsMemorized = [...progress.values()].reduce((a, p) => a + p.covered, 0)
   const stars = sessions.reduce((a, s) => a + starsFor(s.score), 0)

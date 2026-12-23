@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabase'
 import type { Learner, LearnerSticker, Note, Profile, Session, SurahStatus } from './types'
 import { computeProgress, computeStats } from './progress'
+import { fetchHomework, NO_HOMEWORK } from './homework'
 import { earnedCerts } from './certificates'
 
 export interface Rewards {
@@ -29,19 +30,22 @@ export function useLearnerData(learnerId: string | undefined) {
   const [notes, setNotes] = useState<Note[]>([])
   const [teacher, setTeacher] = useState<Profile | null>(null)
   const [rewards, setRewards] = useState<Rewards>(NO_REWARDS)
+  const [homework, setHomework] = useState(NO_HOMEWORK)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   const reload = useCallback(async () => {
     if (!learnerId) return
-    const [l, s, st, n, r] = await Promise.all([
+    const [l, s, st, n, r, hw] = await Promise.all([
       supabase.from('learners').select('*').eq('id', learnerId).maybeSingle(),
       supabase.from('sessions').select('*').eq('learner_id', learnerId).order('session_date', { ascending: false }).order('created_at', { ascending: false }),
       supabase.from('surah_status').select('*').eq('learner_id', learnerId),
       supabase.from('notes').select('*').eq('learner_id', learnerId).order('created_at', { ascending: false }).limit(100),
-      fetchRewards(learnerId)
+      fetchRewards(learnerId),
+      fetchHomework(learnerId)
     ])
     setRewards(r)
+    setHomework(hw)
     if (l.error || !l.data) setError(l.error?.message ?? 'not found')
     setLearner((l.data as Learner) ?? null)
     setSessions((s.data as Session[]) ?? [])
@@ -64,7 +68,7 @@ export function useLearnerData(learnerId: string | undefined) {
 
   const certs = useMemo(() => earnedCerts(progress, statuses, sessions), [progress, statuses, sessions])
 
-  return { rewards, certs, learner, setLearner, sessions, statuses, notes, teacher, progress, stats, loading, error, reload }
+  return { homework, rewards, certs, learner, setLearner, sessions, statuses, notes, teacher, progress, stats, loading, error, reload }
 }
 
 export async function fetchActiveTeachers() {

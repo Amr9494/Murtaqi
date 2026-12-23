@@ -14,6 +14,8 @@ import { Btn, Card, Empty, Modal, Spinner, Stars, TopBar, formatDate } from '../
 import { Stat } from './Family'
 import { StickerAlbum, StickerPicker, giveSticker } from '../components/Stickers'
 import { CertificateList } from '../components/Certificates'
+import { HomeworkCard, HomeworkForm } from '../components/Homework'
+import type { Homework, Kind } from '../lib/homework'
 import TajweedReport from '../components/TajweedReport'
 import BulkSurahs from '../components/BulkSurahs'
 import TeacherCode from '../components/TeacherCode'
@@ -203,6 +205,8 @@ export function TeacherStudent() {
   const [form, setForm] = useState<Partial<Session> | null>(null)
   const [openSurah, setOpenSurah] = useState<number | null>(null)
   const [bulk, setBulk] = useState(false)
+  const [grading, setGrading] = useState<Homework | null>(null)
+  const [hwForm, setHwForm] = useState<Kind | null>(null)
   const [family, setFamily] = useState<Profile | null>(null)
 
   useEffect(() => {
@@ -253,6 +257,19 @@ export function TeacherStudent() {
             ＋ {t('addSession')}
           </Btn>
         </Card>
+
+        {d.homework.list.map((h) => (
+          <HomeworkCard key={h.kind + h.surahs.join() + d.homework.ticks.length} hw={h} data={d.homework} onGrade={() => setGrading(h)} onEdit={() => setHwForm(h.kind)} />
+        ))}
+        {d.homework.ready ? (
+          d.homework.list.length < 2 && (
+            <Btn variant="soft" className="w-full !py-3" onClick={() => setHwForm(d.homework.list.some((h) => h.kind === 'review') ? 'new' : 'review')}>
+              📌 {t(d.homework.list.length ? 'hwAnother' : 'hwSet')}
+            </Btn>
+          )
+        ) : (
+          <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{t('hwSetup')}</p>
+        )}
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <Stat label={t('surahsMemorized')} value={`${d.stats.memorized}`} />
@@ -333,6 +350,32 @@ export function TeacherStudent() {
             initial={form}
             onDone={() => {
               setForm(null)
+              d.reload()
+            }}
+          />
+        )}
+      </Modal>
+      <Modal open={!!grading} onClose={() => setGrading(null)} title={`${t('hwGrade')} · ${l.name}`}>
+        {grading && (
+          <SessionForm
+            learner={l}
+            homework={grading}
+            onDone={() => {
+              setGrading(null)
+              d.reload()
+            }}
+          />
+        )}
+      </Modal>
+      <Modal open={!!hwForm} onClose={() => setHwForm(null)} title={`${t('hwNext')} · ${l.name}`}>
+        {hwForm && (
+          <HomeworkForm
+            learner={l}
+            data={d.homework}
+            initialKind={hwForm}
+            memorized={[...d.progress.values()].filter((p) => p.memorized).map((p) => p.n)}
+            onDone={() => {
+              setHwForm(null)
               d.reload()
             }}
           />

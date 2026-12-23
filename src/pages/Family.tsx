@@ -1,3 +1,4 @@
+import { HomeworkCard } from '../components/Homework'
 import { CertificateList } from '../components/Certificates'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -260,6 +261,13 @@ function ChildPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
         <Stat label={t('ayahsMemorized')} value={`${d.stats.ayahsMemorized}`} />
         <Stat label={t('avgScore')} value={d.stats.avg == null ? '—' : d.stats.avg.toFixed(1)} />
       </div>
+      {d.homework.list.length > 0 && (
+        <div className="space-y-3 px-4 pb-4">
+          {d.homework.list.map((h) => (
+            <HomeworkCard key={h.kind + h.surahs.join()} hw={h} data={d.homework} canTick onChange={d.reload} />
+          ))}
+        </div>
+      )}
       <div className="flex gap-1 px-4">
         {(['sessions', 'certs', 'notes'] as const).map((k) => (
           <button
