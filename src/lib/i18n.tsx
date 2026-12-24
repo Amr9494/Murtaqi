@@ -439,6 +439,11 @@ const DICT = {
   calPrev: ['الأسبوع اللي فات', 'Previous week'],
   calNextWeek: ['الأسبوع الجاي', 'Next week'],
   calThisWeek: ['الأسبوع ده', 'This week'],
+  calMonth: ['شهر', 'Month'],
+  calWeek: ['أسبوع', 'Week'],
+  calSchedule: ['جدول', 'Schedule'],
+  calMore: ['+{n} تاني', '+{n} more'],
+  calOpenStudent: ['صفحة الطالب', 'Student page'],
   joinRoom: ['🎥 ادخل الحلقة', '🎥 Join session'],
   withAssistant: ['مع المساعد', 'with the assistant'],
   // ---- أونلاين والمساعدين ----

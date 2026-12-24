@@ -1,17 +1,31 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useI18n } from '../lib/i18n'
 import type { Learner } from '../lib/types'
 import { fetchAppointments, fetchJoinLink, fetchNextAppointment, type Appointment } from '../lib/classroom'
 import { Btn, Card, Empty, Field, Modal, Spinner } from './ui'
 
+type CalView = 'month' | 'week' | 'schedule'
+
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
 const localDateStr = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const localTimeStr = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 
+/** بداية الأسبوع: السبت للعربي، والأحد للإنجليزي */
+function startOfWeek(d: Date, lang: 'ar' | 'en') {
+  const s = startOfDay(d)
+  const weekStartDow = lang === 'ar' ? 6 : 0 // 6 = Saturday, 0 = Sunday
+  const diff = (s.getDay() - weekStartDow + 7) % 7
+  return addDays(s, -diff)
+}
+
 function formatTime(iso: string, lang: 'ar' | 'en') {
   return new Date(iso).toLocaleTimeString(lang === 'ar' ? 'ar-EG' : 'en-US', { hour: 'numeric', minute: '2-digit' })
+}
+function formatEndTime(iso: string, minutes: number, lang: 'ar' | 'en') {
+  const end = new Date(new Date(iso).getTime() + minutes * 60_000)
+  return end.toLocaleTimeString(lang === 'ar' ? 'ar-EG' : 'en-US', { hour: 'numeric', minute: '2-digit' })
 }
 function formatDayLabel(d: Date, lang: 'ar' | 'en', todayStr: string, tmrStr: string, tToday: string, tTmr: string) {
   const s = localDateStr(d)
@@ -21,15 +35,34 @@ function formatDayLabel(d: Date, lang: 'ar' | 'en', todayStr: string, tmrStr: st
 }
 
 const KIND_ICON: Record<Appointment['kind'], string> = { mixed: '📖', new: '🌱', review: '🔁', tajweed: '🎧' }
+const KIND_CHIP: Record<Appointment['kind'], string> = {
+  mixed: 'bg-indigo-100 text-indigo-900 border-indigo-300',
+  new: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+  review: 'bg-sky-100 text-sky-900 border-sky-300',
+  tajweed: 'bg-teal-100 text-teal-900 border-teal-300'
+}
+const KIND_BLOCK: Record<Appointment['kind'], string> = {
+  mixed: 'bg-indigo-600 text-white border-indigo-700',
+  new: 'bg-emerald-600 text-white border-emerald-700',
+  review: 'bg-sky-600 text-white border-sky-700',
+  tajweed: 'bg-teal-600 text-white border-teal-700'
+}
 
-/** كاليندر المواعيد للمدرس (أسبوعي + النهارده وبكرة) */
+const START_HOUR = 6
+const END_HOUR = 23
+const HOUR_H = 56 // px لكل ساعة في عرض الأسبوع
+
+/** كاليندر المواعيد للمدرس (شهر + أسبوع بالساعات + جدول، بشكل Outlook) */
 export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner[]; onOpenStudent: (id: string) => void }) {
   const { t, lang } = useI18n()
-  const [weekStart, setWeekStart] = useState(() => startOfDay(new Date()))
+  const [mode, setMode] = useState<CalView>('month')
+  const [cursor, setCursor] = useState(() => startOfDay(new Date()))
+  const [selectedDay, setSelectedDay] = useState(() => localDateStr(new Date()))
   const [ready, setReady] = useState(true)
   const [list, setList] = useState<Appointment[] | null>(null)
   const [editing, setEditing] = useState<Appointment | null>(null)
   const [adding, setAdding] = useState(false)
+  const weekScrollRef = useRef<HTMLDivElement | null>(null)
 
   // حقول النموذج
   const [picked, setPicked] = useState<Set<string>>(new Set())
@@ -43,23 +76,43 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
   const learnerMap = useMemo(() => new Map(learners.map((l) => [l.id, l])), [learners])
   const learnerIds = useMemo(() => learners.map((l) => l.id), [learners])
 
+  // نطاق التاريخ اللي هنحمّله حسب العرض الحالي
+  const range = useMemo(() => {
+    if (mode === 'month') {
+      const first = new Date(cursor.getFullYear(), cursor.getMonth(), 1)
+      const from = startOfWeek(first, lang)
+      return { from, to: addDays(from, 42) }
+    }
+    if (mode === 'week') {
+      const from = startOfWeek(cursor, lang)
+      return { from, to: addDays(from, 7) }
+    }
+    const from = startOfDay(cursor)
+    return { from, to: addDays(from, 30) }
+  }, [mode, cursor, lang])
+
   const load = useCallback(async () => {
-    const from = weekStart.toISOString()
-    const to = addDays(weekStart, 7).toISOString()
-    const res = await fetchAppointments(learnerIds, from, to)
+    const res = await fetchAppointments(learnerIds, range.from.toISOString(), range.to.toISOString())
     setReady(res.ready)
     setList(res.list)
-  }, [learnerIds, weekStart])
+  }, [learnerIds, range])
 
   useEffect(() => {
     load()
   }, [load])
 
-  const openAdd = (defaultDate?: Date) => {
+  // لما نفتح عرض الأسبوع، ننزل أوتوماتيك للساعة 2 الظهر
+  useEffect(() => {
+    if (mode === 'week' && weekScrollRef.current) {
+      weekScrollRef.current.scrollTop = (14 - START_HOUR) * HOUR_H
+    }
+  }, [mode])
+
+  const openAdd = (defaultDate?: Date, defaultHour?: number) => {
     setEditing(null)
     setPicked(new Set(learners.length === 1 ? [learners[0].id] : []))
     setDate(localDateStr(defaultDate ?? new Date()))
-    setTime('16:00')
+    setTime(defaultHour != null ? `${String(defaultHour).padStart(2, '0')}:00` : '16:00')
     setMinutes(30)
     setKind('mixed')
     setNote('')
@@ -112,8 +165,19 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
       kind: a.kind,
       note: a.note
     })
-    alert(t('saved'))
     load()
+  }
+
+  const stepCursor = (dir: -1 | 1) => {
+    if (mode === 'month') setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + dir, 1))
+    else if (mode === 'week') setCursor(addDays(cursor, dir * 7))
+    else setCursor(addDays(cursor, dir * 14))
+  }
+
+  const jumpToday = () => {
+    const t0 = startOfDay(new Date())
+    setCursor(t0)
+    setSelectedDay(localDateStr(t0))
   }
 
   if (!ready) return <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{t('tjSetup')}</p>
@@ -122,7 +186,7 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
   const today = startOfDay(new Date())
   const todayStr = localDateStr(today)
   const tmrStr = localDateStr(addDays(today, 1))
-  const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
+
   const byDay = new Map<string, Appointment[]>()
   for (const a of list) {
     const k = localDateStr(new Date(a.starts_at))
@@ -131,46 +195,343 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
     byDay.set(k, arr)
   }
 
+  // أسماء أيام الأسبوع حسب البداية
+  const weekDaysHeader = Array.from({ length: 7 }, (_, i) => {
+    const d = addDays(startOfWeek(today, lang), i)
+    return d.toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-US', { weekday: 'short' })
+  })
+
+  // عنوان الفترة الحالية
+  const locale = lang === 'ar' ? 'ar-EG' : 'en-US'
+  const periodTitle =
+    mode === 'month'
+      ? cursor.toLocaleDateString(locale, { month: 'long', year: 'numeric' })
+      : mode === 'week'
+        ? `${range.from.toLocaleDateString(locale, { day: 'numeric', month: 'short' })} – ${addDays(range.from, 6).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' })}`
+        : `${range.from.toLocaleDateString(locale, { day: 'numeric', month: 'short' })} – ${addDays(range.to, -1).toLocaleDateString(locale, { day: 'numeric', month: 'short' })}`
+
+  const monthCells = mode === 'month' ? Array.from({ length: 42 }, (_, i) => addDays(range.from, i)) : []
+  const weekDays = mode === 'week' ? Array.from({ length: 7 }, (_, i) => addDays(range.from, i)) : []
+  const hours = Array.from({ length: END_HOUR - START_HOUR + 1 }, (_, i) => START_HOUR + i)
+  const selectedItems = byDay.get(selectedDay) ?? []
+
+  // خط الوقت الحالي في عرض الأسبوع
+  const now = new Date()
+  const nowMinutes = (now.getHours() - START_HOUR) * 60 + now.getMinutes()
+  const showNowLine = nowMinutes >= 0 && nowMinutes <= (END_HOUR - START_HOUR + 1) * 60
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Btn variant="soft" className="text-sm" onClick={() => setWeekStart(addDays(weekStart, -7))}>
-          ← {t('calPrev')}
-        </Btn>
-        <Btn variant="soft" className="text-sm" onClick={() => setWeekStart(today)}>
-          {t('calThisWeek')}
-        </Btn>
-        <Btn variant="soft" className="text-sm" onClick={() => setWeekStart(addDays(weekStart, 7))}>
-          {t('calNextWeek')} →
-        </Btn>
-        <div className="flex-1" />
-        <Btn onClick={() => openAdd()}>{t('calAdd')}</Btn>
-      </div>
+      {/* شريط التحكم العلوي بشكل Outlook */}
+      <Card className="!p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1">
+            <Btn variant="soft" className="!px-3 !py-1.5 text-sm" onClick={jumpToday}>
+              {t('today')}
+            </Btn>
+            <button
+              type="button"
+              onClick={() => stepCursor(-1)}
+              className="grid h-9 w-9 place-items-center rounded-xl bg-slate-100 font-bold text-slate-700 hover:bg-slate-200"
+              aria-label="previous"
+            >
+              {lang === 'ar' ? '›' : '‹'}
+            </button>
+            <button
+              type="button"
+              onClick={() => stepCursor(1)}
+              className="grid h-9 w-9 place-items-center rounded-xl bg-slate-100 font-bold text-slate-700 hover:bg-slate-200"
+              aria-label="next"
+            >
+              {lang === 'ar' ? '‹' : '›'}
+            </button>
+          </div>
+
+          <h2 className="min-w-[140px] flex-1 text-base font-extrabold text-slate-800 sm:text-lg">{periodTitle}</h2>
+
+          <div className="flex rounded-xl bg-slate-100 p-1 text-xs font-bold">
+            {(['month', 'week', 'schedule'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setMode(m)}
+                className={`rounded-lg px-3 py-1.5 transition ${mode === m ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'}`}
+              >
+                {t(m === 'month' ? 'calMonth' : m === 'week' ? 'calWeek' : 'calSchedule')}
+              </button>
+            ))}
+          </div>
+
+          <Btn className="!py-2 text-sm" onClick={() => openAdd(new Date(selectedDay + 'T00:00:00'))}>
+            {t('calAdd')}
+          </Btn>
+        </div>
+      </Card>
 
       {learners.length === 0 ? (
         <Empty>{t('noStudents')}</Empty>
-      ) : (
+      ) : mode === 'month' ? (
+        /* ================== عرض الشهر ================== */
         <div className="space-y-3">
-          {days.map((d) => {
-            const k = localDateStr(d)
-            const items = byDay.get(k) ?? []
-            const isToday = k === todayStr
-            return (
-              <Card key={k} className={`!p-3 ${isToday ? 'ring-2 ring-indigo-400' : ''}`}>
-                <div className="mb-2 flex items-center justify-between">
-                  <div className={`font-extrabold ${isToday ? 'text-indigo-700' : 'text-slate-700'}`}>
-                    {formatDayLabel(d, lang, todayStr, tmrStr, t('today'), t('calTomorrow'))}
-                    <span className="ms-2 text-xs font-normal text-slate-400" dir="ltr">
-                      {k}
-                    </span>
-                  </div>
-                  <button type="button" onClick={() => openAdd(d)} className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-indigo-700 hover:bg-indigo-50">
-                    ＋
-                  </button>
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50 text-center text-xs font-extrabold text-slate-600">
+              {weekDaysHeader.map((w, i) => (
+                <div key={i} className="py-2.5">
+                  {w}
                 </div>
-                {items.length === 0 ? (
-                  <div className="text-xs text-slate-400">{t('calNone')}</div>
-                ) : (
+              ))}
+            </div>
+            <div className="grid grid-cols-7 divide-x divide-y divide-slate-100 rtl:divide-x-reverse">
+              {monthCells.map((d) => {
+                const k = localDateStr(d)
+                const inMonth = d.getMonth() === cursor.getMonth()
+                const isToday = k === todayStr
+                const isSel = k === selectedDay
+                const items = byDay.get(k) ?? []
+                return (
+                  <div
+                    key={k}
+                    onClick={() => setSelectedDay(k)}
+                    onDoubleClick={() => openAdd(d)}
+                    className={`group relative min-h-[78px] cursor-pointer p-1 transition sm:min-h-[104px] sm:p-1.5 ${
+                      !inMonth ? 'bg-slate-50/70 text-slate-400' : 'bg-white'
+                    } ${isSel ? 'ring-2 ring-inset ring-indigo-500' : 'hover:bg-indigo-50/30'}`}
+                  >
+                    <div className="mb-1 flex items-center justify-between">
+                      <span
+                        className={`grid h-6 w-6 place-items-center rounded-full text-xs font-extrabold ${
+                          isToday ? 'bg-indigo-600 text-white' : inMonth ? 'text-slate-700' : 'text-slate-400'
+                        }`}
+                      >
+                        {d.getDate()}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setSelectedDay(k)
+                          openAdd(d)
+                        }}
+                        className="hidden h-5 w-5 place-items-center rounded-md bg-indigo-50 text-xs font-bold text-indigo-700 hover:bg-indigo-100 group-hover:grid sm:grid sm:opacity-0 sm:group-hover:opacity-100"
+                        aria-label={t('calAdd')}
+                      >
+                        +
+                      </button>
+                    </div>
+                    <div className="space-y-0.5">
+                      {items.slice(0, 3).map((a) => {
+                        const l = learnerMap.get(a.learner_id)
+                        return (
+                          <button
+                            key={a.id}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              openEdit(a)
+                            }}
+                            className={`block w-full truncate rounded-md border px-1 py-0.5 text-start text-[10px] font-bold leading-tight sm:text-[11px] ${KIND_CHIP[a.kind]}`}
+                          >
+                            <span className="hidden sm:inline" dir="ltr">
+                              {formatTime(a.starts_at, lang)}{' '}
+                            </span>
+                            {l?.name ?? '—'}
+                          </button>
+                        )
+                      })}
+                      {items.length > 3 && (
+                        <div className="px-1 text-[10px] font-bold text-indigo-600">{t('calMore', { n: items.length - 3 })}</div>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* شريط تفاصيل اليوم المختار تحت الشهر */}
+          <Card className="!p-3">
+            <div className="mb-2 flex items-center justify-between">
+              <div className="font-extrabold text-slate-800">
+                📅 {formatDayLabel(new Date(selectedDay + 'T00:00:00'), lang, todayStr, tmrStr, t('today'), t('calTomorrow'))}
+                <span className="ms-2 text-xs font-normal text-slate-400" dir="ltr">
+                  {selectedDay}
+                </span>
+              </div>
+              <Btn variant="soft" className="!px-3 !py-1 text-xs" onClick={() => openAdd(new Date(selectedDay + 'T00:00:00'))}>
+                {t('calAdd')}
+              </Btn>
+            </div>
+            {selectedItems.length === 0 ? (
+              <div className="text-xs text-slate-400">{t('calNone')}</div>
+            ) : (
+              <div className="space-y-1.5">
+                {selectedItems.map((a) => {
+                  const l = learnerMap.get(a.learner_id)
+                  return (
+                    <div key={a.id} className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2">
+                      <span className="text-lg">{KIND_ICON[a.kind]}</span>
+                      <button type="button" onClick={() => openEdit(a)} className="min-w-0 flex-1 text-start">
+                        <div className="flex flex-wrap items-center gap-2 font-bold">
+                          <span className="text-indigo-700" dir="ltr">
+                            {formatTime(a.starts_at, lang)} – {formatEndTime(a.starts_at, a.minutes, lang)}
+                          </span>
+                          <span className="truncate">{l?.name ?? '—'}</span>
+                        </div>
+                        {a.note && <div className="truncate text-xs text-slate-500">💬 {a.note}</div>}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => repeatNextWeek(a)}
+                        title={t('calRepeat')}
+                        className="rounded-lg bg-white px-2 py-1 text-xs font-bold text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100"
+                      >
+                        +7
+                      </button>
+                      {l && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenStudent(l.id)}
+                          className="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
+                        >
+                          {t('calOpenStudent')}
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </Card>
+        </div>
+      ) : mode === 'week' ? (
+        /* ================== عرض الأسبوع (شبكة الساعات زي Outlook) ================== */
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="overflow-x-auto">
+            <div className="min-w-[640px]">
+              {/* هيدر الأيام */}
+              <div className="grid grid-cols-[56px_repeat(7,1fr)] border-b border-slate-200 bg-slate-50">
+                <div className="p-2" />
+                {weekDays.map((d) => {
+                  const k = localDateStr(d)
+                  const isToday = k === todayStr
+                  return (
+                    <div key={k} className={`border-s border-slate-200 py-2 text-center ${isToday ? 'bg-indigo-50/70' : ''}`}>
+                      <div className="text-[11px] font-bold text-slate-500">
+                        {d.toLocaleDateString(locale, { weekday: 'short' })}
+                      </div>
+                      <div
+                        className={`mx-auto mt-0.5 grid h-7 w-7 place-items-center rounded-full text-sm font-extrabold ${
+                          isToday ? 'bg-indigo-600 text-white' : 'text-slate-800'
+                        }`}
+                      >
+                        {d.getDate()}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+
+              {/* شبكة الساعات */}
+              <div ref={weekScrollRef} className="max-h-[62vh] overflow-y-auto">
+                <div className="grid grid-cols-[56px_repeat(7,1fr)]">
+                  {/* عمود الساعات */}
+                  <div className="relative bg-slate-50/50">
+                    {hours.map((h) => (
+                      <div key={h} style={{ height: HOUR_H }} className="border-b border-slate-100 px-1.5 pt-1 text-end text-[10px] font-bold text-slate-400" dir="ltr">
+                        {h === 12 ? '12 PM' : h > 12 ? `${h - 12} PM` : `${h} AM`}
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* أعمدة الأيام السبعة */}
+                  {weekDays.map((d) => {
+                    const k = localDateStr(d)
+                    const isToday = k === todayStr
+                    const items = byDay.get(k) ?? []
+                    return (
+                      <div key={k} className={`relative border-s border-slate-200 ${isToday ? 'bg-indigo-50/20' : ''}`}>
+                        {hours.map((h) => (
+                          <button
+                            key={h}
+                            type="button"
+                            onClick={() => openAdd(d, h)}
+                            style={{ height: HOUR_H }}
+                            className="block w-full border-b border-slate-100 transition hover:bg-indigo-50/40"
+                            aria-label={`${k} ${h}:00`}
+                          />
+                        ))}
+
+                        {/* خط الساعة الحالية */}
+                        {isToday && showNowLine && (
+                          <div
+                            style={{ top: (nowMinutes / 60) * HOUR_H }}
+                            className="pointer-events-none absolute inset-x-0 z-20 flex items-center"
+                          >
+                            <span className="h-2.5 w-2.5 -translate-x-1/2 rounded-full bg-rose-500" />
+                            <div className="h-0.5 flex-1 bg-rose-500" />
+                          </div>
+                        )}
+
+                        {/* المواعيد كبلوكات */}
+                        {items.map((a) => {
+                          const start = new Date(a.starts_at)
+                          const minsFromStart = (start.getHours() - START_HOUR) * 60 + start.getMinutes()
+                          if (minsFromStart < -30 || minsFromStart > (END_HOUR - START_HOUR + 1) * 60) return null
+                          const top = Math.max(0, (minsFromStart / 60) * HOUR_H)
+                          const height = Math.max(24, (a.minutes / 60) * HOUR_H - 2)
+                          const l = learnerMap.get(a.learner_id)
+                          return (
+                            <button
+                              key={a.id}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                openEdit(a)
+                              }}
+                              style={{ top, height }}
+                              className={`absolute inset-x-1 z-10 overflow-hidden rounded-lg border px-1.5 py-0.5 text-start text-[11px] font-bold shadow-sm transition hover:brightness-95 ${KIND_BLOCK[a.kind]}`}
+                            >
+                              <div className="truncate leading-tight">
+                                {KIND_ICON[a.kind]} {l?.name ?? '—'}
+                              </div>
+                              {height >= 34 && (
+                                <div className="truncate text-[10px] opacity-90" dir="ltr">
+                                  {formatTime(a.starts_at, lang)}
+                                </div>
+                              )}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : (
+        /* ================== عرض الجدول (Schedule / Agenda) ================== */
+        <div className="space-y-3">
+          {list.length === 0 ? (
+            <Empty>{t('calNone')}</Empty>
+          ) : (
+            [...byDay.entries()].map(([dayKey, items]) => {
+              const d = new Date(dayKey + 'T00:00:00')
+              const isToday = dayKey === todayStr
+              return (
+                <Card key={dayKey} className={`!p-3 ${isToday ? 'ring-2 ring-indigo-400' : ''}`}>
+                  <div className="mb-2 flex items-center justify-between">
+                    <div className={`font-extrabold ${isToday ? 'text-indigo-700' : 'text-slate-700'}`}>
+                      {formatDayLabel(d, lang, todayStr, tmrStr, t('today'), t('calTomorrow'))}
+                      <span className="ms-2 text-xs font-normal text-slate-400" dir="ltr">
+                        {dayKey}
+                      </span>
+                    </div>
+                    <button type="button" onClick={() => openAdd(d)} className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-indigo-700 hover:bg-indigo-50">
+                      ＋
+                    </button>
+                  </div>
                   <div className="space-y-1.5">
                     {items.map((a) => {
                       const l = learnerMap.get(a.learner_id)
@@ -178,12 +539,11 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
                         <div key={a.id} className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2">
                           <span className="text-lg">{KIND_ICON[a.kind]}</span>
                           <button type="button" onClick={() => openEdit(a)} className="min-w-0 flex-1 text-start">
-                            <div className="flex items-center gap-2 font-bold">
+                            <div className="flex flex-wrap items-center gap-2 font-bold">
                               <span className="text-indigo-700" dir="ltr">
-                                {formatTime(a.starts_at, lang)}
+                                {formatTime(a.starts_at, lang)} – {formatEndTime(a.starts_at, a.minutes, lang)}
                               </span>
                               <span className="truncate">{l?.name ?? '—'}</span>
-                              <span className="text-xs font-normal text-slate-400">({a.minutes}m)</span>
                             </div>
                             {a.note && <div className="truncate text-xs text-slate-500">💬 {a.note}</div>}
                           </button>
@@ -208,13 +568,14 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
                       )
                     })}
                   </div>
-                )}
-              </Card>
-            )
-          })}
+                </Card>
+              )
+            })
+          )}
         </div>
       )}
 
+      {/* نموذج إضافة / تعديل ميعاد */}
       <Modal open={adding} onClose={() => setAdding(false)} title={editing ? t('calEdit') : t('calAdd')}>
         <div className="space-y-4">
           {!editing && (
@@ -268,14 +629,26 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
           <Field label={t('generalNote')}>
             <input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} className="h-10 w-full rounded-xl border border-slate-200 px-3" />
           </Field>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Btn className="flex-1" disabled={busy || !picked.size} onClick={save}>
               {t('save')}
             </Btn>
             {editing && (
-              <Btn variant="danger" disabled={busy} onClick={del}>
-                {t('delete')}
-              </Btn>
+              <>
+                <Btn
+                  variant="soft"
+                  disabled={busy}
+                  onClick={async () => {
+                    await repeatNextWeek(editing)
+                    setAdding(false)
+                  }}
+                >
+                  {t('calRepeat')}
+                </Btn>
+                <Btn variant="danger" disabled={busy} onClick={del}>
+                  {t('delete')}
+                </Btn>
+              </>
             )}
           </div>
         </div>
