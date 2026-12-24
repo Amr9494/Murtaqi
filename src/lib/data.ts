@@ -3,6 +3,7 @@ import { supabase } from './supabase'
 import type { Learner, LearnerSticker, Note, Profile, Session, SurahStatus } from './types'
 import { computeProgress, computeStats } from './progress'
 import { fetchHomework, NO_HOMEWORK } from './homework'
+import { fetchPlans, type SessionPlan } from './classroom'
 import { earnedCerts } from './certificates'
 
 export interface Rewards {
@@ -51,21 +52,24 @@ export function useLearnerData(learnerId: string | undefined) {
   const [teacher, setTeacher] = useState<Profile | null>(null)
   const [rewards, setRewards] = useState<Rewards>(NO_REWARDS)
   const [homework, setHomework] = useState(NO_HOMEWORK)
+  const [plans, setPlans] = useState<SessionPlan[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   const reload = useCallback(async () => {
     if (!learnerId) return
-    const [l, s, st, n, r, hw] = await Promise.all([
+    const [l, s, st, n, r, hw, pl] = await Promise.all([
       supabase.from('learners').select('*').eq('id', learnerId).maybeSingle(),
       fetchAllSessions(learnerId),
       supabase.from('surah_status').select('*').eq('learner_id', learnerId),
       supabase.from('notes').select('*').eq('learner_id', learnerId).order('created_at', { ascending: false }).limit(100),
       fetchRewards(learnerId),
-      fetchHomework(learnerId)
+      fetchHomework(learnerId),
+      fetchPlans(learnerId)
     ])
     setRewards(r)
     setHomework(hw)
+    setPlans(pl)
     if (l.error || !l.data) setError(l.error?.message ?? 'not found')
     setLearner((l.data as Learner) ?? null)
     setSessions(s)
@@ -88,7 +92,7 @@ export function useLearnerData(learnerId: string | undefined) {
 
   const certs = useMemo(() => earnedCerts(progress, statuses, sessions), [progress, statuses, sessions])
 
-  return { homework, rewards, certs, learner, setLearner, sessions, statuses, notes, teacher, progress, stats, loading, error, reload }
+  return { homework, rewards, certs, plans, learner, setLearner, sessions, statuses, notes, teacher, progress, stats, loading, error, reload }
 }
 
 export async function fetchActiveTeachers() {

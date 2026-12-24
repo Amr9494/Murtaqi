@@ -24,6 +24,10 @@ import { DemoBar, ExplorePanel } from '../components/Explore'
 import { isDemo } from '../lib/demo'
 import TeacherCode from '../components/TeacherCode'
 import PasswordResetButton from '../components/PasswordReset'
+import LiveSession from '../components/LiveSession'
+import { TeacherCalendar } from '../components/Calendar'
+import { OnlinePanel, RoomToggle } from '../components/OnlineRooms'
+import { fetchAssistants, fetchMyTeachers, fetchRooms, type Assistant } from '../lib/classroom'
 
 // اقتراح الحلقة الجاية: يكمّل من بعد آخر آية في نفس السورة
 function nextChunk(s?: Session): Partial<Session> | undefined {
@@ -38,30 +42,46 @@ export function TeacherHome() {
   const { t, lang } = useI18n()
   const { profile } = useAuth()
   const nav = useNavigate()
+  const [view, setView] = useState<'students' | 'calendar'>('students')
   const [learners, setLearners] = useState<Learner[] | null>(null)
   const [last, setLast] = useState<Record<string, Session>>({})
   const [families, setFamilies] = useState<Record<string, string>>({})
   const [q, setQ] = useState('')
   const [recordFor, setRecordFor] = useState<Learner | null>(null)
   const [famRequests, setFamRequests] = useState<Profile[]>([])
+  const [assistants, setAssistants] = useState<Assistant[]>([])
+  const [assistReady, setAssistReady] = useState(false)
+  const [assisting, setAssisting] = useState<Assistant[]>([])
+  const [rooms, setRooms] = useState<Record<string, string>>({})
 
   const load = useCallback(async () => {
     if (!profile) return
-    const fr = await supabase.from('profiles').select('*').eq('requested_teacher_id', profile.id).eq('role', 'family').eq('status', 'pending').order('created_at')
+    const [fr, asst, myT] = await Promise.all([
+      supabase.from('profiles').select('*').eq('requested_teacher_id', profile.id).eq('role', 'family').eq('status', 'pending').order('created_at'),
+      fetchAssistants(profile.id),
+      fetchMyTeachers(profile.id)
+    ])
     setFamRequests((fr.data as Profile[]) ?? [])
-    const { data } = await supabase.from('learners').select('*').eq('teacher_id', profile.id).order('name')
+    setAssistants(asst.list)
+    setAssistReady(asst.ready)
+    setAssisting(myT)
+
+    const teacherIds = [profile.id, ...myT.map((x) => x.id)]
+    const { data } = await supabase.from('learners').select('*').in('teacher_id', teacherIds).order('name')
     const ls = (data as Learner[]) ?? []
     setLearners(ls)
     if (ls.length) {
       const ids = ls.map((l) => l.id)
-      const [s, f] = await Promise.all([
+      const [s, f, rm] = await Promise.all([
         supabase.from('sessions').select('*').in('learner_id', ids).order('session_date', { ascending: false }).limit(1000),
-        supabase.from('profiles').select('id, display_name').in('id', [...new Set(ls.map((l) => l.family_id))])
+        supabase.from('profiles').select('id, display_name').in('id', [...new Set(ls.map((l) => l.family_id))]),
+        fetchRooms(ids)
       ])
       const m: Record<string, Session> = {}
       for (const x of (s.data as Session[]) ?? []) if (!m[x.learner_id]) m[x.learner_id] = x
       setLast(m)
       setFamilies(Object.fromEntries(((f.data as Profile[]) ?? []).map((p) => [p.id, p.display_name])))
+      setRooms(rm.rooms)
     }
   }, [profile])
 
@@ -79,107 +99,141 @@ export function TeacherHome() {
     load()
   }
 
-  const pending = learners?.filter((l) => l.status === 'pending') ?? []
-  const active = (learners?.filter((l) => l.status === 'active') ?? []).filter((l) => l.name.includes(q) || (families[l.family_id] ?? '').includes(q))
+  const pending = learners?.filter((l) => l.status === 'pending' && l.teacher_id === profile?.id) ?? []
+  const allActive = learners?.filter((l) => l.status === 'active') ?? []
+  const active = allActive.filter((l) => l.name.includes(q) || (families[l.family_id] ?? '').includes(q))
 
   return (
     <div className="min-h-screen bg-slate-50">
       <TopBar title={t('teaching')} />
       <main className="mx-auto max-w-5xl space-y-5 px-4 py-5">
         {profile && <TeacherCode teacherId={profile.id} />}
-        {famRequests.length > 0 && (
-          <Card className="border-sky-200 bg-sky-50">
-            <h2 className="mb-3 font-extrabold text-sky-900">
-              👪 {t('familyRequests')} ({famRequests.length})
-            </h2>
-            <div className="space-y-2">
-              {famRequests.map((f) => (
-                <div key={f.id} className="flex flex-wrap items-center gap-2 rounded-2xl bg-white p-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="font-bold">{f.display_name}</div>
-                    <div className="truncate text-xs text-slate-500">
-                      {t('username')}: <span dir="auto">{f.username}</span>
-                    </div>
-                  </div>
-                  <Btn variant="success" onClick={() => respondFamily(f.id, true)}>
-                    {t('accept')}
-                  </Btn>
-                  <Btn variant="danger" onClick={() => respondFamily(f.id, false)}>
-                    {t('reject')}
-                  </Btn>
-                </div>
-              ))}
-            </div>
-          </Card>
-        )}
-
-        {pending.length > 0 && (
-          <Card className="border-amber-200 bg-amber-50">
-            <h2 className="mb-3 font-extrabold text-amber-900">
-              🔔 {t('requests')} ({pending.length})
-            </h2>
-            <div className="space-y-2">
-              {pending.map((l) => (
-                <div key={l.id} className="flex items-center gap-3 rounded-2xl bg-white p-2">
-                  <Avatar id={learnerAvatar(l)} size={44} />
-                  <div className="flex-1">
-                    <div className="font-bold">{l.name}</div>
-                    <div className="text-xs text-slate-500">
-                      {t('family')}: {families[l.family_id] ?? '—'}
-                    </div>
-                  </div>
-                  <Btn variant="success" onClick={() => respond(l.id, true)}>
-                    {t('accept')}
-                  </Btn>
-                  <Btn variant="danger" onClick={() => respond(l.id, false)}>
-                    {t('reject')}
-                  </Btn>
-                </div>
-              ))}
-            </div>
-          </Card>
-        )}
-
-        <div className="flex items-center gap-2">
-          <h1 className="flex-1 text-2xl font-extrabold">
-            {t('myStudents')} <span className="text-slate-400">({active.length})</span>
-          </h1>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('search')} className="w-40 rounded-xl border border-slate-200 px-3 py-2" />
-        </div>
-
-        {!learners ? (
-          <Spinner />
-        ) : active.length === 0 && !q ? (
-          <Empty>{t('noStudents')}</Empty>
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {active.map((l) => {
-              const s = last[l.id]
-              return (
-                <Card key={l.id} className="flex items-center gap-3 !p-3">
-                  <button onClick={() => nav(`/teacher/s/${l.id}`)} className="flex min-w-0 flex-1 items-center gap-3 text-start">
-                    <Avatar id={learnerAvatar(l)} size={52} />
-                    <div className="min-w-0">
-                      <div className="truncate font-bold">{l.name}</div>
-                      <div className="truncate text-xs text-slate-500">{families[l.family_id]}</div>
-                      {s ? (
-                        <div className="truncate text-xs text-slate-500">
-                          {formatDate(s.session_date, lang)} · {surahName(s.surah, lang)} {isGrown(l) ? s.score != null && `${s.score}/10` : <Stars n={starsFor(s.score)} size={10} />}
-                        </div>
-                      ) : (
-                        <div className="text-xs text-slate-400">{t('noSessions')}</div>
-                      )}
-                    </div>
-                  </button>
-                  <Btn className="!px-3" onClick={() => setRecordFor(l)} title={t('addSession')}>
-                    ＋
-                  </Btn>
-                </Card>
-              )
-            })}
+        {profile && <OnlinePanel teacherId={profile.id} assistants={assistants} ready={assistReady} onReload={load} />}
+        {assisting.length > 0 && (
+          <div className="rounded-2xl bg-teal-50 px-4 py-2 text-sm font-bold text-teal-900">
+            👥 {t('assistingFor', { names: assisting.map((x) => x.display_name).join(lang === 'ar' ? '، ' : ', ') })}
           </div>
         )}
-        {learners && !q && <ExplorePanel steps={active.length === 0} />}
+
+        <div className="grid grid-cols-2 gap-1 rounded-2xl bg-white p-1 shadow-sm">
+          {(['students', 'calendar'] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setView(k)}
+              className={`rounded-xl py-2.5 text-sm font-extrabold transition ${view === k ? 'bg-indigo-600 text-white shadow' : 'text-slate-600'}`}
+            >
+              {k === 'students' ? `👥 ${t('studentsTab')} (${allActive.length})` : `📅 ${t('calTab')}`}
+            </button>
+          ))}
+        </div>
+
+        {view === 'calendar' ? (
+          <TeacherCalendar learners={allActive} onOpenStudent={(id) => nav(`/teacher/s/${id}`)} />
+        ) : (
+          <>
+            {famRequests.length > 0 && (
+              <Card className="border-sky-200 bg-sky-50">
+                <h2 className="mb-3 font-extrabold text-sky-900">
+                  👪 {t('familyRequests')} ({famRequests.length})
+                </h2>
+                <div className="space-y-2">
+                  {famRequests.map((f) => (
+                    <div key={f.id} className="flex flex-wrap items-center gap-2 rounded-2xl bg-white p-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="font-bold">{f.display_name}</div>
+                        <div className="truncate text-xs text-slate-500">
+                          {t('username')}: <span dir="auto">{f.username}</span>
+                        </div>
+                      </div>
+                      <Btn variant="success" onClick={() => respondFamily(f.id, true)}>
+                        {t('accept')}
+                      </Btn>
+                      <Btn variant="danger" onClick={() => respondFamily(f.id, false)}>
+                        {t('reject')}
+                      </Btn>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            )}
+
+            {pending.length > 0 && (
+              <Card className="border-amber-200 bg-amber-50">
+                <h2 className="mb-3 font-extrabold text-amber-900">
+                  🔔 {t('requests')} ({pending.length})
+                </h2>
+                <div className="space-y-2">
+                  {pending.map((l) => (
+                    <div key={l.id} className="flex items-center gap-3 rounded-2xl bg-white p-2">
+                      <Avatar id={learnerAvatar(l)} size={44} />
+                      <div className="flex-1">
+                        <div className="font-bold">{l.name}</div>
+                        <div className="text-xs text-slate-500">
+                          {t('family')}: {families[l.family_id] ?? '—'}
+                        </div>
+                      </div>
+                      <Btn variant="success" onClick={() => respond(l.id, true)}>
+                        {t('accept')}
+                      </Btn>
+                      <Btn variant="danger" onClick={() => respond(l.id, false)}>
+                        {t('reject')}
+                      </Btn>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            )}
+
+            <div className="flex items-center gap-2">
+              <h1 className="flex-1 text-2xl font-extrabold">
+                {t('myStudents')} <span className="text-slate-400">({active.length})</span>
+              </h1>
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('search')} className="w-40 rounded-xl border border-slate-200 px-3 py-2" />
+            </div>
+
+            {!learners ? (
+              <Spinner />
+            ) : active.length === 0 && !q ? (
+              <Empty>{t('noStudents')}</Empty>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {active.map((l) => {
+                  const s = last[l.id]
+                  const mine = l.teacher_id === profile?.id
+                  return (
+                    <Card key={l.id} className="space-y-1.5 !p-3">
+                      <div className="flex items-center gap-3">
+                        <button onClick={() => nav(`/teacher/s/${l.id}`)} className="flex min-w-0 flex-1 items-center gap-3 text-start">
+                          <Avatar id={learnerAvatar(l)} size={52} />
+                          <div className="min-w-0">
+                            <div className="truncate font-bold">{l.name}</div>
+                            <div className="truncate text-xs text-slate-500">{families[l.family_id]}</div>
+                            {s ? (
+                              <div className="truncate text-xs text-slate-500">
+                                {formatDate(s.session_date, lang)} · {surahName(s.surah, lang)}{' '}
+                                {isGrown(l) ? s.score != null && `${s.score}/10` : <Stars n={starsFor(s.score)} size={10} />}
+                              </div>
+                            ) : (
+                              <div className="text-xs text-slate-400">{t('noSessions')}</div>
+                            )}
+                          </div>
+                        </button>
+                        <Btn className="!px-3" onClick={() => setRecordFor(l)} title={t('addSession')}>
+                          ＋
+                        </Btn>
+                      </div>
+                      {mine && profile && assistants.length > 0 && (
+                        <RoomToggle learnerId={l.id} teacherId={profile.id} assistants={assistants} currentHost={rooms[l.id]} onChanged={load} />
+                      )}
+                    </Card>
+                  )
+                })}
+              </div>
+            )}
+            {learners && !q && <ExplorePanel steps={active.length === 0} />}
+          </>
+        )}
       </main>
       <Modal open={!!recordFor} onClose={() => setRecordFor(null)} title={`${t('addSession')} · ${recordFor?.name ?? ''}`}>
         {recordFor && (
@@ -208,6 +262,7 @@ export function TeacherStudent() {
   const [gift, setGift] = useState<string | null>(null)
   const [giftBusy, setGiftBusy] = useState(false)
   const [form, setForm] = useState<Partial<Session> | null>(null)
+  const [live, setLive] = useState(false)
   const [openSurah, setOpenSurah] = useState<number | null>(null)
   const [bulk, setBulk] = useState(false)
   const [grading, setGrading] = useState<Homework | null>(null)
@@ -265,9 +320,14 @@ export function TeacherStudent() {
               </div>
             )}
           </div>
-          <Btn onClick={() => setForm({})} className="!py-3">
-            ＋ {t('addSession')}
-          </Btn>
+          <div className="flex flex-wrap gap-2">
+            <Btn onClick={() => setLive(true)} className="!py-3">
+              ▶️ {t('lsStart')}
+            </Btn>
+            <Btn variant="soft" onClick={() => setForm({})} className="!py-3 text-sm">
+              ＋ {t('lsFree')}
+            </Btn>
+          </div>
         </Card>
 
         {d.homework.list.map((h) => (
@@ -313,6 +373,7 @@ export function TeacherStudent() {
         {tab === 'sessions' && (
           <SessionList
             sessions={d.sessions}
+            plans={d.plans}
             onEdit={(s) => setForm(s)}
             onDeleteMany={async (ids) => {
               await supabase.from('sessions').delete().in('id', ids)
@@ -356,6 +417,21 @@ export function TeacherStudent() {
         {tab === 'notes' && <NotesThread learnerId={l.id} notes={d.notes} onChange={d.reload} />}
       </main>
 
+      <Modal open={live} onClose={() => setLive(false)} title={`▶️ ${t('lsStart')} · ${l.name}`}>
+        {live && (
+          <LiveSession
+            learner={l}
+            sessions={d.sessions}
+            progress={d.progress}
+            homework={d.homework}
+            rewards={rewards}
+            onDone={() => {
+              setLive(false)
+              d.reload()
+            }}
+          />
+        )}
+      </Modal>
       <Modal open={!!form} onClose={() => setForm(null)} title={form?.id ? t('editSession') : t('addSession')}>
         {form && (
           <SessionForm

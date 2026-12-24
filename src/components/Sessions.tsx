@@ -7,6 +7,7 @@ import type { Learner, Note, Session, SurahStatus } from '../lib/types'
 import { fetchHomework, settleHomework, NO_HOMEWORK, type Homework } from '../lib/homework'
 import { computeProgress, groupScore, groupSessions, starsFor, daysSince, type SurahProgress } from '../lib/progress'
 import { fetchAllSessions, fetchRewards, NO_REWARDS } from '../lib/data'
+import type { SessionPlan } from '../lib/classroom'
 import { isGrown } from '../lib/age'
 import SurahGrid from './SurahGrid'
 import { StickerPicker, giveSticker } from './Stickers'
@@ -36,6 +37,7 @@ export function SessionForm({
   const { t, lang } = useI18n()
   const { profile } = useAuth()
   const today = new Date().toISOString().slice(0, 10)
+  const [batchTs] = useState(() => new Date().toISOString())
   const [f, setF] = useState({
     session_date: initial?.session_date ?? today,
     kind: (homework?.kind ?? initial?.kind ?? 'new') as 'new' | 'review',
@@ -48,6 +50,7 @@ export function SessionForm({
     teacher_note: initial?.teacher_note ?? ''
   })
   const [busy, setBusy] = useState(false)
+  const [busySurah, setBusySurah] = useState<number | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [rewards, setRewards] = useState(NO_REWARDS)
   const [sticker, setSticker] = useState<string | null>(null)
@@ -63,7 +66,7 @@ export function SessionForm({
       setMemorized([...p.values()].filter((x) => x.memorized).map((x) => x.n))
     })
   }, [learner.id, initial?.id])
-  // أكتر من سورة في نفس الحلقة: كل سورة كاملة، وأخطاءها لوحدها
+  // أكتر من سورة في نفس الحلقة: كل سورة كاملة، وأخطاءها لوحدها، وتتأكد سورة سورة
   const [memorized, setMemorized] = useState<number[]>([])
   const [multi, setMulti] = useState(!!homework || (!initial?.id && initial?.kind === 'review'))
   const [picked, setPicked] = useState<Set<number>>(() => new Set(homework?.surahs ?? (initial?.surah ? [initial.surah] : [])))
@@ -72,6 +75,8 @@ export function SessionForm({
   const [showGrid, setShowGrid] = useState(!homework)
   const [open, setOpen] = useState<number | null>(null)
   const [marks, setMarks] = useState<Record<number, Mark>>({})
+  /** السور اللي اتأكدت واتحفظت فعلاً في قاعدة البيانات (surah -> session.id) */
+  const [confirmed, setConfirmed] = useState<Record<number, string>>({})
   const pending = hwData.list.find((h) => h.kind === f.kind)
   const loadHomework = (h: Homework) => {
     setMulti(true)
@@ -85,6 +90,57 @@ export function SessionForm({
   const max = surah(f.surah).ayahs
   const set = (p: Partial<typeof f>) => setF((o) => ({ ...o, ...p }))
 
+  const rowFor = (n: number) => ({
+    session_date: f.session_date,
+    kind: f.kind,
+    learner_id: learner.id,
+    surah: n,
+    from_ayah: 1,
+    to_ayah: surah(n).ayahs,
+    score: markOf(n).score ?? f.score,
+    mistakes: markOf(n).mistakes,
+    tajweed_mistakes: markOf(n).tajweed_mistakes,
+    teacher_note: markOf(n).note.trim() || null,
+    created_at: batchTs
+  })
+
+  const confirmOne = async (n: number) => {
+    setBusySurah(n)
+    setErr(null)
+    const r = rowFor(n)
+    const existingId = confirmed[n]
+    if (existingId) {
+      const { error } = await supabase.from('sessions').update(r).eq('id', existingId)
+      setBusySurah(null)
+      if (error) return setErr(error.message)
+      setOpen(null)
+      return
+    }
+    const { data, error } = await supabase.from('sessions').insert(r).select('id').single()
+    if (error) {
+      setBusySurah(null)
+      return setErr(error.message)
+    }
+    setConfirmed((o) => ({ ...o, [n]: (data as { id: string } | null)?.id ?? 'saved' }))
+    await settleHomework(learner.id, hwData, [r])
+    fetchHomework(learner.id).then(setHwData)
+    setBusySurah(null)
+    setOpen(null)
+  }
+
+  const undoOne = async (n: number) => {
+    const id = confirmed[n]
+    if (!id) return
+    setBusySurah(n)
+    if (id !== 'saved') await supabase.from('sessions').delete().eq('id', id)
+    setConfirmed((o) => {
+      const next = { ...o }
+      delete next[n]
+      return next
+    })
+    setBusySurah(null)
+  }
+
   const save = async () => {
     setBusy(true)
     setErr(null)
@@ -95,25 +151,29 @@ export function SessionForm({
       teacher_note: f.teacher_note.trim() || null,
       learner_id: learner.id
     }
-    const rows = list.map((n) => ({
-      ...row,
-      surah: n,
-      from_ayah: 1,
-      to_ayah: surah(n).ayahs,
-      score: markOf(n).score ?? f.score,
-      mistakes: markOf(n).mistakes,
-      tajweed_mistakes: markOf(n).tajweed_mistakes,
-      teacher_note: markOf(n).note.trim() || null
-    }))
-    const res = initial?.id
-      ? await supabase.from('sessions').update(row).eq('id', initial.id)
-      : await supabase.from('sessions').insert(multi ? rows : row)
-    if (res.error) {
-      setBusy(false)
-      return setErr(res.error.message)
+    const remaining = multi ? list.filter((n) => !confirmed[n]).map(rowFor) : []
+    if (initial?.id) {
+      const res = await supabase.from('sessions').update(row).eq('id', initial.id)
+      if (res.error) {
+        setBusy(false)
+        return setErr(res.error.message)
+      }
+    } else if (!multi) {
+      const res = await supabase.from('sessions').insert(row)
+      if (res.error) {
+        setBusy(false)
+        return setErr(res.error.message)
+      }
+      if (await settleHomework(learner.id, hwData, [row])) alert(t('hwSettleFail'))
+    } else if (remaining.length > 0) {
+      const res = await supabase.from('sessions').insert(remaining)
+      if (res.error) {
+        setBusy(false)
+        return setErr(res.error.message)
+      }
+      if (await settleHomework(learner.id, hwData, remaining)) alert(t('hwSettleFail'))
     }
     if (!initial?.id) {
-      if (await settleHomework(learner.id, hwData, multi ? rows : [row])) alert(t('hwSettleFail'))
       // الملاحظة العامة على حلقة فيها كذا سورة بتروح لصفحة الملاحظات
       if (multi && row.teacher_note && profile)
         await supabase.from('notes').insert({ learner_id: learner.id, body: row.teacher_note, author_id: profile.id, author_name: profile.display_name, author_role: 'teacher' })
@@ -234,15 +294,23 @@ export function SessionForm({
           {list.length > 0 && (
             <div className="rounded-2xl border border-slate-100 p-2">
               <div className="mb-1 flex items-center justify-between px-1 text-sm font-extrabold">
-                <span>{t('pickedSurahs', { n: list.length })}</span>
-                <button type="button" onClick={() => setPicked(new Set())} className="text-rose-600">
+                <span>
+                  {t('pickedSurahs', { n: list.length })}
+                  {Object.keys(confirmed).length > 0 && (
+                    <span className="ms-2 rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-800">
+                      {t('lsCount', { n: Object.keys(confirmed).length })}
+                    </span>
+                  )}
+                </span>
+                <button type="button" onClick={() => setPicked(new Set(Object.keys(confirmed).map(Number)))} className="text-rose-600">
                   {t('clearAll')}
                 </button>
               </div>
-              <div className="max-h-[50vh] space-y-1 overflow-y-auto">
+              <div className="max-h-[50vh] space-y-1.5 overflow-y-auto">
                 {list.map((n) => {
                   const m = markOf(n)
                   const score = m.score ?? f.score
+                  const isConfirmed = Boolean(confirmed[n])
                   const ticked = fromHw && hwData.ticks.some((x) => x.kind === f.kind && x.surah === n)
                   const counter = (k: 'score' | 'mistakes' | 'tajweed_mistakes', label: string, v: number, top: number) => (
                     <div className="flex items-center gap-2">
@@ -257,10 +325,10 @@ export function SessionForm({
                     </div>
                   )
                   return (
-                    <div key={n} className="rounded-xl bg-slate-50">
+                    <div key={n} className={`rounded-xl border transition ${isConfirmed ? 'border-emerald-300 bg-emerald-50/70' : 'border-transparent bg-slate-50'}`}>
                       <div className="flex items-center gap-1 px-1">
                         <button type="button" aria-expanded={open === n} onClick={() => setOpen(open === n ? null : n)} className="flex min-w-0 flex-1 items-center gap-2 px-1 py-2.5 text-start">
-                          <span className="text-slate-400">{open === n ? '▾' : '✏️'}</span>
+                          <span className="text-slate-400">{open === n ? '▾' : isConfirmed ? '✅' : '✏️'}</span>
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-sm font-bold">
                               {surahName(n, lang)} {ticked && <span className="text-xs text-emerald-600">✓ {t('hwTicked')}</span>}
@@ -272,18 +340,39 @@ export function SessionForm({
                               {m.mistakes + m.tajweed_mistakes} {t('stumblesShort')}
                             </span>
                           )}
-                          <span className={`rounded-lg px-2 py-0.5 text-sm font-bold ${m.score == null ? 'bg-slate-200 text-slate-600' : 'bg-indigo-600 text-white'}`} dir="ltr">
+                          <span className={`rounded-lg px-2 py-0.5 text-sm font-bold ${isConfirmed ? 'bg-emerald-600 text-white' : m.score == null ? 'bg-slate-200 text-slate-600' : 'bg-indigo-600 text-white'}`} dir="ltr">
                             {score}/10
                           </span>
                         </button>
-                        <button
-                          type="button"
-                          aria-label={`${t(fromHw ? 'hwNotDone' : 'delete')} ${surahName(n, lang)}`}
-                          onClick={() => setPicked(new Set(list.filter((x) => x !== n)))}
-                          className="h-9 shrink-0 rounded-lg px-2 text-xs font-bold text-rose-600"
-                        >
-                          {fromHw ? t('hwNotDone') : '✕'}
-                        </button>
+                        {!isConfirmed ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busySurah === n}
+                              onClick={() => confirmOne(n)}
+                              className="h-9 shrink-0 rounded-lg bg-emerald-600 px-2.5 text-xs font-bold text-white active:scale-95 disabled:opacity-50"
+                            >
+                              {t('lsConfirm')}
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`${t(fromHw ? 'hwNotDone' : 'delete')} ${surahName(n, lang)}`}
+                              onClick={() => setPicked(new Set(list.filter((x) => x !== n)))}
+                              className="h-9 shrink-0 rounded-lg px-2 text-xs font-bold text-rose-600"
+                            >
+                              {fromHw ? t('hwNotDone') : '✕'}
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={busySurah === n}
+                            onClick={() => undoOne(n)}
+                            className="h-9 shrink-0 rounded-lg bg-white px-2 text-xs font-bold text-slate-600 ring-1 ring-slate-200"
+                          >
+                            {t('lsUndo')}
+                          </button>
+                        )}
                       </div>
                       {open === n && (
                         <div className="m-1 space-y-2 rounded-xl bg-white p-3 shadow-sm">
@@ -298,6 +387,9 @@ export function SessionForm({
                             aria-label={t('surahNote', { s: surahName(n, lang) })}
                             className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                           />
+                          <Btn type="button" variant="success" className="w-full !py-2 text-sm" disabled={busySurah === n} onClick={() => confirmOne(n)}>
+                            {isConfirmed ? t('save') : t('lsConfirm')}
+                          </Btn>
                         </div>
                       )}
                     </div>
@@ -350,7 +442,13 @@ export function SessionForm({
       {err && <p className="text-sm text-rose-600">{err}</p>}
       <div className="flex gap-2">
         <Btn onClick={save} disabled={busy || (multi && !list.length)} className="flex-1">
-          {multi && list.length > 1 ? t('saveMany', { n: list.length }) : t('save')}
+          {multi
+            ? list.filter((n) => !confirmed[n]).length > 1
+              ? t('saveMany', { n: list.filter((n) => !confirmed[n]).length })
+              : list.every((n) => confirmed[n])
+                ? t('lsFinish')
+                : t('save')
+            : t('save')}
         </Btn>
         {initial?.id && (
           <Btn variant="danger" onClick={remove}>
@@ -363,14 +461,39 @@ export function SessionForm({
 }
 
 // ---------------- قائمة الحلقات ----------------
-export function SessionList(p: { sessions: Session[]; onEdit?: (s: Session) => void; onDeleteMany?: (ids: string[]) => void; limit?: number }) {
+export function SessionList(p: { sessions: Session[]; plans?: SessionPlan[]; onEdit?: (s: Session) => void; onDeleteMany?: (ids: string[]) => void; limit?: number }) {
   const { t, lang } = useI18n()
   const groups = groupSessions(p.sessions).slice(0, p.limit)
+  const planByTs = useMemo(() => new Map((p.plans ?? []).map((x) => [x.started_at, x])), [p.plans])
   if (!groups.length) return <Empty>{t('noSessions')}</Empty>
+
+  const renderPlan = (createdAt: string) => {
+    const plan = planByTs.get(createdAt)
+    if (!plan) return null
+    const a = plan.assigned
+    const parts: string[] = []
+    if (a.new?.length) parts.push(`🌱 ${a.new.map((n) => surahName(n, lang)).join(lang === 'ar' ? '، ' : ', ')}`)
+    if (a.review?.length) parts.push(`🔁 ${a.review.map((n) => surahName(n, lang)).join(lang === 'ar' ? '، ' : ', ')}`)
+    if (a.tajweed?.length) parts.push(`🎧 ${a.tajweed.join(lang === 'ar' ? '، ' : ', ')}`)
+    if (!parts.length) return null
+    return (
+      <div className="mt-2 rounded-xl bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-900">
+        📌 {t('lsGot')}: {parts.join(' · ')}
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-2">
       {groups.map((g) => {
-        if (g.length === 1) return <SessionRows key={g[0].id} sessions={g} onEdit={p.onEdit} />
+        const planEl = renderPlan(g[0].created_at)
+        if (g.length === 1)
+          return (
+            <div key={g[0].id}>
+              <SessionRows sessions={g} onEdit={p.onEdit} />
+              {planEl}
+            </div>
+          )
         const slips = g.reduce((a, s) => a + s.mistakes + s.tajweed_mistakes, 0)
         const score = groupScore(g)
         const notes = g.filter((s) => s.teacher_note).length
@@ -398,6 +521,7 @@ export function SessionList(p: { sessions: Session[]; onEdit?: (s: Session) => v
                 </div>
               </div>
               {notes > 0 && <p className="mt-2 text-sm font-semibold text-amber-800">💬 {t('notesInside', { n: notes })}</p>}
+              {planEl}
             </summary>
             <div className="mt-3 space-y-2">
               <SessionRows sessions={g} onEdit={p.onEdit} />

@@ -30,7 +30,7 @@
    - `anon public` key
    - `service_role` key ← **سرّي جداً**، ما تبعتهوش لحد ولا تحطه في الكود، بيتحط في Vercel بس.
 
-> لو قاعدة البيانات عندك معمولة قبل الملصقات، شغّل `supabase/add-rewards.sql` مرة واحدة بس. ولو معمولة قبل الواجب، شغّل `supabase/add-homework.sql` كمان.
+> لو قاعدة البيانات عندك معمولة قبل الملصقات، شغّل `supabase/add-rewards.sql` مرة واحدة بس. ولو معمولة قبل الواجب، شغّل `supabase/add-homework.sql` كمان. وللميزات الجديدة (واجب التجويد واعتماد المدرس، المواعيد، المساعدين، ولينكات Meet)، شغّل `supabase/add-classroom.sql` مرة واحدة بس — آمن وما بيمسحش أي بيانات.
 
 ### 2) GitHub
 1. فك الـ zip، وارفع فولدر `murtaqi` كله على repository جديد في GitHub.

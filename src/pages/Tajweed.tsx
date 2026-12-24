@@ -6,27 +6,31 @@ import type { TajweedLesson, TajweedProgress, TajweedQuestion } from '../lib/typ
 import { lessonAudio, lessonVerses } from '../lib/tuhfa'
 import { GrownContext, useGrown } from '../lib/age'
 import { isDemo } from '../lib/demo'
+import { fetchTajweedExtras, NO_TAJWEED_EXTRAS, type TajweedExtras } from '../lib/classroom'
 import VersePlayer from '../components/VersePlayer'
-import { Btn, Empty, Spinner, Stars } from '../components/ui'
+import { Btn, Empty, Spinner, Stars, formatDate } from '../components/ui'
 
 function useTajweed(learnerId: string | undefined) {
   const [lessons, setLessons] = useState<TajweedLesson[] | null>(null)
   const [questions, setQuestions] = useState<TajweedQuestion[]>([])
   const [progress, setProgress] = useState<TajweedProgress[]>([])
+  const [extras, setExtras] = useState<TajweedExtras>(NO_TAJWEED_EXTRAS)
   const load = async () => {
-    const [l, q, p] = await Promise.all([
+    const [l, q, p, ex] = await Promise.all([
       supabase.from('tajweed_lessons').select('*').order('position'),
       supabase.from('tajweed_questions').select('*'),
-      learnerId ? supabase.from('tajweed_progress').select('*').eq('learner_id', learnerId) : Promise.resolve({ data: [] })
+      learnerId ? supabase.from('tajweed_progress').select('*').eq('learner_id', learnerId) : Promise.resolve({ data: [] }),
+      learnerId ? fetchTajweedExtras(learnerId) : Promise.resolve(NO_TAJWEED_EXTRAS)
     ])
     setLessons((l.data as TajweedLesson[]) ?? [])
     setQuestions((q.data as TajweedQuestion[]) ?? [])
     setProgress((p.data as TajweedProgress[]) ?? [])
+    setExtras(ex)
   }
   useEffect(() => {
     load()
   }, [learnerId])
-  return { lessons, questions, progress, reload: load }
+  return { lessons, questions, progress, extras, reload: load }
 }
 
 const scoreStars = (pct: number) => (pct >= 90 ? 3 : pct >= 70 ? 2 : pct >= 50 ? 1 : 0)
@@ -36,45 +40,87 @@ export default function TajweedJourney({ learnerId }: { learnerId: string }) {
   const { t, lang } = useI18n()
   const nav = useNavigate()
   const grown = useGrown()
-  const { lessons, questions, progress } = useTajweed(learnerId)
+  const { lessons, questions, progress, extras } = useTajweed(learnerId)
   if (!lessons) return <Spinner />
   if (!lessons.length) return <Empty>{t('versesSoon')}</Empty>
+
+  const hwMap = new Map(extras.homework.map((h) => [h.lesson_id, h]))
+  const checked = new Set(extras.checks.map((c) => c.lesson_id))
 
   let prevDone = true
   return (
     <div className="space-y-3">
       <div className="rounded-3xl bg-gradient-to-l from-teal-600 to-emerald-500 p-4 text-white">
         <div className="text-2xl font-extrabold">📜 {t('tuhfa')}</div>
-        <div className="text-sm opacity-90">{lang === 'ar' ? 'احفظ الأبيات، والعب، واعرف الحكم!' : 'Memorize the verses, play, and learn the rules!'}</div>
+        <div className="text-sm opacity-90">{lang === 'ar' ? 'احفظ الأبيات وكمّل الرحلة، والأسئلة اختيارية!' : 'Memorize the verses to continue — questions are optional!'}</div>
       </div>
+      {extras.homework.length > 0 && (
+        <section className="space-y-2 rounded-3xl border-2 border-teal-200 bg-teal-50 p-4">
+          <div className="font-extrabold text-teal-900">📌 {t('tjHwMine')}</div>
+          <p className="text-xs text-teal-800">{t('tjHwHint')}</p>
+          <div className="flex flex-wrap gap-2">
+            {extras.homework.map((h) => {
+              const les = lessons.find((l) => l.id === h.lesson_id)
+              if (!les) return null
+              const pr = progress.find((p) => p.lesson_id === les.id)
+              return (
+                <button
+                  key={h.lesson_id}
+                  onClick={() => nav(`/kid/${learnerId}/tajweed/${les.id}`, { state: { grown } })}
+                  className={`rounded-xl px-3 py-2 text-sm font-bold shadow-sm transition active:scale-95 ${
+                    pr?.verses_done ? 'bg-emerald-500 text-white' : 'bg-white text-teal-900'
+                  }`}
+                >
+                  {pr?.verses_done ? '✓ ' : '🎧 '}
+                  {lang === 'ar' ? les.title_ar : les.title_en}
+                </button>
+              )
+            })}
+          </div>
+          {extras.homework[0]?.note && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">💬 {extras.homework[0].note}</p>}
+          {extras.homework[0]?.due_date && (
+            <div className="text-xs font-semibold text-teal-700">
+              {t('hwDue')}: {formatDate(extras.homework[0].due_date, lang)}
+            </div>
+          )}
+        </section>
+      )}
       <div className="relative space-y-3 ps-6">
         <div className="absolute bottom-4 top-4 w-1 rounded-full bg-emerald-200 ltr:left-[34px] rtl:right-[34px]" />
         {lessons.map((les, i) => {
           const qs = questions.filter((q) => q.lesson_id === les.id).length
           const pr = progress.find((p) => p.lesson_id === les.id)
-          const unlocked = prevDone || isDemo(learnerId)
-          const done = qs === 0 ? true : (pr?.best_score ?? 0) >= 60
+          const isChecked = checked.has(les.id)
+          const isHw = hwMap.has(les.id)
+          const unlocked = prevDone || isDemo(learnerId) || isHw
+          const done = Boolean(pr?.verses_done || isChecked)
           prevDone = unlocked && done
           return (
             <button
               key={les.id}
               disabled={!unlocked}
               onClick={() => nav(`/kid/${learnerId}/tajweed/${les.id}`, { state: { grown } })}
-              className={`relative flex w-full items-center gap-3 rounded-2xl bg-white p-3 text-start shadow-sm transition ${unlocked ? 'hover:scale-[1.01]' : 'opacity-50'}`}
+              className={`relative flex w-full items-center gap-3 rounded-2xl bg-white p-3 text-start shadow-sm transition ${unlocked ? 'hover:scale-[1.01]' : 'opacity-50'} ${isHw ? 'ring-2 ring-teal-400' : ''}`}
             >
               <span
                 className={`relative z-10 grid h-12 w-12 shrink-0 place-items-center rounded-full text-lg font-extrabold text-white ${
-                  !unlocked ? 'bg-slate-300' : pr && pr.best_score >= 60 ? 'bg-amber-400' : 'bg-emerald-500'
+                  !unlocked ? 'bg-slate-300' : isChecked ? 'bg-amber-400' : pr?.verses_done ? 'bg-emerald-500' : 'bg-teal-500'
                 }`}
               >
-                {unlocked ? i + 1 : '🔒'}
+                {!unlocked ? '🔒' : isChecked ? '✓' : i + 1}
               </span>
               <div className="min-w-0 flex-1">
-                <div className="font-bold">{lang === 'ar' ? les.title_ar : les.title_en}</div>
-                <div className="flex items-center gap-2 text-xs text-slate-500">
-                  {qs > 0 && <Stars n={scoreStars(pr?.best_score ?? 0)} size={12} />}
-                  {qs > 0 && <span>{qs} {t('questions')}</span>}
-                  {pr?.verses_done && <span className="text-emerald-600">✓ {t('verses')}</span>}
+                <div className="flex flex-wrap items-center gap-1.5 font-bold">
+                  <span>{lang === 'ar' ? les.title_ar : les.title_en}</span>
+                  {isHw && <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[11px] text-teal-800">📌 {t('tjHw')}</span>}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                  {isChecked ? (
+                    <span className="font-semibold text-emerald-700">✅ {t('tjApproved')}</span>
+                  ) : pr?.verses_done ? (
+                    <span className="text-amber-700">⏳ {t('tjWaiting')}</span>
+                  ) : null}
+                  {qs > 0 && pr && pr.attempts > 0 && <Stars n={scoreStars(pr.best_score)} size={12} />}
                   {!unlocked && <span>{t('locked')}</span>}
                 </div>
               </div>
@@ -101,11 +147,13 @@ function Lesson() {
   const { id, lessonId } = useParams()
   const { t, lang } = useI18n()
   const nav = useNavigate()
-  const { lessons, questions, progress, reload } = useTajweed(id)
+  const { lessons, questions, progress, extras, reload } = useTajweed(id)
   const [playing, setPlaying] = useState(false)
   const lesson = lessons?.find((l) => l.id === lessonId)
   const qs = useMemo(() => questions.filter((q) => q.lesson_id === lessonId), [questions, lessonId])
   const pr = progress.find((p) => p.lesson_id === lessonId)
+  const hw = extras.homework.find((h) => h.lesson_id === lessonId)
+  const isChecked = extras.checks.some((c) => c.lesson_id === lessonId)
 
   if (!lessons) return <Spinner />
   if (!lesson) return <Empty>{t('error')}</Empty>
@@ -138,6 +186,20 @@ function Lesson() {
         </div>
       </header>
       <main className="mx-auto max-w-2xl space-y-5 px-4 pt-5">
+        {hw && (
+          <div className="rounded-2xl border-2 border-teal-200 bg-teal-50 p-3 text-sm text-teal-900">
+            <div className="font-extrabold">📌 {t('tjHwMine')}</div>
+            {hw.note && <p className="mt-1">💬 {hw.note}</p>}
+            {hw.due_date && (
+              <div className="mt-1 text-xs font-semibold text-teal-700">
+                {t('hwDue')}: {formatDate(hw.due_date, lang)}
+              </div>
+            )}
+          </div>
+        )}
+        {isChecked && (
+          <div className="rounded-2xl bg-emerald-100 p-3 text-center text-sm font-extrabold text-emerald-900">✅ {t('tjApproved')}</div>
+        )}
         {playing ? (
           <Quiz
             qs={qs}
@@ -173,6 +235,7 @@ function Lesson() {
             <section className="rounded-3xl bg-white p-5 text-center shadow-sm">
               <div className="text-5xl">🎮</div>
               <h2 className="mt-2 text-lg font-extrabold">{t('whatRule')}</h2>
+              <p className="mt-1 text-xs text-slate-500">{t('tjQuizOptional')}</p>
               {pr && pr.attempts > 0 && (
                 <div className="mt-1 flex items-center justify-center gap-2 text-sm text-slate-500">
                   <Stars n={scoreStars(pr.best_score)} /> {pr.best_score}%

@@ -1,0 +1,163 @@
+import { supabase } from './supabase'
+import type { Kind } from './homework'
+
+// جداول supabase/add-classroom.sql. كل حاجة هنا بتشتغل حتى لو الملف لسه ما اتشغّلش (ready = false)
+
+export interface Appointment {
+  id: string
+  learner_id: string
+  teacher_id: string | null
+  starts_at: string
+  minutes: number
+  kind: 'mixed' | 'new' | 'review' | 'tajweed'
+  note: string | null
+}
+
+export interface TajweedHomework {
+  learner_id: string
+  lesson_id: string
+  note: string | null
+  due_date: string | null
+}
+
+export interface TajweedCheck {
+  learner_id: string
+  lesson_id: string
+  checked_at: string
+}
+
+export interface SessionPlan {
+  learner_id: string
+  started_at: string
+  assigned: { new?: number[]; review?: number[]; tajweed?: string[]; note?: string | null }
+}
+
+// ---------------- المواعيد ----------------
+export async function fetchAppointments(learnerIds: string[], fromIso: string, toIso: string) {
+  if (!learnerIds.length) return { ready: true, list: [] as Appointment[] }
+  const { data, error } = await supabase
+    .from('appointments')
+    .select('*')
+    .in('learner_id', learnerIds)
+    .gte('starts_at', fromIso)
+    .lt('starts_at', toIso)
+    .order('starts_at')
+  return { ready: !error, list: (data as Appointment[]) ?? [] }
+}
+
+/** أقرب ميعاد جاي للطالب (أو اللي شغّال دلوقتي) */
+export async function fetchNextAppointment(learnerId: string): Promise<Appointment | null> {
+  const since = new Date(Date.now() - 3 * 3600_000).toISOString()
+  const { data } = await supabase.from('appointments').select('*').eq('learner_id', learnerId).gte('starts_at', since).order('starts_at').limit(5)
+  const list = ((data as Appointment[]) ?? []).filter((a) => new Date(a.starts_at).getTime() + a.minutes * 60_000 > Date.now())
+  return list[0] ?? null
+}
+
+// ---------------- Meet والغرف ----------------
+export async function fetchLinks(profileIds: string[]): Promise<Record<string, string>> {
+  const ids = [...new Set(profileIds.filter(Boolean))]
+  if (!ids.length) return {}
+  const { data } = await supabase.from('meet_links').select('profile_id, url').in('profile_id', ids)
+  return Object.fromEntries(((data as { profile_id: string; url: string }[]) ?? []).map((r) => [r.profile_id, r.url]))
+}
+
+export async function saveMyLink(profileId: string, url: string) {
+  const clean = url.trim()
+  if (!clean) return (await supabase.from('meet_links').delete().eq('profile_id', profileId)).error
+  return (await supabase.from('meet_links').upsert({ profile_id: profileId, url: clean, updated_at: new Date().toISOString() })).error
+}
+
+export async function fetchRooms(learnerIds: string[]): Promise<{ ready: boolean; rooms: Record<string, string> }> {
+  if (!learnerIds.length) return { ready: true, rooms: {} }
+  const { data, error } = await supabase.from('learner_rooms').select('learner_id, host_id').in('learner_id', learnerIds)
+  return { ready: !error, rooms: Object.fromEntries(((data as { learner_id: string; host_id: string }[]) ?? []).map((r) => [r.learner_id, r.host_id])) }
+}
+
+export async function setRoom(learnerId: string, hostId: string | null) {
+  const q = supabase.from('learner_rooms')
+  return hostId ? (await q.upsert({ learner_id: learnerId, host_id: hostId, updated_at: new Date().toISOString() })).error : (await q.delete().eq('learner_id', learnerId)).error
+}
+
+/** لينك الحلقة اللي الطالب يدخلها: غرفة المساعد لو المدرس نقله، وإلا غرفة مدرسه */
+export async function fetchJoinLink(learnerId: string, teacherId: string | null) {
+  const { rooms } = await fetchRooms([learnerId])
+  const host = rooms[learnerId] ?? teacherId
+  if (!host) return null
+  const links = await fetchLinks([host])
+  return links[host] ? { url: links[host], withAssistant: !!rooms[learnerId] && rooms[learnerId] !== teacherId, host } : null
+}
+
+// ---------------- المساعدين ----------------
+export interface Assistant {
+  id: string
+  display_name: string
+  username: string
+}
+
+export async function fetchAssistants(teacherId: string): Promise<{ ready: boolean; list: Assistant[] }> {
+  const { data, error } = await supabase.from('teacher_assistants').select('assistant_id').eq('teacher_id', teacherId)
+  if (error) return { ready: false, list: [] }
+  const ids = ((data as { assistant_id: string }[]) ?? []).map((r) => r.assistant_id)
+  if (!ids.length) return { ready: true, list: [] }
+  const p = await supabase.from('profiles').select('id, display_name, username').in('id', ids).order('display_name')
+  return { ready: true, list: (p.data as Assistant[]) ?? [] }
+}
+
+/** المدرسين اللي أنا مساعد عندهم */
+export async function fetchMyTeachers(meId: string): Promise<Assistant[]> {
+  const { data, error } = await supabase.from('teacher_assistants').select('teacher_id').eq('assistant_id', meId)
+  if (error) return []
+  const ids = ((data as { teacher_id: string }[]) ?? []).map((r) => r.teacher_id)
+  if (!ids.length) return []
+  const p = await supabase.from('profiles').select('id, display_name, username').in('id', ids).order('display_name')
+  return (p.data as Assistant[]) ?? []
+}
+
+export async function addAssistant(username: string) {
+  const { data, error } = await supabase.rpc('add_assistant', { p_username: username })
+  return { name: (data as string | null) ?? null, error: error ? (error.message.includes('not_found') ? 'not_found' : 'error') : null }
+}
+
+// ---------------- التجويد ----------------
+export async function fetchTajweedExtras(learnerId: string) {
+  const [h, c] = await Promise.all([
+    supabase.from('tajweed_homework').select('*').eq('learner_id', learnerId).order('created_at'),
+    supabase.from('tajweed_checks').select('*').eq('learner_id', learnerId)
+  ])
+  return { ready: !h.error && !c.error, homework: (h.data as TajweedHomework[]) ?? [], checks: (c.data as TajweedCheck[]) ?? [] }
+}
+export type TajweedExtras = Awaited<ReturnType<typeof fetchTajweedExtras>>
+export const NO_TAJWEED_EXTRAS: TajweedExtras = { ready: false, homework: [], checks: [] }
+
+export async function setTajweedCheck(learnerId: string, lessonId: string, on: boolean) {
+  const q = supabase.from('tajweed_checks')
+  if (!on) return (await q.delete().eq('learner_id', learnerId).eq('lesson_id', lessonId)).error
+  const { error } = await q.upsert({ learner_id: learnerId, lesson_id: lessonId, checked_at: new Date().toISOString() })
+  // الدرس اتسمّع، فيتشال من الواجب
+  if (!error) await supabase.from('tajweed_homework').delete().eq('learner_id', learnerId).eq('lesson_id', lessonId)
+  return error
+}
+
+export async function setTajweedHomework(learnerId: string, lessonIds: string[], note: string | null, due: string | null) {
+  const old = await supabase.from('tajweed_homework').select('lesson_id').eq('learner_id', learnerId)
+  if (old.error) return old.error
+  const gone = ((old.data as { lesson_id: string }[]) ?? []).map((r) => r.lesson_id).filter((id) => !lessonIds.includes(id))
+  if (gone.length) {
+    const del = await supabase.from('tajweed_homework').delete().eq('learner_id', learnerId).in('lesson_id', gone)
+    if (del.error) return del.error
+  }
+  if (!lessonIds.length) return null
+  return (await supabase.from('tajweed_homework').upsert(lessonIds.map((lesson_id) => ({ learner_id: learnerId, lesson_id, note, due_date: due })))).error
+}
+
+// ---------------- ملخص الحلقة ----------------
+export async function fetchPlans(learnerId: string): Promise<SessionPlan[]> {
+  const { data } = await supabase.from('session_plans').select('*').eq('learner_id', learnerId).order('started_at', { ascending: false }).limit(500)
+  return (data as SessionPlan[]) ?? []
+}
+
+export async function savePlan(learnerId: string, startedAt: string, assigned: SessionPlan['assigned']) {
+  return (await supabase.from('session_plans').upsert({ learner_id: learnerId, started_at: startedAt, assigned })).error
+}
+
+export const kindLabel = (k: Kind | Appointment['kind']) => k

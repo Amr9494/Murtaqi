@@ -14,6 +14,7 @@ import { Btn, Empty, Modal, ProgressBar, Spinner, LangToggle } from '../componen
 import { StickerAlbum } from '../components/Stickers'
 import { CertificateList } from '../components/Certificates'
 import { HomeworkCard } from '../components/Homework'
+import { NextSessionCard } from '../components/Calendar'
 import { DemoBar } from '../components/Explore'
 import { isDemo } from '../lib/demo'
 import Celebrate from '../components/Celebrate'
@@ -102,6 +103,7 @@ export default function KidHome() {
       <main className="mx-auto max-w-3xl px-4 pt-4">
         {tab === 'journey' && (
           <div className="space-y-4">
+            <NextSessionCard learnerId={l.id} teacherId={l.teacher_id} />
             {d.homework.list.map((h) => (
               <HomeworkCard key={h.kind + h.surahs.join()} hw={h} data={d.homework} canTick onChange={d.reload} />
             ))}
@@ -117,7 +119,7 @@ export default function KidHome() {
             </div>
             <JourneyMap learner={l} progress={d.progress} onSurah={setOpenSurah} onChangeWorld={setWorldFor} />
             <h2 className="pt-2 text-lg font-extrabold">🌱 {t('newHifz')}</h2>
-            <SessionList sessions={d.sessions.filter((s) => s.kind === 'new')} limit={5} />
+            <SessionList sessions={d.sessions.filter((s) => s.kind === 'new')} plans={d.plans} limit={5} />
           </div>
         )}
 

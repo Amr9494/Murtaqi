@@ -11,6 +11,7 @@ import Celebrate from '../components/Celebrate'
 import { CertificateList } from '../components/Certificates'
 import { DemoBar } from '../components/Explore'
 import { HomeworkCard } from '../components/Homework'
+import { NextSessionCard } from '../components/Calendar'
 import { SessionList, SurahSheet } from '../components/Sessions'
 import StudentStats from '../components/StudentStats'
 import { LangToggle, ProgressBar } from '../components/ui'
@@ -89,6 +90,7 @@ export default function StudentHome({ d }: { d: ReturnType<typeof useLearnerData
 
         {tab === 'home' && (
           <>
+            <NextSessionCard learnerId={l.id} teacherId={l.teacher_id} />
             {d.homework.list.map((h) => (
               <HomeworkCard key={h.kind + h.surahs.join()} hw={h} data={d.homework} canTick onChange={d.reload} />
             ))}

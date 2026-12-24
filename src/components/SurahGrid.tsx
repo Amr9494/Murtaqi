@@ -1,9 +1,9 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useI18n } from '../lib/i18n'
 import { surahsByJuz } from '../lib/quran'
 import { Btn } from './ui'
 
-/** اختيار سور كتير: جزء كامل بدوسة، أو سورة سورة، من أي عدد أجزاء */
+/** اختيار سور كتير: جزء كامل بدوسة، أو سورة سورة، أو بالسحب على السور مرة واحدة */
 export default function SurahGrid({
   direction,
   picked,
@@ -25,10 +25,60 @@ export default function SurahGrid({
   const free = group.surahs.filter((s) => !locked?.has(s.n))
   const allPicked = group.surahs.every((s) => picked.has(s.n))
 
-  const set = (ns: number[], on: boolean) => {
-    const next = new Set(picked)
-    for (const n of ns) on ? next.add(n) : next.delete(n)
-    onChange(next)
+  const pickedRef = useRef(picked)
+  pickedRef.current = picked
+  const drag = useRef<{ on: boolean; seen: Set<number> } | null>(null)
+  const skipClick = useRef(false)
+
+  const apply = (ns: number[], on: boolean) => {
+    const next = new Set(pickedRef.current)
+    let changed = false
+    for (const n of ns) {
+      if (locked?.has(n)) continue
+      if (on ? !next.has(n) : next.has(n)) {
+        on ? next.add(n) : next.delete(n)
+        changed = true
+      }
+    }
+    if (changed) {
+      pickedRef.current = next
+      onChange(next)
+    }
+  }
+
+  useEffect(() => {
+    const stop = () => {
+      if (!drag.current) return
+      drag.current = null
+      // منع الـ click اللي بييجي بعد pointerup من قلب آخر سورة
+      setTimeout(() => {
+        skipClick.current = false
+      }, 0)
+    }
+    window.addEventListener('pointerup', stop)
+    window.addEventListener('pointercancel', stop)
+    return () => {
+      window.removeEventListener('pointerup', stop)
+      window.removeEventListener('pointercancel', stop)
+    }
+  }, [])
+
+  const onPointerDown = (n: number, e: React.PointerEvent) => {
+    if (locked?.has(n) || e.button > 0) return
+    e.preventDefault()
+    const on = !pickedRef.current.has(n)
+    drag.current = { on, seen: new Set([n]) }
+    skipClick.current = true
+    apply([n], on)
+  }
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    if (!drag.current) return
+    const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-surah]')
+    const n = el ? Number(el.dataset.surah) : NaN
+    if (!n || drag.current.seen.has(n)) return
+    drag.current.seen.add(n)
+    apply([n], drag.current.on)
   }
 
   return (
@@ -50,22 +100,28 @@ export default function SurahGrid({
       </div>
       <div className="flex gap-2">
         {free.length > 0 && (
-          <Btn type="button" variant={allPicked ? 'danger' : 'success'} className="flex-1" onClick={() => set(free.map((s) => s.n), !allPicked)}>
+          <Btn type="button" variant={allPicked ? 'danger' : 'success'} className="flex-1" onClick={() => apply(free.map((s) => s.n), !allPicked)}>
             {allPicked ? t('clearJuz', { n: juz }) : '✓ ' + t('selectJuz', { n: juz })}
           </Btn>
         )}
         {extra}
       </div>
-      <div className="grid max-h-[52vh] grid-cols-4 gap-1.5 overflow-y-auto sm:grid-cols-6">
+      <p className="text-xs text-slate-500">{t('dragHint')}</p>
+      <div onPointerMove={onPointerMove} className="grid touch-none select-none grid-cols-4 gap-1.5 sm:grid-cols-6">
         {group.surahs.map((s) => {
           const on = picked.has(s.n)
           return (
             <button
               key={s.n}
               type="button"
+              data-surah={s.n}
               aria-pressed={on}
               disabled={locked?.has(s.n)}
-              onClick={() => set([s.n], !on)}
+              onPointerDown={(e) => onPointerDown(s.n, e)}
+              onClick={() => {
+                if (skipClick.current) return
+                apply([s.n], !on)
+              }}
               className={`rounded-xl border-2 px-0.5 py-2 text-xs font-bold transition disabled:opacity-60 ${
                 on ? 'border-emerald-500 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white text-slate-600'
               }`}

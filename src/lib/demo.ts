@@ -14,7 +14,11 @@ const KEYS: Record<string, string[]> = {
   certificate_names: ['learner_id'],
   homework: ['learner_id', 'kind'],
   homework_ticks: ['learner_id', 'kind', 'surah'],
-  tajweed_progress: ['learner_id', 'lesson_id']
+  tajweed_progress: ['learner_id', 'lesson_id'],
+  tajweed_homework: ['learner_id', 'lesson_id'],
+  tajweed_checks: ['learner_id', 'lesson_id'],
+  learner_rooms: ['learner_id'],
+  session_plans: ['learner_id', 'started_at']
 }
 
 function seed(): Record<string, Row[]> {
