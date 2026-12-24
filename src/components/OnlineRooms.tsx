@@ -52,7 +52,8 @@ export function OnlinePanel({
   }
 
   const remove = async (assistantId: string) => {
-    await supabase.from('teacher_assistants').delete().eq('teacher_id', teacherId).eq('assistant_id', assistantId)
+    const { error } = await supabase.from('teacher_assistants').delete().eq('teacher_id', teacherId).eq('assistant_id', assistantId)
+    if (error) return setErr(t('notSaved'))
     onReload()
   }
 
@@ -141,8 +142,9 @@ export function RoomToggle({
 
   const pick = async (nextHost: string) => {
     setBusy(true)
-    await setRoom(learnerId, nextHost === teacherId ? null : nextHost)
+    const error = await setRoom(learnerId, nextHost === teacherId ? null : nextHost)
     setBusy(false)
+    if (error) return alert(t('notSaved'))
     onChanged()
   }
 

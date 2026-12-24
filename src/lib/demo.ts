@@ -52,7 +52,14 @@ function seed(): Record<string, Row[]> {
     learner_stickers: ['🏎️', '🚀', '🏎️', '🦁', '🌟'].map((sticker, i) => ({ id: `${PREFIX}k${i}`, learner_id: DEMO_ID, sticker, created_at: ago(1 + i * 4) })),
     sticker_wishes: [{ learner_id: DEMO_ID, sticker: '🚁', created_at: ago(1) }],
     certificate_names: [],
-    homework: [{ learner_id: DEMO_ID, kind: 'review', surahs: [110, 109, 108, 107], note: 'ركّز على مخارج الحروف', due_date: day(-3), updated_at: ago(1) }],
+    homework: [
+      { learner_id: DEMO_ID, kind: 'review', surahs: [110, 109, 108, 107], note: 'ركّز على مخارج الحروف', due_date: day(-3), updated_at: ago(1) },
+      { learner_id: DEMO_ID, kind: 'new', surahs: [104], note: null, due_date: day(-3), updated_at: ago(1) }
+    ],
+    session_plans: [
+      { learner_id: DEMO_ID, started_at: ago(1), assigned: { new: [104], ranges: { 104: [1, 5] }, review: [110, 109, 108, 107], notes: { review: 'ركّز على مخارج الحروف' }, done: true } },
+      { learner_id: DEMO_ID, started_at: ago(8), assigned: { new: [105], review: [114, 113, 112, 111], notes: {}, done: true } }
+    ],
     homework_ticks: [110, 109].map((surah) => ({ learner_id: DEMO_ID, kind: 'review', surah })),
     tajweed_progress: []
   }
@@ -106,15 +113,21 @@ export function demoFetch(input: RequestInfo | URL, init?: RequestInit): Respons
   }
   if (method === 'POST') {
     const created_at = new Date().toISOString()
+    const out: Row[] = []
     for (const r of list) {
       const keys = KEYS[table]
       const i = keys ? rows.findIndex((x) => keys.every((k) => x[k] === r[k])) : -1
-      if (i >= 0) rows[i] = { ...rows[i], ...r }
-      else rows.push({ id: PREFIX + crypto.randomUUID(), created_at, ...r })
+      const row = i >= 0 ? { ...rows[i], ...r } : { id: PREFIX + crypto.randomUUID(), created_at, ...r }
+      i >= 0 ? (rows[i] = row) : rows.push(row)
+      out.push(row)
     }
-    return json(201)
+    return json(201, new Headers(init?.headers).get('Accept')?.includes('vnd.pgrst.object') ? out[0] : out)
   }
-  if (method === 'PATCH') rows.filter(hit).forEach((r) => Object.assign(r, body))
+  if (method === 'PATCH') {
+    const found = rows.filter(hit)
+    found.forEach((r) => Object.assign(r, body))
+    return json(200, found)
+  }
   if (method === 'DELETE') db[table] = rows.filter((r) => !hit(r))
   return json(200, [])
 }

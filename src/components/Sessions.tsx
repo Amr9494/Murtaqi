@@ -4,7 +4,8 @@ import { SURAHS, surah, surahName } from '../lib/quran'
 import { useI18n, type TKey } from '../lib/i18n'
 import { useAuth } from '../lib/auth'
 import type { Learner, Note, Session, SurahStatus } from '../lib/types'
-import { fetchHomework, settleHomework, NO_HOMEWORK, type Homework } from '../lib/homework'
+import { localDay } from '../lib/book'
+import { fetchHomework, restoreHomework, settleHomework, NO_HOMEWORK, type Homework } from '../lib/homework'
 import { computeProgress, groupScore, groupSessions, starsFor, daysSince, type SurahProgress } from '../lib/progress'
 import { fetchAllSessions, fetchRewards, NO_REWARDS } from '../lib/data'
 import type { SessionPlan } from '../lib/classroom'
@@ -25,22 +26,19 @@ interface Mark {
 export function SessionForm({
   learner,
   initial,
-  homework,
   onDone
 }: {
   learner: Learner
   initial?: Partial<Session>
-  /** فتح النموذج على سور الواجب عشان تتقيّم */
-  homework?: Homework
   onDone: () => void
 }) {
   const { t, lang } = useI18n()
   const { profile } = useAuth()
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localDay()
   const [batchTs] = useState(() => new Date().toISOString())
   const [f, setF] = useState({
     session_date: initial?.session_date ?? today,
-    kind: (homework?.kind ?? initial?.kind ?? 'new') as 'new' | 'review',
+    kind: (initial?.kind ?? 'new') as 'new' | 'review',
     surah: initial?.surah ?? 114,
     from_ayah: initial?.from_ayah ?? 1,
     to_ayah: initial?.to_ayah ?? surah(initial?.surah ?? 114).ayahs,
@@ -68,16 +66,18 @@ export function SessionForm({
   }, [learner.id, initial?.id])
   // أكتر من سورة في نفس الحلقة: كل سورة كاملة، وأخطاءها لوحدها، وتتأكد سورة سورة
   const [memorized, setMemorized] = useState<number[]>([])
-  const [multi, setMulti] = useState(!!homework || (!initial?.id && initial?.kind === 'review'))
-  const [picked, setPicked] = useState<Set<number>>(() => new Set(homework?.surahs ?? (initial?.surah ? [initial.surah] : [])))
+  const [multi, setMulti] = useState((!initial?.id && initial?.kind === 'review'))
+  const [picked, setPicked] = useState<Set<number>>(() => new Set(initial?.surah ? [initial.surah] : []))
   const [hwData, setHwData] = useState(NO_HOMEWORK)
-  const [fromHw, setFromHw] = useState(!!homework)
-  const [showGrid, setShowGrid] = useState(!homework)
+  const [fromHw, setFromHw] = useState(false)
+  const [showGrid, setShowGrid] = useState(true)
   const [open, setOpen] = useState<number | null>(null)
   const [marks, setMarks] = useState<Record<number, Mark>>({})
   /** السور اللي اتأكدت واتحفظت فعلاً في قاعدة البيانات (surah -> session.id) */
   const [confirmed, setConfirmed] = useState<Record<number, string>>({})
-  const pending = hwData.list.find((h) => h.kind === f.kind)
+  const [cleared, setCleared] = useState<Record<number, Homework>>({})
+  // واجب الجديد ليه آيات محددة وبيتسمّع من «ابدأ الحلقة»
+  const pending = f.kind === 'review' ? hwData.list.find((h) => h.kind === 'review') : undefined
   const loadHomework = (h: Homework) => {
     setMulti(true)
     setPicked(new Set(h.surahs))
@@ -122,7 +122,10 @@ export function SessionForm({
       return setErr(error.message)
     }
     setConfirmed((o) => ({ ...o, [n]: (data as { id: string } | null)?.id ?? 'saved' }))
-    await settleHomework(learner.id, hwData, [r])
+    const res = await settleHomework(learner.id, [r])
+    if (res.error) setErr(t('hwSettleFail'))
+    const was = res.before[0]
+    if (was) setCleared((o) => ({ ...o, [n]: was }))
     fetchHomework(learner.id).then(setHwData)
     setBusySurah(null)
     setOpen(null)
@@ -132,7 +135,16 @@ export function SessionForm({
     const id = confirmed[n]
     if (!id) return
     setBusySurah(n)
-    if (id !== 'saved') await supabase.from('sessions').delete().eq('id', id)
+    setErr(null)
+    const { error } = await supabase.from('sessions').delete().eq('id', id)
+    if (error) {
+      setBusySurah(null)
+      return setErr(t('error'))
+    }
+    if (cleared[n]) {
+      if (await restoreHomework(cleared[n], n, learner.direction)) setErr(t('hwSettleFail'))
+      fetchHomework(learner.id).then(setHwData)
+    }
     setConfirmed((o) => {
       const next = { ...o }
       delete next[n]
@@ -164,14 +176,14 @@ export function SessionForm({
         setBusy(false)
         return setErr(res.error.message)
       }
-      if (await settleHomework(learner.id, hwData, [row])) alert(t('hwSettleFail'))
+      if ((await settleHomework(learner.id, [row])).error) alert(t('hwSettleFail'))
     } else if (remaining.length > 0) {
       const res = await supabase.from('sessions').insert(remaining)
       if (res.error) {
         setBusy(false)
         return setErr(res.error.message)
       }
-      if (await settleHomework(learner.id, hwData, remaining)) alert(t('hwSettleFail'))
+      if ((await settleHomework(learner.id, remaining)).error) alert(t('hwSettleFail'))
     }
     if (!initial?.id) {
       // الملاحظة العامة على حلقة فيها كذا سورة بتروح لصفحة الملاحظات
@@ -348,7 +360,7 @@ export function SessionForm({
                           <>
                             <button
                               type="button"
-                              disabled={busySurah === n}
+                              disabled={busySurah != null}
                               onClick={() => confirmOne(n)}
                               className="h-9 shrink-0 rounded-lg bg-emerald-600 px-2.5 text-xs font-bold text-white active:scale-95 disabled:opacity-50"
                             >
@@ -366,7 +378,7 @@ export function SessionForm({
                         ) : (
                           <button
                             type="button"
-                            disabled={busySurah === n}
+                            disabled={busySurah != null}
                             onClick={() => undoOne(n)}
                             className="h-9 shrink-0 rounded-lg bg-white px-2 text-xs font-bold text-slate-600 ring-1 ring-slate-200"
                           >
@@ -387,7 +399,7 @@ export function SessionForm({
                             aria-label={t('surahNote', { s: surahName(n, lang) })}
                             className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                           />
-                          <Btn type="button" variant="success" className="w-full !py-2 text-sm" disabled={busySurah === n} onClick={() => confirmOne(n)}>
+                          <Btn type="button" variant="success" className="w-full !py-2 text-sm" disabled={busySurah != null} onClick={() => confirmOne(n)}>
                             {isConfirmed ? t('save') : t('lsConfirm')}
                           </Btn>
                         </div>
@@ -467,12 +479,16 @@ export function SessionList(p: { sessions: Session[]; plans?: SessionPlan[]; onE
   const planByTs = useMemo(() => new Map((p.plans ?? []).map((x) => [x.started_at, x])), [p.plans])
   if (!groups.length) return <Empty>{t('noSessions')}</Empty>
 
+  // حلقة فيها جديد ومراجعة بتظهر مجموعتين، والواجب يتكتب مرة واحدة
+  const shown = new Set<string>()
   const renderPlan = (createdAt: string) => {
+    if (shown.has(createdAt)) return null
+    shown.add(createdAt)
     const plan = planByTs.get(createdAt)
     if (!plan) return null
     const a = plan.assigned
     const parts: string[] = []
-    if (a.new?.length) parts.push(`🌱 ${a.new.map((n) => surahName(n, lang)).join(lang === 'ar' ? '، ' : ', ')}`)
+    if (a.new?.length) parts.push(`🌱 ${a.new.map((n) => surahName(n, lang) + (a.ranges?.[n] ? ` (${a.ranges[n].join('–')})` : '')).join(lang === 'ar' ? '، ' : ', ')}`)
     if (a.review?.length) parts.push(`🔁 ${a.review.map((n) => surahName(n, lang)).join(lang === 'ar' ? '، ' : ', ')}`)
     if (a.tajweed?.length) parts.push(`🎧 ${a.tajweed.join(lang === 'ar' ? '، ' : ', ')}`)
     if (!parts.length) return null

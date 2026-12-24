@@ -6,7 +6,7 @@ import { useAuth } from '../lib/auth'
 import { useLearnerData } from '../lib/data'
 import type { Learner, Profile, Session } from '../lib/types'
 import { currentRank, starsFor } from '../lib/progress'
-import { surah, surahName } from '../lib/quran'
+import { surahName } from '../lib/quran'
 import { GrownContext, isGrown, learnerAge, learnerAvatar } from '../lib/age'
 import Avatar from '../components/Avatar'
 import JourneyMap from '../components/JourneyMap'
@@ -15,7 +15,7 @@ import { Btn, Card, Empty, Modal, Spinner, Stars, TopBar, formatDate } from '../
 import { Stat } from './Family'
 import { StickerAlbum, StickerPicker, giveSticker } from '../components/Stickers'
 import { CertificateList } from '../components/Certificates'
-import { HomeworkCard, HomeworkForm } from '../components/Homework'
+import { HomeworkCard } from '../components/Homework'
 import type { Homework, Kind } from '../lib/homework'
 import StudentStats from '../components/StudentStats'
 import TajweedReport from '../components/TajweedReport'
@@ -25,17 +25,10 @@ import { isDemo } from '../lib/demo'
 import TeacherCode from '../components/TeacherCode'
 import PasswordResetButton from '../components/PasswordReset'
 import LiveSession from '../components/LiveSession'
+import { Book, EditHomework } from '../components/Book'
 import { TeacherCalendar } from '../components/Calendar'
 import { OnlinePanel, RoomToggle } from '../components/OnlineRooms'
 import { fetchAssistants, fetchMyTeachers, fetchRooms, type Assistant } from '../lib/classroom'
-
-// اقتراح الحلقة الجاية: يكمّل من بعد آخر آية في نفس السورة
-function nextChunk(s?: Session): Partial<Session> | undefined {
-  if (!s) return undefined
-  const max = surah(s.surah).ayahs
-  if (s.kind === 'new' && s.to_ayah < max) return { surah: s.surah, kind: 'new', from_ayah: s.to_ayah + 1, to_ayah: max }
-  return { surah: s.surah, kind: s.kind }
-}
 
 // ================= الصفحة الرئيسية للمدرس =================
 export function TeacherHome() {
@@ -235,11 +228,10 @@ export function TeacherHome() {
           </>
         )}
       </main>
-      <Modal open={!!recordFor} onClose={() => setRecordFor(null)} title={`${t('addSession')} · ${recordFor?.name ?? ''}`}>
+      <Modal open={!!recordFor} onClose={() => { setRecordFor(null); load() }} title={`${t('lsStart')} · ${recordFor?.name ?? ''}`}>
         {recordFor && (
-          <SessionForm
+          <LiveSession
             learner={recordFor}
-            initial={nextChunk(last[recordFor.id])}
             onDone={() => {
               setRecordFor(null)
               load()
@@ -262,11 +254,11 @@ export function TeacherStudent() {
   const [gift, setGift] = useState<string | null>(null)
   const [giftBusy, setGiftBusy] = useState(false)
   const [form, setForm] = useState<Partial<Session> | null>(null)
-  const [live, setLive] = useState(false)
+  const [live, setLive] = useState<Kind | null>(null)
+  const [fullLog, setFullLog] = useState(false)
   const [openSurah, setOpenSurah] = useState<number | null>(null)
   const [bulk, setBulk] = useState(false)
-  const [grading, setGrading] = useState<Homework | null>(null)
-  const [hwForm, setHwForm] = useState<Kind | null>(null)
+  const [hwEdit, setHwEdit] = useState<Homework | null>(null)
   const [family, setFamily] = useState<Profile | null>(null)
 
   useEffect(() => {
@@ -320,8 +312,8 @@ export function TeacherStudent() {
               </div>
             )}
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Btn onClick={() => setLive(true)} className="!py-3">
+          <div className="flex w-full gap-2 sm:w-auto">
+            <Btn onClick={() => setLive('new')} className="flex-1 !py-3">
               ▶️ {t('lsStart')}
             </Btn>
             <Btn variant="soft" onClick={() => setForm({})} className="!py-3 text-sm">
@@ -331,11 +323,11 @@ export function TeacherStudent() {
         </Card>
 
         {d.homework.list.map((h) => (
-          <HomeworkCard key={h.kind + h.surahs.join() + d.homework.ticks.length} hw={h} data={d.homework} onGrade={() => setGrading(h)} onEdit={() => setHwForm(h.kind)} />
+          <HomeworkCard key={h.kind + h.surahs.join() + d.homework.ticks.length} hw={h} data={d.homework} onGrade={() => setLive(h.kind)} onEdit={() => setHwEdit(h)} />
         ))}
         {d.homework.ready ? (
           d.homework.list.length < 2 && (
-            <Btn variant="soft" className="w-full !py-3" onClick={() => setHwForm(d.homework.list.some((h) => h.kind === 'review') ? 'new' : 'review')}>
+            <Btn variant="soft" className="w-full !py-3" onClick={() => setLive(d.homework.list.some((h) => h.kind === 'new') ? 'review' : 'new')}>
               📌 {t(d.homework.list.length ? 'hwAnother' : 'hwSet')}
             </Btn>
           )
@@ -357,7 +349,7 @@ export function TeacherStudent() {
               onClick={() => setTab(k)}
               className={`shrink-0 rounded-full px-4 py-1.5 text-sm font-bold ${tab === k ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600'}`}
             >
-              {k === 'journey' ? t('journey') : k === 'stats' ? '📈 ' + t('statistics') : k === 'sessions' ? t('history') : k === 'tajweed' ? '🎧 ' + t('tajweed') : k === 'rewards' ? (grown ? '📜 ' + t('certificates') : '🎁 ' + t('rewardsAdult')) : `${t('notes')} (${d.notes.length})`}
+              {k === 'journey' ? t('journey') : k === 'stats' ? '📈 ' + t('statistics') : k === 'sessions' ? '📒 ' + t('bkBook') : k === 'tajweed' ? '🎧 ' + t('tajweed') : k === 'rewards' ? (grown ? '📜 ' + t('certificates') : '🎁 ' + t('rewardsAdult')) : `${t('notes')} (${d.notes.length})`}
             </button>
           ))}
         </div>
@@ -371,6 +363,12 @@ export function TeacherStudent() {
           </>
         )}
         {tab === 'sessions' && (
+          <button type="button" onClick={() => setFullLog(!fullLog)} className="text-sm font-bold text-indigo-600">
+            {fullLog ? `← ${t('bkBook')}` : `${t('bkAllLog')} (${t('edit')}) ‹`}
+          </button>
+        )}
+        {tab === 'sessions' && !fullLog && <Book plans={d.plans} sessions={d.sessions} />}
+        {tab === 'sessions' && fullLog && (
           <SessionList
             sessions={d.sessions}
             plans={d.plans}
@@ -417,16 +415,20 @@ export function TeacherStudent() {
         {tab === 'notes' && <NotesThread learnerId={l.id} notes={d.notes} onChange={d.reload} />}
       </main>
 
-      <Modal open={live} onClose={() => setLive(false)} title={`▶️ ${t('lsStart')} · ${l.name}`}>
+      <Modal
+        open={!!live}
+        onClose={() => {
+          setLive(null)
+          d.reload()
+        }}
+        title={`${t('lsStart')} · ${l.name}`}
+      >
         {live && (
           <LiveSession
             learner={l}
-            sessions={d.sessions}
-            progress={d.progress}
-            homework={d.homework}
-            rewards={rewards}
+            initialTab={live}
             onDone={() => {
-              setLive(false)
+              setLive(null)
               d.reload()
             }}
           />
@@ -444,27 +446,17 @@ export function TeacherStudent() {
           />
         )}
       </Modal>
-      <Modal open={!!grading} onClose={() => setGrading(null)} title={`${t('hwGrade')} · ${l.name}`}>
-        {grading && (
-          <SessionForm
+      <Modal open={!!hwEdit} onClose={() => setHwEdit(null)} title={`${t('hwNext')} · ${l.name}`}>
+        {hwEdit && (
+          <EditHomework
             learner={l}
-            homework={grading}
+            hw={hwEdit}
+            plans={d.plans}
+            plansReady={d.plansReady}
+            sessions={d.sessions}
+            progress={d.progress}
             onDone={() => {
-              setGrading(null)
-              d.reload()
-            }}
-          />
-        )}
-      </Modal>
-      <Modal open={!!hwForm} onClose={() => setHwForm(null)} title={`${t('hwNext')} · ${l.name}`}>
-        {hwForm && (
-          <HomeworkForm
-            learner={l}
-            data={d.homework}
-            initialKind={hwForm}
-            memorized={[...d.progress.values()].filter((p) => p.memorized).map((p) => p.n)}
-            onDone={() => {
-              setHwForm(null)
+              setHwEdit(null)
               d.reload()
             }}
           />

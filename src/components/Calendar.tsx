@@ -48,9 +48,31 @@ const KIND_BLOCK: Record<Appointment['kind'], string> = {
   tajweed: 'bg-teal-600 text-white border-teal-700'
 }
 
-const START_HOUR = 6
+const DAY_START = 6
 const END_HOUR = 23
 const HOUR_H = 56 // px لكل ساعة في عرض الأسبوع
+
+/** المواعيد المتداخلة جنب بعض بدل ما واحد يغطي التاني */
+function lanes(items: Appointment[]) {
+  const out = new Map<string, { lane: number; of: number }>()
+  let group: { id: string; lane: number }[] = []
+  let ends: number[] = []
+  const flush = () => {
+    for (const g of group) out.set(g.id, { lane: g.lane, of: ends.length })
+    group = []
+    ends = []
+  }
+  for (const a of [...items].sort((x, y) => x.starts_at.localeCompare(y.starts_at))) {
+    const s = new Date(a.starts_at).getTime()
+    if (ends.length && ends.every((e) => e <= s)) flush()
+    let lane = ends.findIndex((e) => e <= s)
+    if (lane < 0) lane = ends.length
+    ends[lane] = s + Math.max(a.minutes, 26) * 60_000
+    group.push({ id: a.id, lane })
+  }
+  flush()
+  return out
+}
 
 /** كاليندر المواعيد للمدرس (شهر + أسبوع بالساعات + جدول، بشكل Outlook) */
 export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner[]; onOpenStudent: (id: string) => void }) {
@@ -104,7 +126,7 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
   // لما نفتح عرض الأسبوع، ننزل أوتوماتيك للساعة 2 الظهر
   useEffect(() => {
     if (mode === 'week' && weekScrollRef.current) {
-      weekScrollRef.current.scrollTop = (14 - START_HOUR) * HOUR_H
+      weekScrollRef.current.scrollTop = (14 - DAY_START) * HOUR_H
     }
   }, [mode])
 
@@ -135,14 +157,11 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
     if (!date || !time || !picked.size) return
     setBusy(true)
     const starts_at = new Date(`${date}T${time}:00`).toISOString()
-    if (editing) {
-      await supabase.from('appointments').update({ starts_at, minutes, kind, note: note.trim() || null }).eq('id', editing.id)
-    } else {
-      await supabase.from('appointments').insert(
-        [...picked].map((learner_id) => ({ learner_id, starts_at, minutes, kind, note: note.trim() || null }))
-      )
-    }
+    const { error } = editing
+      ? await supabase.from('appointments').update({ starts_at, minutes, kind, note: note.trim() || null }).eq('id', editing.id)
+      : await supabase.from('appointments').insert([...picked].map((learner_id) => ({ learner_id, starts_at, minutes, kind, note: note.trim() || null })))
     setBusy(false)
+    if (error) return alert(t('notSaved'))
     setAdding(false)
     load()
   }
@@ -150,22 +169,30 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
   const del = async () => {
     if (!editing || !confirm(t('confirmDelete'))) return
     setBusy(true)
-    await supabase.from('appointments').delete().eq('id', editing.id)
+    const { error } = await supabase.from('appointments').delete().eq('id', editing.id)
     setBusy(false)
+    if (error) return alert(t('notSaved'))
     setAdding(false)
     load()
   }
 
   const repeatNextWeek = async (a: Appointment) => {
-    const next = new Date(new Date(a.starts_at).getTime() + 7 * 86400_000).toISOString()
-    await supabase.from('appointments').insert({
+    // نفس الساعة حتى لو التوقيت الصيفي اتغيّر في النص
+    const next = new Date(a.starts_at)
+    next.setDate(next.getDate() + 7)
+    const { error } = await supabase.from('appointments').insert({
       learner_id: a.learner_id,
-      starts_at: next,
+      starts_at: next.toISOString(),
       minutes: a.minutes,
       kind: a.kind,
       note: a.note
     })
+    if (error) {
+      alert(t('notSaved'))
+      return false
+    }
     load()
+    return true
   }
 
   const stepCursor = (dir: -1 | 1) => {
@@ -212,6 +239,8 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
 
   const monthCells = mode === 'month' ? Array.from({ length: 42 }, (_, i) => addDays(range.from, i)) : []
   const weekDays = mode === 'week' ? Array.from({ length: 7 }, (_, i) => addDays(range.from, i)) : []
+  // لو فيه ميعاد بدري (بعد الفجر مثلاً) الشبكة تبدأ من ساعته
+  const START_HOUR = Math.min(DAY_START, ...list.map((a) => new Date(a.starts_at).getHours()))
   const hours = Array.from({ length: END_HOUR - START_HOUR + 1 }, (_, i) => START_HOUR + i)
   const selectedItems = byDay.get(selectedDay) ?? []
 
@@ -438,7 +467,7 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
                   <div className="relative bg-slate-50/50">
                     {hours.map((h) => (
                       <div key={h} style={{ height: HOUR_H }} className="border-b border-slate-100 px-1.5 pt-1 text-end text-[10px] font-bold text-slate-400" dir="ltr">
-                        {h === 12 ? '12 PM' : h > 12 ? `${h - 12} PM` : `${h} AM`}
+                        {h === 12 ? '12 PM' : h > 12 ? `${h - 12} PM` : `${h || 12} AM`}
                       </div>
                     ))}
                   </div>
@@ -448,6 +477,7 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
                     const k = localDateStr(d)
                     const isToday = k === todayStr
                     const items = byDay.get(k) ?? []
+                    const cols = lanes(items)
                     return (
                       <div key={k} className={`relative border-s border-slate-200 ${isToday ? 'bg-indigo-50/20' : ''}`}>
                         {hours.map((h) => (
@@ -476,7 +506,6 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
                         {items.map((a) => {
                           const start = new Date(a.starts_at)
                           const minsFromStart = (start.getHours() - START_HOUR) * 60 + start.getMinutes()
-                          if (minsFromStart < -30 || minsFromStart > (END_HOUR - START_HOUR + 1) * 60) return null
                           const top = Math.max(0, (minsFromStart / 60) * HOUR_H)
                           const height = Math.max(24, (a.minutes / 60) * HOUR_H - 2)
                           const l = learnerMap.get(a.learner_id)
@@ -488,8 +517,8 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
                                 e.stopPropagation()
                                 openEdit(a)
                               }}
-                              style={{ top, height }}
-                              className={`absolute inset-x-1 z-10 overflow-hidden rounded-lg border px-1.5 py-0.5 text-start text-[11px] font-bold shadow-sm transition hover:brightness-95 ${KIND_BLOCK[a.kind]}`}
+                              style={{ top, height, insetInlineStart: `calc(${(cols.get(a.id)!.lane / cols.get(a.id)!.of) * 100}% + 2px)`, width: `calc(${100 / cols.get(a.id)!.of}% - 4px)` }}
+                              className={`absolute z-10 overflow-hidden rounded-lg border px-1.5 py-0.5 text-start text-[11px] font-bold shadow-sm transition hover:brightness-95 ${KIND_BLOCK[a.kind]}`}
                             >
                               <div className="truncate leading-tight">
                                 {KIND_ICON[a.kind]} {l?.name ?? '—'}
@@ -639,8 +668,7 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
                   variant="soft"
                   disabled={busy}
                   onClick={async () => {
-                    await repeatNextWeek(editing)
-                    setAdding(false)
+                    if (await repeatNextWeek(editing)) setAdding(false)
                   }}
                 >
                   {t('calRepeat')}

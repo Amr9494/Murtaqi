@@ -29,7 +29,17 @@ export interface TajweedCheck {
 export interface SessionPlan {
   learner_id: string
   started_at: string
-  assigned: { new?: number[]; review?: number[]; tajweed?: string[]; note?: string | null }
+  assigned: {
+    new?: number[]
+    review?: number[]
+    tajweed?: string[]
+    note?: string | null
+    /** آيات الجديد لكل سورة [من، لـ] */
+    ranges?: Record<number, [number, number]>
+    notes?: { new?: string | null; review?: string | null }
+    /** المدرس ختم الحلقة */
+    done?: boolean
+  }
 }
 
 // ---------------- المواعيد ----------------
@@ -151,9 +161,9 @@ export async function setTajweedHomework(learnerId: string, lessonIds: string[],
 }
 
 // ---------------- ملخص الحلقة ----------------
-export async function fetchPlans(learnerId: string): Promise<SessionPlan[]> {
-  const { data } = await supabase.from('session_plans').select('*').eq('learner_id', learnerId).order('started_at', { ascending: false }).limit(500)
-  return (data as SessionPlan[]) ?? []
+export async function fetchPlans(learnerId: string): Promise<{ ready: boolean; list: SessionPlan[] }> {
+  const { data, error } = await supabase.from('session_plans').select('*').eq('learner_id', learnerId).order('started_at', { ascending: false }).limit(500)
+  return { ready: !error, list: (data as SessionPlan[]) ?? [] }
 }
 
 export async function savePlan(learnerId: string, startedAt: string, assigned: SessionPlan['assigned']) {

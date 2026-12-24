@@ -4,6 +4,7 @@ import type { Learner, LearnerSticker, Note, Profile, Session, SurahStatus } fro
 import { computeProgress, computeStats } from './progress'
 import { fetchHomework, NO_HOMEWORK } from './homework'
 import { fetchPlans, type SessionPlan } from './classroom'
+import { withRanges } from './book'
 import { earnedCerts } from './certificates'
 
 export interface Rewards {
@@ -53,6 +54,7 @@ export function useLearnerData(learnerId: string | undefined) {
   const [rewards, setRewards] = useState<Rewards>(NO_REWARDS)
   const [homework, setHomework] = useState(NO_HOMEWORK)
   const [plans, setPlans] = useState<SessionPlan[]>([])
+  const [plansReady, setPlansReady] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -68,8 +70,9 @@ export function useLearnerData(learnerId: string | undefined) {
       fetchPlans(learnerId)
     ])
     setRewards(r)
-    setHomework(hw)
-    setPlans(pl)
+    setHomework({ ...hw, list: withRanges(hw.list, pl.list) })
+    setPlans(pl.list)
+    setPlansReady(pl.ready)
     if (l.error || !l.data) setError(l.error?.message ?? 'not found')
     setLearner((l.data as Learner) ?? null)
     setSessions(s)
@@ -92,7 +95,7 @@ export function useLearnerData(learnerId: string | undefined) {
 
   const certs = useMemo(() => earnedCerts(progress, statuses, sessions), [progress, statuses, sessions])
 
-  return { homework, rewards, certs, plans, learner, setLearner, sessions, statuses, notes, teacher, progress, stats, loading, error, reload }
+  return { homework, rewards, certs, plans, plansReady, learner, setLearner, sessions, statuses, notes, teacher, progress, stats, loading, error, reload }
 }
 
 export async function fetchActiveTeachers() {

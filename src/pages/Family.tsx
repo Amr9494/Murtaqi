@@ -14,7 +14,8 @@ import { currentRank } from '../lib/progress'
 import { surahName } from '../lib/quran'
 import Avatar from '../components/Avatar'
 import LearnerEditor from '../components/LearnerEditor'
-import { SessionList, NotesThread } from '../components/Sessions'
+import { NotesThread } from '../components/Sessions'
+import { Book } from '../components/Book'
 import { Btn, Card, Empty, Field, InstallButton, LangToggle, Logo, Modal, ProgressBar, Spinner, TopBar } from '../components/ui'
 
 const UNLOCK_KEY = 'murtaqi.parentUnlocked'
@@ -284,7 +285,7 @@ function ChildPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
       </div>
       <div className="p-4">
         {tab === 'sessions' ? (
-          <SessionList sessions={d.sessions} plans={d.plans} limit={6} />
+          <Book plans={d.plans} sessions={d.sessions} limit={4} />
         ) : tab === 'stats' ? (
           <StudentStats sessions={d.sessions} certs={d.certs} />
         ) : tab === 'certs' ? (

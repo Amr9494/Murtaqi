@@ -9,7 +9,8 @@ export default function SurahGrid({
   picked,
   onChange,
   locked,
-  extra
+  extra,
+  start
 }: {
   direction: 'desc' | 'asc'
   picked: Set<number>
@@ -17,10 +18,12 @@ export default function SurahGrid({
   /** سور ثابتة مش بتتغير من هنا */
   locked?: Set<number>
   extra?: ReactNode
+  /** يفتح على جزء السورة دي */
+  start?: number
 }) {
   const { t, lang } = useI18n()
   const groups = useMemo(() => surahsByJuz(direction), [direction])
-  const [juz, setJuz] = useState(groups[0].juz)
+  const [juz, setJuz] = useState(() => groups.find((g) => g.surahs.some((s) => s.n === start))?.juz ?? groups[0].juz)
   const group = groups.find((g) => g.juz === juz) ?? groups[0]
   const free = group.surahs.filter((s) => !locked?.has(s.n))
   const allPicked = group.surahs.every((s) => picked.has(s.n))
@@ -29,6 +32,8 @@ export default function SurahGrid({
   pickedRef.current = picked
   const drag = useRef<{ on: boolean; seen: Set<number> } | null>(null)
   const skipClick = useRef(false)
+  // باللمس: السحب بالعرض بيحدد، والسحب لفوق وتحت بينزّل الصفحة عادي (touch-pan-y)
+  const touch = useRef<{ n: number; x: number } | null>(null)
 
   const apply = (ns: number[], on: boolean) => {
     const next = new Set(pickedRef.current)
@@ -48,6 +53,7 @@ export default function SurahGrid({
 
   useEffect(() => {
     const stop = () => {
+      touch.current = null
       if (!drag.current) return
       drag.current = null
       // منع الـ click اللي بييجي بعد pointerup من قلب آخر سورة
@@ -65,7 +71,15 @@ export default function SurahGrid({
 
   const onPointerDown = (n: number, e: React.PointerEvent) => {
     if (locked?.has(n) || e.button > 0) return
+    if (e.pointerType === 'touch') {
+      touch.current = { n, x: e.clientX }
+      return
+    }
     e.preventDefault()
+    begin(n)
+  }
+
+  const begin = (n: number) => {
     const on = !pickedRef.current.has(n)
     drag.current = { on, seen: new Set([n]) }
     skipClick.current = true
@@ -73,6 +87,10 @@ export default function SurahGrid({
   }
 
   const onPointerMove = (e: React.PointerEvent) => {
+    if (touch.current && Math.abs(e.clientX - touch.current.x) > 10) {
+      begin(touch.current.n)
+      touch.current = null
+    }
     if (!drag.current) return
     const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-surah]')
     const n = el ? Number(el.dataset.surah) : NaN
@@ -107,7 +125,7 @@ export default function SurahGrid({
         {extra}
       </div>
       <p className="text-xs text-slate-500">{t('dragHint')}</p>
-      <div onPointerMove={onPointerMove} className="grid touch-none select-none grid-cols-4 gap-1.5 sm:grid-cols-6">
+      <div onPointerMove={onPointerMove} className="grid touch-pan-y select-none grid-cols-4 gap-1.5 sm:grid-cols-6">
         {group.surahs.map((s) => {
           const on = picked.has(s.n)
           return (

@@ -1,0 +1,333 @@
+import { useMemo, useState } from 'react'
+import { useI18n } from '../lib/i18n'
+import { SURAHS, surah, surahName } from '../lib/quran'
+import { buildBook, isWhole, KINDS, localDay, planItems, planNote, planOf, wholeSurah, type BookEntry, type BookLine, type Item } from '../lib/book'
+import { assign, type Homework, type Kind } from '../lib/homework'
+import { memoryStrength, starsFor, type SurahProgress } from '../lib/progress'
+import type { SessionPlan } from '../lib/classroom'
+import type { Learner, Session } from '../lib/types'
+import SurahGrid from './SurahGrid'
+import { Btn, Empty, Field, Stars, formatDate } from './ui'
+
+export const KIND_STYLE = {
+  new: { icon: '🌱', box: 'border-emerald-200 bg-emerald-50', text: 'text-emerald-900', on: 'bg-emerald-600 text-white' },
+  review: { icon: '🔁', box: 'border-sky-200 bg-sky-50', text: 'text-sky-900', on: 'bg-sky-600 text-white' }
+} as const
+
+export const itemLabel = (i: Item, lang: 'ar' | 'en') => surahName(i.s, lang) + (isWhole(i) ? '' : ` (${i.from}–${i.to})`)
+
+// ---------------- كتابة الواجب ----------------
+function NewPicker({ learner, items, onChange }: { learner: Learner; items: Item[]; onChange: (x: Item[]) => void }) {
+  const { t, lang } = useI18n()
+  const order = learner.direction === 'desc' ? [...SURAHS].reverse() : SURAHS
+  const put = (i: number, x: Item) => onChange(items.map((o, j) => (j === i ? x : o)))
+  const addNext = () => {
+    const last = items[items.length - 1]
+    const from = last ? order.findIndex((s) => s.n === last.s) + 1 : 0
+    const n = [...order.slice(from), ...order].find((s) => !items.some((x) => x.s === s.n))
+    if (n) onChange([...items, wholeSurah(n.n)])
+  }
+  return (
+    <div className="space-y-2">
+      {items.map((it, i) => {
+        const max = surah(it.s).ayahs
+        const num = (k: 'from' | 'to', label: string) => {
+          const set = (v: number) => {
+            const x = Math.min(max, Math.max(1, v))
+            put(i, k === 'from' ? { ...it, from: x, to: Math.max(x, it.to) } : { ...it, to: x, from: Math.min(x, it.from) })
+          }
+          return (
+            <div className="flex items-center gap-1">
+              <span className="w-7 text-sm font-semibold text-slate-600">{label}</span>
+              <button type="button" aria-label={`− ${label}`} onClick={() => set(it[k] - 1)} className="h-10 w-9 shrink-0 rounded-lg bg-slate-100 font-bold">
+                −
+              </button>
+              <input
+                type="number"
+                inputMode="numeric"
+                aria-label={label}
+                value={it[k]}
+                onFocus={(e) => e.target.select()}
+                onChange={(e) => e.target.value && set(Number(e.target.value))}
+                className="h-10 w-full min-w-0 rounded-lg border border-slate-200 text-center font-bold"
+              />
+              <button type="button" aria-label={`+ ${label}`} onClick={() => set(it[k] + 1)} className="h-10 w-9 shrink-0 rounded-lg bg-slate-100 font-bold">
+                +
+              </button>
+            </div>
+          )
+        }
+        return (
+          <div key={i} className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3">
+            <div className="flex gap-2">
+              <select
+                aria-label={t('surahWord')}
+                value={it.s}
+                onChange={(e) => put(i, wholeSurah(Number(e.target.value)))}
+                className="h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-2 font-bold"
+              >
+                {order.map((s) => (
+                  <option key={s.n} value={s.n} disabled={s.n !== it.s && items.some((x) => x.s === s.n)}>
+                    {lang === 'ar' ? s.ar : s.en} ({s.ayahs}) · {t('juz')} {s.juz}
+                  </option>
+                ))}
+              </select>
+              {!isWhole(it) && (
+                <button type="button" onClick={() => put(i, wholeSurah(it.s))} className="shrink-0 rounded-xl bg-slate-100 px-2.5 text-xs font-bold text-slate-700">
+                  {t('bkWhole')}
+                </button>
+              )}
+              {items.length > 1 && (
+                <button type="button" aria-label={t('delete')} onClick={() => onChange(items.filter((_, j) => j !== i))} className="shrink-0 px-1 text-rose-600">
+                  ✕
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              {num('from', t('from'))}
+              {num('to', t('to'))}
+            </div>
+          </div>
+        )
+      })}
+      <button type="button" onClick={addNext} className="w-full rounded-xl py-2 text-sm font-bold text-emerald-700">
+        {t('bkMoreSurah')}
+      </button>
+    </div>
+  )
+}
+
+export function AssignForm({
+  kind,
+  learner,
+  items,
+  onItems,
+  note,
+  onNote,
+  due,
+  onDue,
+  progress,
+  sessions,
+  start,
+  last,
+  busy,
+  onSave
+}: {
+  kind: Kind
+  learner: Learner
+  items: Item[]
+  onItems: (x: Item[]) => void
+  note: string
+  onNote: (x: string) => void
+  due: string
+  onDue: (x: string) => void
+  progress: Map<number, SurahProgress>
+  sessions: Session[]
+  /** السورة اللي الطالب واقف عندها: القايمة تفتح على جزئها */
+  start?: number
+  last?: Item[]
+  busy: boolean
+  onSave: () => void
+}) {
+  const { t } = useI18n()
+  const memorized = useMemo(() => [...progress.values()].filter((p) => p.memorized), [progress])
+  const sort = (ns: Iterable<number>) => [...new Set(ns)].sort((a, b) => (learner.direction === 'desc' ? b - a : a - b)).map(wholeSurah)
+  const suggest = () => {
+    const weak = [...memorized].sort((a, b) => memoryStrength(a, sessions) - memoryStrength(b, sessions)).slice(0, 4)
+    onItems(sort([...items.map((i) => i.s), ...weak.map((p) => p.n)]))
+  }
+  return (
+    <div className="space-y-3">
+      <p className="text-xs text-slate-500">{t(kind === 'new' ? 'bkNewHint' : 'bkReviewHint')}</p>
+      {kind === 'new' ? (
+        <NewPicker learner={learner} items={items} onChange={onItems} />
+      ) : (
+        <>
+          <div className="flex flex-wrap gap-1.5">
+            {memorized.length > 0 && (
+              <>
+                <Btn type="button" variant="soft" className="!px-3 !py-1.5 text-xs" onClick={suggest}>
+                  {t('bkSuggest')}
+                </Btn>
+                <Btn type="button" variant="soft" className="!px-3 !py-1.5 text-xs" onClick={() => onItems(sort(memorized.map((p) => p.n)))}>
+                  🏆 {t('allMemorized', { n: memorized.length })}
+                </Btn>
+              </>
+            )}
+            {!!last?.length && (
+              <Btn type="button" variant="soft" className="!px-3 !py-1.5 text-xs" onClick={() => onItems(sort(last.map((i) => i.s)))}>
+                {t('bkSameAsLast')}
+              </Btn>
+            )}
+          </div>
+          <SurahGrid direction={learner.direction} start={items[0]?.s ?? start} picked={new Set(items.map((i) => i.s))} onChange={(s) => onItems(sort(s))} />
+        </>
+      )}
+      <Field label={t(kind === 'new' ? 'bkNoteNew' : 'bkNoteReview')} value={note} maxLength={500} onChange={(e) => onNote(e.target.value)} />
+      <Field label={t('hwDue')} type="date" value={due} onChange={(e) => onDue(e.target.value)} />
+      <Btn type="button" className="w-full !py-3" disabled={busy || !items.length} onClick={onSave}>
+        📌 {t(kind === 'new' ? 'bkSaveNew' : 'bkSaveReview')}
+        {kind === 'review' && items.length > 0 && ` (${items.length})`}
+      </Btn>
+    </div>
+  )
+}
+
+/** تعديل واجب مكتوب قبل كده، من غير ما نبدأ حلقة */
+export function EditHomework({
+  learner,
+  hw,
+  plans,
+  plansReady,
+  sessions,
+  progress,
+  onDone
+}: {
+  learner: Learner
+  hw: Homework
+  plans: SessionPlan[]
+  plansReady: boolean
+  sessions: Session[]
+  progress: Map<number, SurahProgress>
+  onDone: () => void
+}) {
+  const { t } = useI18n()
+  const [plan] = useState<SessionPlan>(() => planOf(hw, plans) ?? { learner_id: learner.id, started_at: hw.updated_at ?? new Date().toISOString(), assigned: {} })
+  const known = planItems(plan, hw.kind)
+  const [items, setItems] = useState<Item[]>(() => hw.surahs.map((s) => known.find((i) => i.s === s) ?? wholeSurah(s)))
+  const [note, setNote] = useState(hw.note ?? '')
+  const [due, setDue] = useState(hw.due_date ?? '')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState(false)
+  const save = async (list: Item[]) => {
+    setBusy(true)
+    setErr(false)
+    const heard = known.filter((i) => !hw.surahs.includes(i.s) && !list.some((x) => x.s === i.s))
+    const { error } = await assign(learner.id, plan, plansReady, hw.kind, list, note.trim() || null, due || null, heard)
+    setBusy(false)
+    if (error) return setErr(true)
+    onDone()
+  }
+  return (
+    <div className="space-y-3">
+      <AssignForm kind={hw.kind} learner={learner} items={items} onItems={setItems} note={note} onNote={setNote} due={due} onDue={setDue} progress={progress} sessions={sessions} busy={busy} onSave={() => save(items)} />
+      {err && <p className="text-sm text-rose-600">{t('notSaved')}</p>}
+      <Btn variant="danger" className="w-full" disabled={busy} onClick={() => confirm(t('confirmDelete')) && save([])}>
+        {t('delete')}
+      </Btn>
+    </div>
+  )
+}
+
+// ---------------- الدفتر ----------------
+function Line({ i, open, day }: { i: BookLine; open: boolean; day: string }) {
+  const { t, lang } = useI18n()
+  const r = i.result
+  const slips = r ? r.mistakes + r.tajweed_mistakes : 0
+  return (
+    <li className="py-1.5">
+      <div className="flex items-center gap-2">
+        <span className="min-w-0 flex-1 text-sm font-bold">{itemLabel(r ? { s: i.s, from: r.from_ayah, to: r.to_ayah } : i, lang)}</span>
+        {slips > 0 && (
+          <span className="text-xs text-rose-600">
+            {slips} {t('stumblesShort')}
+          </span>
+        )}
+        {r ? (
+          <span className="flex items-center gap-1.5">
+            <Stars n={starsFor(r.score)} size={11} />
+            {r.score != null && (
+              <b className="text-sm text-indigo-700" dir="ltr">
+                {r.score}/10
+              </b>
+            )}
+          </span>
+        ) : (
+          <span className={`text-xs font-semibold ${open ? 'text-slate-500' : 'text-amber-700'}`}>{t(open ? 'bkWaiting' : 'bkNotHeard')}</span>
+        )}
+      </div>
+      {r?.teacher_note && <p className="mt-1 text-xs leading-5 text-amber-900">💬 {r.teacher_note}</p>}
+      {r && r.session_date !== day && <div className="text-[11px] text-slate-500">{t('bkHeardOn', { d: formatDate(r.session_date, lang) })}</div>}
+    </li>
+  )
+}
+
+const asLine = (s: Session): BookLine => ({ s: s.surah, from: s.from_ayah, to: s.to_ayah, result: s })
+
+function EntryPart({ e, kind }: { e: BookEntry; kind: Kind }) {
+  const { t } = useI18n()
+  const st = KIND_STYLE[kind]
+  const note = e.plan && e.lines[kind].length ? planNote(e.plan, kind) : null
+  if (!e.lines[kind].length && !e.extra[kind].length) return null
+  return (
+    <div className={`rounded-xl border p-3 ${st.box}`}>
+      <div className={`text-sm font-extrabold ${st.text}`}>
+        {st.icon} {t(kind === 'new' ? 'newHifz' : 'review')}
+      </div>
+      {e.lines[kind].length > 0 && (
+        <ul className="divide-y divide-black/5">
+          {e.lines[kind].map((i) => (
+            <Line key={i.s} i={i} open={e.open[kind]} day={e.day} />
+          ))}
+        </ul>
+      )}
+      {note && <p className="mt-1 text-xs text-slate-600">📝 {note}</p>}
+      {e.extra[kind].length > 0 && (
+        <>
+          {e.plan && <div className="mt-2 text-xs font-bold text-slate-500">{t('bkExtra')}</div>}
+          <ul className="divide-y divide-black/5">
+            {e.extra[kind].map((s) => (
+              <Line key={s.id} i={asLine(s)} open={false} day={e.day} />
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  )
+}
+
+/** كل حلقة بتاريخها: الجديد لوحده والمراجعة لوحدها، ودرجة كل واجب عند تاريخه */
+export function Book({ plans, sessions, only, limit = 8 }: { plans: SessionPlan[]; sessions: Session[]; only?: Kind; limit?: number }) {
+  const { t, lang } = useI18n()
+  const [filter, setFilter] = useState<Kind | null>(null)
+  const [max, setMax] = useState(limit)
+  const book = useMemo(() => buildBook(plans, sessions), [plans, sessions])
+  const kinds = only ? [only] : filter ? [filter] : KINDS
+  const days = new Map<string, BookEntry[]>()
+  for (const e of book) if (kinds.some((k) => e.lines[k].length || e.extra[k].length)) days.set(e.day, [...(days.get(e.day) ?? []), e])
+  const list = [...days]
+  return (
+    <div className="space-y-3">
+      {!only && (
+        <div className="flex gap-1.5">
+          {([null, ...KINDS] as const).map((k) => (
+            <button
+              key={k ?? 'all'}
+              type="button"
+              aria-pressed={filter === k}
+              onClick={() => setFilter(k)}
+              className={`rounded-full px-3 py-1 text-xs font-bold ${filter === k ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-600'}`}
+            >
+              {k ? `${KIND_STYLE[k].icon} ${t(k === 'new' ? 'newHifz' : 'review')}` : t('bkAll')}
+            </button>
+          ))}
+        </div>
+      )}
+      {!list.length && <Empty>{t('noSessions')}</Empty>}
+      {list.slice(0, max).map(([day, entries]) => (
+        <section key={day} className="space-y-2 rounded-2xl border border-slate-100 bg-white p-3">
+          <h3 className="font-extrabold text-slate-800">
+            📅 {formatDate(day, lang)}
+            {day === localDay() && <span className="ms-2 text-xs font-bold text-indigo-600">{t('today')}</span>}
+          </h3>
+          {kinds.flatMap((k) => entries.map((e) => <EntryPart key={k + e.at} e={e} kind={k} />))}
+        </section>
+      ))}
+      {list.length > max && (
+        <Btn variant="soft" className="w-full text-sm" onClick={() => setMax(max + 10)}>
+          {t('calMore', { n: list.length - max })}
+        </Btn>
+      )}
+    </div>
+  )
+}
