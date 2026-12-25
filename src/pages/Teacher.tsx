@@ -101,6 +101,11 @@ export function TeacherHome() {
       <TopBar title={t('teaching')} />
       <main className="mx-auto max-w-5xl space-y-5 px-4 py-5">
         {profile && <TeacherCode teacherId={profile.id} />}
+        {profile && (
+          <Btn className="w-full !py-3 text-base" onClick={() => nav('/teacher/live')}>
+            {t('liveOpenBtn')}
+          </Btn>
+        )}
         {profile && <OnlinePanel teacherId={profile.id} assistants={assistants} ready={assistReady} onReload={load} />}
         {assisting.length > 0 && (
           <div className="rounded-2xl bg-teal-50 px-4 py-2 text-sm font-bold text-teal-900">

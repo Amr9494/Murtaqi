@@ -1,0 +1,447 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { supabase } from '../lib/supabase'
+import { useAuth } from '../lib/auth'
+import { useI18n } from '../lib/i18n'
+import { useLearnerData } from '../lib/data'
+import { fetchAssistants, fetchMyTeachers, type Assistant } from '../lib/classroom'
+import { enterWaitingRoom, fetchLiveRooms, leaveLiveRoom, moveLearnerToRoom, playChime, type RoomRow } from '../lib/liveRoom'
+import type { Learner } from '../lib/types'
+import { learnerAvatar } from '../lib/age'
+import Avatar from '../components/Avatar'
+import VideoCall from '../components/VideoCall'
+import LiveSession from '../components/LiveSession'
+import { HomeworkCard } from '../components/Homework'
+import { Btn, Card, Empty, Modal, Spinner, TopBar } from '../components/ui'
+
+// ================= غرفة الحلقة للمدرس والمساعد (/teacher/live) =================
+export function TeacherClassroom() {
+  const { t } = useI18n()
+  const { profile } = useAuth()
+  const nav = useNavigate()
+
+  const [learners, setLearners] = useState<Learner[] | null>(null)
+  const [assistants, setAssistants] = useState<Assistant[]>([])
+  const [roomsReady, setRoomsReady] = useState(true)
+  const [rooms, setRooms] = useState<RoomRow[]>([])
+  const [grading, setGrading] = useState<Learner | null>(null)
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const prevWaitingIds = useRef<Set<string> | null>(null)
+
+  const loadBase = useCallback(async () => {
+    if (!profile) return
+    const [asst, myT] = await Promise.all([fetchAssistants(profile.id), fetchMyTeachers(profile.id)])
+    setAssistants(asst.list)
+    const teacherIds = [profile.id, ...myT.map((x) => x.id)]
+    const { data } = await supabase.from('learners').select('*').in('teacher_id', teacherIds).eq('status', 'active').order('name')
+    setLearners((data as Learner[]) ?? [])
+  }, [profile])
+
+  useEffect(() => {
+    loadBase()
+  }, [loadBase])
+
+  const learnerIds = useMemo(() => (learners ?? []).map((l) => l.id), [learners])
+  const learnerMap = useMemo(() => new Map((learners ?? []).map((l) => [l.id, l])), [learners])
+  const assistantMap = useMemo(() => new Map(assistants.map((a) => [a.id, a])), [assistants])
+
+  const refreshRooms = useCallback(async () => {
+    if (!learnerIds.length) return
+    const res = await fetchLiveRooms(learnerIds)
+    setRoomsReady(res.ready)
+    setRooms(res.rows)
+    // نغمة لطيفة لو طالب جديد دخل قاعة الانتظار
+    const waitingNow = new Set(res.rows.filter((r) => r.status === 'waiting').map((r) => r.learner_id))
+    if (prevWaitingIds.current !== null) {
+      for (const id of waitingNow) {
+        if (!prevWaitingIds.current.has(id)) {
+          playChime()
+          break
+        }
+      }
+    }
+    prevWaitingIds.current = waitingNow
+  }, [learnerIds])
+
+  useEffect(() => {
+    if (!learnerIds.length) return
+    refreshRooms()
+    const ch = supabase
+      .channel('murtaqi-teacher-rooms')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'learner_rooms' }, () => refreshRooms())
+      .subscribe()
+    const timer = setInterval(refreshRooms, 5000)
+    return () => {
+      clearInterval(timer)
+      supabase.removeChannel(ch)
+    }
+  }, [learnerIds, refreshRooms])
+
+  if (!profile || !learners) return <Spinner />
+
+  const waiting = rooms.filter((r) => r.status === 'waiting')
+  const inMyRoom = rooms.filter((r) => r.status === 'in_room' && r.host_id === profile.id)
+  const withAssistants = rooms.filter((r) => r.status === 'in_room' && r.host_id !== profile.id)
+  const activeIds = new Set(rooms.map((r) => r.learner_id))
+  const idleLearners = learners.filter((l) => !activeIds.has(l.id))
+  const currentStudent = inMyRoom.length ? learnerMap.get(inMyRoom[0].learner_id) ?? null : null
+
+  const admit = async (learnerId: string, hostId: string) => {
+    setBusyId(learnerId)
+    await moveLearnerToRoom(learnerId, hostId, 'in_room')
+    await refreshRooms()
+    setBusyId(null)
+  }
+
+  const endWith = async (learnerId: string) => {
+    setBusyId(learnerId)
+    await leaveLiveRoom(learnerId)
+    if (grading?.id === learnerId) setGrading(null)
+    await refreshRooms()
+    setBusyId(null)
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50 pb-10">
+      <TopBar title={t('liveRoomTitle')} />
+      <main className="mx-auto max-w-6xl space-y-4 px-4 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button onClick={() => nav('/teacher')} className="text-sm font-bold text-indigo-600">
+            ← {t('myStudents')}
+          </button>
+          <div className="flex items-center gap-2 text-xs font-bold text-slate-600">
+            <span className="rounded-full bg-amber-100 px-2.5 py-1 text-amber-900">⏳ {t('liveWaiting')}: {waiting.length}</span>
+            <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-emerald-900">🎙️ {t('liveInRoom')}: {inMyRoom.length}</span>
+          </div>
+        </div>
+
+        {!roomsReady && <p className="rounded-2xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">{t('liveSqlSetup')}</p>}
+
+        <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
+          {/* العمود الرئيسي: المكالمة */}
+          <div className="space-y-3">
+            <VideoCall
+              hostId={profile.id}
+              emptyLabel={waiting.length ? t('liveAdmitPrompt') : t('liveRoomEmpty')}
+              banner={
+                currentStudent && (
+                  <span className="rounded-full bg-indigo-500/30 px-2.5 py-0.5 font-bold text-indigo-100">
+                    👤 {currentStudent.name}
+                  </span>
+                )
+              }
+              extraControls={
+                currentStudent && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setGrading(currentStudent)}
+                      className="flex h-11 items-center gap-1.5 rounded-2xl bg-indigo-600 px-3.5 text-sm font-extrabold text-white hover:bg-indigo-500 active:scale-95"
+                    >
+                      <span>📝</span>
+                      <span>{t('liveGradeNow')}</span>
+                    </button>
+                    {assistants.map((a) => (
+                      <button
+                        key={a.id}
+                        type="button"
+                        disabled={busyId === currentStudent.id}
+                        onClick={() => admit(currentStudent.id, a.id)}
+                        className="flex h-11 items-center gap-1.5 rounded-2xl bg-teal-600 px-3.5 text-sm font-extrabold text-white hover:bg-teal-500 active:scale-95 disabled:opacity-50"
+                      >
+                        <span>🔄</span>
+                        <span>{t('liveSendTo', { name: a.display_name })}</span>
+                      </button>
+                    ))}
+                  </>
+                )
+              }
+              onLeave={() => nav('/teacher')}
+            />
+
+            {/* طلاب في غرفتك حالياً مع أزرار تحكم سريعة */}
+            {inMyRoom.length > 0 && (
+              <Card className="space-y-2 !p-3">
+                <div className="text-xs font-extrabold text-emerald-700">🎙️ {t('liveInMyRoom')}</div>
+                {inMyRoom.map((r) => {
+                  const l = learnerMap.get(r.learner_id)
+                  if (!l) return null
+                  return (
+                    <div key={l.id} className="flex flex-wrap items-center gap-2 rounded-2xl bg-emerald-50/70 p-2.5">
+                      <Avatar id={learnerAvatar(l)} size={38} />
+                      <div className="min-w-0 flex-1 font-extrabold">{l.name}</div>
+                      <Btn variant="soft" className="!px-3 !py-1.5 text-xs" onClick={() => setGrading(l)}>
+                        📝 {t('liveGradeNow')}
+                      </Btn>
+                      {assistants.map((a) => (
+                        <Btn key={a.id} variant="soft" className="!bg-teal-50 !px-3 !py-1.5 text-xs !text-teal-800" disabled={busyId === l.id} onClick={() => admit(l.id, a.id)}>
+                          🔄 {a.display_name}
+                        </Btn>
+                      ))}
+                      <Btn variant="danger" className="!px-3 !py-1.5 text-xs" disabled={busyId === l.id} onClick={() => endWith(l.id)}>
+                        {t('liveEndForStudent')}
+                      </Btn>
+                    </div>
+                  )
+                })}
+              </Card>
+            )}
+          </div>
+
+          {/* العمود الجانبي: قاعة الانتظار + غرفة المساعد + باقي الطلاب */}
+          <div className="space-y-3">
+            <Card className="space-y-2.5 !p-3">
+              <div className="flex items-center justify-between">
+                <h2 className="font-extrabold text-amber-900">⏳ {t('liveWaiting')} ({waiting.length})</h2>
+              </div>
+              {waiting.length === 0 ? (
+                <p className="rounded-xl bg-slate-50 p-3 text-center text-xs text-slate-500">{t('liveNoWaiting')}</p>
+              ) : (
+                <div className="space-y-2">
+                  {waiting.map((r) => {
+                    const l = learnerMap.get(r.learner_id)
+                    if (!l) return null
+                    return (
+                      <div key={l.id} className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50/70 p-2.5">
+                        <div className="flex items-center gap-2.5">
+                          <Avatar id={learnerAvatar(l)} size={40} />
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate font-extrabold">{l.name}</div>
+                            <div className="text-[11px] text-amber-800">{t('liveWaitingStatus')}</div>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          <Btn variant="success" className="flex-1 !py-1.5 text-xs" disabled={busyId === l.id} onClick={() => admit(l.id, profile.id)}>
+                            ▶ {t('liveAdmitMe')}
+                          </Btn>
+                          {assistants.map((a) => (
+                            <Btn key={a.id} variant="soft" className="!bg-teal-50 !px-2.5 !py-1.5 text-xs !text-teal-800" disabled={busyId === l.id} onClick={() => admit(l.id, a.id)}>
+                              🔄 {a.display_name}
+                            </Btn>
+                          ))}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </Card>
+
+            {withAssistants.length > 0 && (
+              <Card className="space-y-2 !p-3">
+                <h2 className="font-extrabold text-teal-900">👥 {t('liveWithAssistants')} ({withAssistants.length})</h2>
+                {withAssistants.map((r) => {
+                  const l = learnerMap.get(r.learner_id)
+                  const host = assistantMap.get(r.host_id)
+                  if (!l) return null
+                  return (
+                    <div key={l.id} className="flex items-center gap-2 rounded-xl bg-teal-50/70 p-2">
+                      <Avatar id={learnerAvatar(l)} size={34} />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-sm font-bold">{l.name}</div>
+                        <div className="truncate text-[11px] text-teal-800">{host ? t('roomOf', { name: host.display_name }) : t('withAssistant')}</div>
+                      </div>
+                      <Btn variant="soft" className="!px-2 !py-1 text-xs" disabled={busyId === l.id} onClick={() => admit(l.id, profile.id)}>
+                        ↩ {t('roomMe')}
+                      </Btn>
+                      <button type="button" onClick={() => endWith(l.id)} className="px-1.5 text-xs font-bold text-rose-600">
+                        ✕
+                      </button>
+                    </div>
+                  )
+                })}
+              </Card>
+            )}
+
+            {idleLearners.length > 0 && (
+              <details className="rounded-2xl border border-slate-100 bg-white p-3 shadow-sm">
+                <summary className="cursor-pointer list-none text-sm font-extrabold text-slate-700">
+                  📋 {t('liveOtherStudents')} ({idleLearners.length})
+                </summary>
+                <div className="mt-2 max-h-60 space-y-1.5 overflow-y-auto">
+                  {idleLearners.map((l) => (
+                    <div key={l.id} className="flex items-center gap-2 rounded-xl bg-slate-50 p-2">
+                      <Avatar id={learnerAvatar(l)} size={32} />
+                      <span className="min-w-0 flex-1 truncate text-sm font-bold">{l.name}</span>
+                      <Btn variant="soft" className="!px-2.5 !py-1 text-xs" disabled={busyId === l.id} onClick={() => admit(l.id, profile.id)}>
+                        ▶ {t('liveAdmitMe')}
+                      </Btn>
+                    </div>
+                  ))}
+                </div>
+              </details>
+            )}
+          </div>
+        </div>
+      </main>
+
+      {/* التسميع وتسجيل الدرجات من غير ما تقفل المكالمة */}
+      <Modal open={!!grading} onClose={() => setGrading(null)} title={`📝 ${t('lsStart')} · ${grading?.name ?? ''}`}>
+        {grading && <LiveSession learner={grading} onDone={() => setGrading(null)} />}
+      </Modal>
+    </div>
+  )
+}
+
+// ================= غرفة الحلقة للطالب (/kid/:id/live) =================
+export function StudentClassroom() {
+  const { id } = useParams()
+  const { t } = useI18n()
+  const nav = useNavigate()
+  const d = useLearnerData(id)
+
+  const [room, setRoom] = useState<RoomRow | null>(null)
+  const [hostName, setHostName] = useState<string>('')
+  const [joinedOnce, setJoinedOnce] = useState(false)
+  const [ended, setEnded] = useState(false)
+  const [setupErr, setSetupErr] = useState(false)
+  const enteredRef = useRef(false)
+
+  const l = d.learner
+
+  const fetchMyRoom = useCallback(async () => {
+    if (!id) return
+    const res = await fetchLiveRooms([id])
+    if (!res.ready) {
+      setSetupErr(true)
+      return
+    }
+    const row = res.rows[0] ?? null
+    setRoom(row)
+    if (row?.status === 'in_room') {
+      setJoinedOnce(true)
+      setEnded(false)
+    } else if (!row && joinedOnce) {
+      setEnded(true)
+    }
+  }, [id, joinedOnce])
+
+  // الدخول التلقائي لقاعة الانتظار أول ما الطالب يفتح الصفحة
+  useEffect(() => {
+    if (!l || !l.teacher_id || enteredRef.current) return
+    enteredRef.current = true
+    ;(async () => {
+      const res = await fetchLiveRooms([l.id])
+      if (!res.ready) return setSetupErr(true)
+      const existing = res.rows[0]
+      if (existing) {
+        setRoom(existing)
+        if (existing.status === 'in_room') setJoinedOnce(true)
+      } else {
+        const err = await enterWaitingRoom(l.id, l.teacher_id!)
+        if (err) setSetupErr(true)
+        else await fetchMyRoom()
+      }
+    })()
+  }, [l, fetchMyRoom])
+
+  // الاستماع اللحظي لنقل الغرفة (من انتظار -> المدرس -> المساعد)
+  useEffect(() => {
+    if (!id) return
+    const ch = supabase
+      .channel(`murtaqi-student-room-${id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'learner_rooms', filter: `learner_id=eq.${id}` }, () => fetchMyRoom())
+      .subscribe()
+    const timer = setInterval(fetchMyRoom, 4000)
+    return () => {
+      clearInterval(timer)
+      supabase.removeChannel(ch)
+    }
+  }, [id, fetchMyRoom])
+
+  // اسم المدرس أو المساعد اللي الطالب معاه حالياً
+  useEffect(() => {
+    if (!room?.host_id) return
+    if (d.teacher && room.host_id === d.teacher.id) {
+      setHostName(d.teacher.display_name)
+      return
+    }
+    supabase
+      .from('profiles')
+      .select('display_name')
+      .eq('id', room.host_id)
+      .maybeSingle()
+      .then(({ data }) => setHostName((data as { display_name?: string } | null)?.display_name ?? ''))
+  }, [room?.host_id, d.teacher])
+
+  const exit = async () => {
+    if (l) await leaveLiveRoom(l.id)
+    nav(`/kid/${id}`)
+  }
+
+  if (d.loading) return <Spinner />
+  if (!l) return <Empty>{t('error')}</Empty>
+
+  const withAssistant = Boolean(room && l.teacher_id && room.host_id !== l.teacher_id)
+
+  return (
+    <div className="min-h-screen bg-slate-50 pb-10">
+      <header className="bg-indigo-700 px-4 py-3 text-white">
+        <div className="mx-auto flex max-w-3xl items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <Avatar id={learnerAvatar(l)} size={40} />
+            <div>
+              <div className="font-extrabold">{l.name}</div>
+              <div className="text-xs text-indigo-200">{t('liveRoomTitle')}</div>
+            </div>
+          </div>
+          <button type="button" onClick={exit} className="rounded-xl bg-white/15 px-3 py-1.5 text-sm font-bold hover:bg-white/25">
+            🚪 {t('liveLeave')}
+          </button>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-3xl space-y-4 px-4 pt-5">
+        {setupErr ? (
+          <Card className="space-y-3 text-center">
+            <div className="text-4xl">⚙️</div>
+            <p className="text-sm text-amber-800">{t('liveSqlSetup')}</p>
+            <Btn variant="soft" onClick={exit}>
+              ↩ {t('back')}
+            </Btn>
+          </Card>
+        ) : ended ? (
+          <Card className="space-y-3 py-8 text-center">
+            <div className="text-5xl">🎉</div>
+            <h2 className="text-xl font-extrabold text-emerald-800">{t('liveEndedTitle')}</h2>
+            <p className="text-sm text-slate-600">{t('liveEndedDesc')}</p>
+            <Btn onClick={() => nav(`/kid/${id}`)}>↩ {t('back')}</Btn>
+          </Card>
+        ) : room?.status === 'in_room' ? (
+          <div className="space-y-3">
+            {withAssistant && (
+              <div className="rounded-2xl bg-teal-50 px-4 py-2.5 text-center text-sm font-extrabold text-teal-900">
+                🔄 {t('liveWithHost', { name: hostName || t('withAssistant') })}
+              </div>
+            )}
+            <VideoCall
+              key={room.host_id}
+              hostId={room.host_id}
+              learnerId={l.id}
+              emptyLabel={t('liveWaitingTeacherJoin')}
+              banner={
+                <span className={`rounded-full px-2.5 py-0.5 font-bold ${withAssistant ? 'bg-teal-500/30 text-teal-100' : 'bg-indigo-500/30 text-indigo-100'}`}>
+                  {withAssistant ? `👥 ${hostName || t('withAssistant')}` : `👨‍🏫 ${hostName || t('teacherLabel')}`}
+                </span>
+              }
+              onLeave={exit}
+            />
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <Card className="space-y-3 py-8 text-center">
+              <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-indigo-50 text-4xl animate-pulse">
+                ⏳
+              </div>
+              <h2 className="text-xl font-extrabold text-indigo-950">{t('liveWaitingTitle', { name: l.name })}</h2>
+              <p className="mx-auto max-w-md text-sm leading-6 text-slate-600">{t('liveWaitingDesc')}</p>
+            </Card>
+            {d.homework.list.map((h) => (
+              <HomeworkCard key={h.kind + h.surahs.join()} hw={h} data={d.homework} canTick onChange={d.reload} />
+            ))}
+          </div>
+        )}
+      </main>
+    </div>
+  )
+}

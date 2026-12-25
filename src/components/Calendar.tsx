@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useI18n } from '../lib/i18n'
 import type { Learner } from '../lib/types'
@@ -750,9 +751,10 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
   )
 }
 
-/** كارت الميعاد الجاي + زرار «ادخل الحلقة» وتذكير التقويم للطالب وولي الأمر */
+/** كارت الميعاد الجاي + زرار «ادخل غرفة الحلقة» وتذكير التقويم للطالب وولي الأمر */
 export function NextSessionCard({ learnerId, teacherId }: { learnerId: string; teacherId: string | null }) {
   const { t, lang } = useI18n()
+  const nav = useNavigate()
   const [appt, setAppt] = useState<Appointment | null>(null)
   const [link, setLink] = useState<{ url: string; withAssistant: boolean } | null>(null)
 
@@ -761,7 +763,7 @@ export function NextSessionCard({ learnerId, teacherId }: { learnerId: string; t
     fetchJoinLink(learnerId, teacherId).then((r) => setLink(r ? { url: r.url, withAssistant: r.withAssistant } : null))
   }, [learnerId, teacherId])
 
-  if (!appt && !link) return null
+  if (!appt && !link && !teacherId) return null
 
   const tbd = appt ? isTimeTbd(appt) : false
   const cleanNote = appt ? stripTbd(appt.note) : ''
@@ -789,7 +791,7 @@ export function NextSessionCard({ learnerId, teacherId }: { learnerId: string; t
             {cleanNote && <div className="text-xs text-indigo-800">💬 {cleanNote}</div>}
           </>
         ) : (
-          <div className="font-extrabold text-indigo-950">🎥 {t('kindMixed')}</div>
+          <div className="font-extrabold text-indigo-950">🎥 {t('liveRoomTitle')}</div>
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -802,15 +804,24 @@ export function NextSessionCard({ learnerId, teacherId }: { learnerId: string; t
             {t('calExport')}
           </button>
         )}
+        {teacherId && (
+          <button
+            type="button"
+            onClick={() => nav(`/kid/${learnerId}/live`)}
+            className="inline-flex items-center gap-1.5 rounded-2xl bg-indigo-600 px-4 py-2.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-indigo-700 active:scale-95"
+          >
+            <span>{t('liveEnterStudent')}</span>
+          </button>
+        )}
         {link && (
           <a
             href={link.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-2xl bg-indigo-600 px-4 py-2.5 text-sm font-extrabold text-white shadow-sm transition active:scale-95"
+            className="inline-flex items-center gap-1.5 rounded-2xl bg-white px-3 py-2 text-xs font-extrabold text-indigo-700 shadow-sm ring-1 ring-indigo-200 transition active:scale-95"
           >
-            <span>{t('joinRoom')}</span>
-            {link.withAssistant && <span className="rounded-full bg-white/20 px-2 py-0.5 text-xs">{t('withAssistant')}</span>}
+            <span>Google Meet</span>
+            {link.withAssistant && <span className="rounded-full bg-indigo-100 px-1.5 py-0.5 text-[10px]">{t('withAssistant')}</span>}
           </a>
         )}
       </div>

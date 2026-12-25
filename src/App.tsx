@@ -10,6 +10,7 @@ import { TeacherHome, TeacherStudent } from './pages/Teacher'
 import AdminHome from './pages/Admin'
 import { TuhfaLibrary } from './components/Explore'
 import { Reminders } from './components/Reminders'
+import { StudentClassroom, TeacherClassroom } from './pages/Classroom'
 import { isDemo } from './lib/demo'
 
 /** مدرس لسه مستني الموافقة: يتفرج على الطالب التجريبي بس */
@@ -53,8 +54,10 @@ export default function App() {
         <Route path="/family" element={<WhoIsReading />} />
         <Route path="/family/parent" element={<ParentArea />} />
         <Route path="/kid/:id" element={<KidHome />} />
+        <Route path="/kid/:id/live" element={<StudentClassroom />} />
         <Route path="/kid/:id/tajweed/:lessonId" element={<LessonPage />} />
         {isTeacherish(profile) && <Route path="/teacher/tuhfa" element={<TuhfaLibrary />} />}
+        {isTeacherish(profile) && <Route path="/teacher/live" element={<TeacherClassroom />} />}
         {isTeacherish(profile) && <Route path="/teacher" element={<TeacherHome />} />}
         {isTeacherish(profile) && <Route path="/teacher/s/:id" element={<TeacherStudent />} />}
         {profile.role === 'owner' && <Route path="/admin" element={<AdminHome />} />}

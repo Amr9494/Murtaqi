@@ -1,0 +1,369 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  ConnectionState,
+  Room,
+  RoomEvent,
+  Track,
+  type LocalVideoTrack,
+  type RemoteParticipant,
+  type RemoteTrack
+} from 'livekit-client'
+import { useI18n } from '../lib/i18n'
+import { requestLiveKitToken } from '../lib/liveRoom'
+import { Btn } from './ui'
+
+interface PeerView {
+  sid: string
+  identity: string
+  name: string
+  video: RemoteTrack | null
+  audio: RemoteTrack | null
+  speaking: boolean
+}
+
+function MediaTile({ peer, full }: { peer: PeerView; full: boolean }) {
+  const videoRef = useRef<HTMLVideoElement | null>(null)
+  const audioRef = useRef<HTMLAudioElement | null>(null)
+
+  useEffect(() => {
+    const el = videoRef.current
+    const tr = peer.video
+    if (!el || !tr) return
+    tr.attach(el)
+    return () => {
+      tr.detach(el)
+    }
+  }, [peer.video])
+
+  useEffect(() => {
+    const el = audioRef.current
+    const tr = peer.audio
+    if (!el || !tr) return
+    tr.attach(el)
+    return () => {
+      tr.detach(el)
+    }
+  }, [peer.audio])
+
+  return (
+    <div
+      className={`relative flex items-center justify-center overflow-hidden rounded-2xl bg-slate-800 ${
+        full ? 'h-full w-full' : 'aspect-video w-full'
+      } ${peer.speaking ? 'ring-2 ring-emerald-400' : ''}`}
+    >
+      {peer.video ? (
+        <video ref={videoRef} autoPlay playsInline className="h-full w-full object-cover" />
+      ) : (
+        <div className="flex flex-col items-center gap-2 text-slate-300">
+          <div className="grid h-20 w-20 place-items-center rounded-full bg-indigo-600/80 text-3xl font-extrabold text-white">
+            {[...peer.name.trim()][0] ?? '•'}
+          </div>
+          <div className="text-sm font-bold">{peer.name}</div>
+        </div>
+      )}
+      <audio ref={audioRef} autoPlay />
+      <div className="absolute bottom-2 start-2 rounded-full bg-black/55 px-2.5 py-0.5 text-xs font-bold text-white backdrop-blur">
+        {peer.name}
+      </div>
+    </div>
+  )
+}
+
+/** مكوّن مكالمة الفيديو والصوت المدمج بـ LiveKit */
+export default function VideoCall({
+  hostId,
+  learnerId,
+  emptyLabel,
+  banner,
+  extraControls,
+  onLeave
+}: {
+  hostId: string
+  learnerId?: string
+  emptyLabel: string
+  banner?: ReactNode
+  extraControls?: ReactNode
+  onLeave?: () => void
+}) {
+  const { t } = useI18n()
+  const roomRef = useRef<Room | null>(null)
+  const localVideoRef = useRef<HTMLVideoElement | null>(null)
+
+  const [state, setState] = useState<'connecting' | 'connected' | 'not_configured' | 'error'>('connecting')
+  const [errMsg, setErrMsg] = useState<string | null>(null)
+  const [micOn, setMicOn] = useState(true)
+  const [camOn, setCamOn] = useState(true)
+  const [facing, setFacing] = useState<'user' | 'environment'>('user')
+  const [audioBlocked, setAudioBlocked] = useState(false)
+  const [localVideo, setLocalVideo] = useState<LocalVideoTrack | null>(null)
+  const [peers, setPeers] = useState<PeerView[]>([])
+  const [retryKey, setRetryKey] = useState(0)
+
+  const syncPeers = (room: Room) => {
+    const next: PeerView[] = []
+    room.remoteParticipants.forEach((p: RemoteParticipant) => {
+      let video: RemoteTrack | null = null
+      let audio: RemoteTrack | null = null
+      p.trackPublications.forEach((pub) => {
+        if (!pub.isSubscribed || !pub.track || pub.isMuted) return
+        if (pub.kind === Track.Kind.Video) video = pub.track
+        if (pub.kind === Track.Kind.Audio) audio = pub.track
+      })
+      next.push({ sid: p.sid, identity: p.identity, name: p.name || p.identity, video, audio, speaking: p.isSpeaking })
+    })
+    setPeers(next)
+  }
+
+  useEffect(() => {
+    const el = localVideoRef.current
+    if (!el || !localVideo) return
+    localVideo.attach(el)
+    return () => {
+      localVideo.detach(el)
+    }
+  }, [localVideo])
+
+  useEffect(() => {
+    let cancelled = false
+    let room: Room | null = null
+    setState('connecting')
+    setErrMsg(null)
+    setPeers([])
+    setLocalVideo(null)
+    setAudioBlocked(false)
+
+    ;(async () => {
+      const res = await requestLiveKitToken(hostId, learnerId)
+      if (cancelled) return
+      if (res.error || !res.url || !res.token) {
+        if (res.error === 'livekit_not_configured') {
+          setState('not_configured')
+        } else {
+          setErrMsg(res.error || 'error')
+          setState('error')
+        }
+        return
+      }
+
+      room = new Room({ adaptiveStream: true, dynacast: true })
+      roomRef.current = room
+
+      const refresh = () => !cancelled && room && syncPeers(room)
+      room
+        .on(RoomEvent.ParticipantConnected, refresh)
+        .on(RoomEvent.ParticipantDisconnected, refresh)
+        .on(RoomEvent.TrackSubscribed, refresh)
+        .on(RoomEvent.TrackUnsubscribed, refresh)
+        .on(RoomEvent.TrackMuted, refresh)
+        .on(RoomEvent.TrackUnmuted, refresh)
+        .on(RoomEvent.ActiveSpeakersChanged, refresh)
+        .on(RoomEvent.AudioPlaybackStatusChanged, () => {
+          if (!cancelled && room) setAudioBlocked(!room.canPlaybackAudio)
+        })
+        .on(RoomEvent.ConnectionStateChanged, (s) => {
+          if (cancelled) return
+          if (s === ConnectionState.Connected) setState('connected')
+          else if (s === ConnectionState.Connecting || s === ConnectionState.Reconnecting) setState('connecting')
+        })
+
+      try {
+        await room.connect(res.url, res.token)
+        if (cancelled) {
+          room.disconnect()
+          return
+        }
+        setState('connected')
+        setAudioBlocked(!room.canPlaybackAudio)
+        syncPeers(room)
+
+        // فتح المايك والكاميرا (لو الكاميرا مش متاحة أو مرفوضة، نكمّل صوت بس)
+        try {
+          await room.localParticipant.setMicrophoneEnabled(true)
+          setMicOn(true)
+        } catch {
+          setMicOn(false)
+        }
+        try {
+          await room.localParticipant.setCameraEnabled(true, { facingMode: 'user' })
+          const pub = [...room.localParticipant.videoTrackPublications.values()][0]
+          setLocalVideo((pub?.track as LocalVideoTrack) ?? null)
+          setCamOn(Boolean(pub?.track))
+        } catch {
+          setCamOn(false)
+        }
+      } catch (e) {
+        if (!cancelled) {
+          setErrMsg(e instanceof Error ? e.message : 'connect_failed')
+          setState('error')
+        }
+      }
+    })()
+
+    return () => {
+      cancelled = true
+      if (room) {
+        room.disconnect()
+        roomRef.current = null
+      }
+    }
+  }, [hostId, learnerId, retryKey])
+
+  const toggleMic = async () => {
+    const r = roomRef.current
+    if (!r) return
+    const next = !micOn
+    try {
+      await r.localParticipant.setMicrophoneEnabled(next)
+      setMicOn(next)
+    } catch {}
+  }
+
+  const toggleCam = async () => {
+    const r = roomRef.current
+    if (!r) return
+    const next = !camOn
+    try {
+      await r.localParticipant.setCameraEnabled(next, next ? { facingMode: facing } : undefined)
+      const pub = [...r.localParticipant.videoTrackPublications.values()][0]
+      setLocalVideo(next ? ((pub?.track as LocalVideoTrack) ?? null) : null)
+      setCamOn(next && Boolean(pub?.track))
+    } catch {}
+  }
+
+  const flipCam = async () => {
+    const r = roomRef.current
+    if (!r || !camOn) return
+    const next = facing === 'user' ? 'environment' : 'user'
+    setFacing(next)
+    try {
+      const pub = [...r.localParticipant.videoTrackPublications.values()][0]
+      const tr = pub?.track as LocalVideoTrack | undefined
+      if (tr) await tr.restartTrack({ facingMode: next })
+    } catch {}
+  }
+
+  if (state === 'not_configured') {
+    return (
+      <div className="rounded-3xl border-2 border-amber-200 bg-amber-50 p-5 text-start text-amber-950">
+        <div className="text-lg font-extrabold">🎥 {t('liveNotConfiguredTitle')}</div>
+        <p className="mt-1 text-sm leading-6">{t('liveNotConfiguredDesc')}</p>
+        <div className="mt-3 rounded-xl bg-white/80 p-3 font-mono text-xs text-slate-700" dir="ltr">
+          LIVEKIT_URL=wss://your-project.livekit.cloud
+          <br />
+          LIVEKIT_API_KEY=...
+          <br />
+          LIVEKIT_API_SECRET=...
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="relative flex min-h-[360px] flex-col overflow-hidden rounded-3xl bg-slate-900 text-white shadow-lg sm:min-h-[440px]">
+      {/* الشريط العلوي */}
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950/60 px-4 py-2.5 text-xs">
+        <div className="flex items-center gap-2">
+          <span className={`h-2.5 w-2.5 rounded-full ${state === 'connected' ? 'bg-emerald-400' : state === 'connecting' ? 'animate-pulse bg-amber-400' : 'bg-rose-500'}`} />
+          <span className="font-bold">
+            {state === 'connected' ? t('liveConnected') : state === 'connecting' ? t('liveConnecting') : t('error')}
+          </span>
+        </div>
+        {banner}
+      </div>
+
+      {/* تنبيه تفعيل الصوت في Safari/الموبايل لو المتصفح وقفه */}
+      {audioBlocked && (
+        <button
+          type="button"
+          onClick={async () => {
+            await roomRef.current?.startAudio()
+            setAudioBlocked(false)
+          }}
+          className="bg-amber-400 px-4 py-2 text-center text-sm font-extrabold text-slate-950"
+        >
+          🔊 {t('liveTapAudio')}
+        </button>
+      )}
+
+      {/* مساحة الفيديو */}
+      <div className="relative flex flex-1 items-center justify-center p-3">
+        {state === 'error' ? (
+          <div className="space-y-3 text-center">
+            <div className="text-3xl">⚠️</div>
+            <p className="text-sm text-rose-300">{errMsg === 'not_admitted' ? t('liveNotAdmitted') : t('liveConnectError')}</p>
+            <Btn variant="soft" onClick={() => setRetryKey((k) => k + 1)}>
+              {t('liveRetry')}
+            </Btn>
+          </div>
+        ) : peers.length === 0 ? (
+          <div className="space-y-2 py-12 text-center text-slate-300">
+            <div className="text-4xl">🎥</div>
+            <div className="text-sm font-bold">{state === 'connecting' ? t('liveConnecting') : emptyLabel}</div>
+          </div>
+        ) : (
+          <div className={`grid h-full w-full gap-2 ${peers.length > 1 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'}`}>
+            {peers.map((p) => (
+              <MediaTile key={p.sid} peer={p} full={peers.length === 1} />
+            ))}
+          </div>
+        )}
+
+        {/* صورتك الصغيرة (PiP) */}
+        {camOn && localVideo && (
+          <div className="absolute bottom-3 end-3 z-20 h-24 w-32 overflow-hidden rounded-2xl border-2 border-white/30 bg-slate-800 shadow-lg sm:h-28 sm:w-40">
+            <video ref={localVideoRef} autoPlay playsInline muted className={`h-full w-full object-cover ${facing === 'user' ? 'scale-x-[-1]' : ''}`} />
+          </div>
+        )}
+      </div>
+
+      {/* أزرار التحكم */}
+      <div className="flex flex-wrap items-center justify-center gap-2 bg-slate-950/75 px-3 py-3">
+        <button
+          type="button"
+          onClick={toggleMic}
+          className={`flex h-11 items-center gap-1.5 rounded-2xl px-4 text-sm font-bold transition active:scale-95 ${
+            micOn ? 'bg-slate-700 text-white hover:bg-slate-600' : 'bg-rose-600 text-white'
+          }`}
+        >
+          <span>{micOn ? '🎤' : '🔇'}</span>
+          <span className="hidden sm:inline">{t(micOn ? 'liveMicOn' : 'liveMicOff')}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={toggleCam}
+          className={`flex h-11 items-center gap-1.5 rounded-2xl px-4 text-sm font-bold transition active:scale-95 ${
+            camOn ? 'bg-slate-700 text-white hover:bg-slate-600' : 'bg-rose-600 text-white'
+          }`}
+        >
+          <span>{camOn ? '📹' : '🚫'}</span>
+          <span className="hidden sm:inline">{t(camOn ? 'liveCamOn' : 'liveCamOff')}</span>
+        </button>
+
+        {camOn && (
+          <button
+            type="button"
+            onClick={flipCam}
+            title={t('liveFlipCam')}
+            className="grid h-11 w-11 place-items-center rounded-2xl bg-slate-700 text-lg text-white hover:bg-slate-600 active:scale-95"
+          >
+            🔄
+          </button>
+        )}
+
+        {extraControls}
+
+        {onLeave && (
+          <button
+            type="button"
+            onClick={onLeave}
+            className="flex h-11 items-center gap-1.5 rounded-2xl bg-rose-600 px-4 text-sm font-extrabold text-white hover:bg-rose-700 active:scale-95"
+          >
+            <span>🚪</span>
+            <span>{t('liveLeave')}</span>
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
