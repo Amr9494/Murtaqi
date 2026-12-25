@@ -19,8 +19,9 @@ export function OnlinePanel({
   const { t } = useI18n()
   const [url, setUrl] = useState('')
   const [savedUrl, setSavedUrl] = useState(false)
+  const [linkErr, setLinkErr] = useState<string | null>(null)
   const [uname, setUname] = useState('')
-  const [err, setErr] = useState<string | null>(null)
+  const [asstErr, setAsstErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -32,10 +33,13 @@ export function OnlinePanel({
 
   const saveLink = async () => {
     setBusy(true)
-    setErr(null)
-    const error = await saveMyLink(teacherId, url)
+    setLinkErr(null)
+    const clean = url.trim()
+    const normalized = clean && !/^https?:\/\//i.test(clean) ? `https://${clean}` : clean
+    const error = await saveMyLink(teacherId, normalized)
     setBusy(false)
-    if (error) return setErr(t('error'))
+    if (error) return setLinkErr(t('error'))
+    setUrl(normalized)
     setSavedUrl(true)
     setTimeout(() => setSavedUrl(false), 2000)
   }
@@ -43,10 +47,10 @@ export function OnlinePanel({
   const add = async () => {
     if (!uname.trim()) return
     setBusy(true)
-    setErr(null)
+    setAsstErr(null)
     const res = await addAssistant(uname.trim())
     setBusy(false)
-    if (res.error) return setErr(res.error === 'not_found' ? t('notFoundUser') : t('error'))
+    if (res.error) return setAsstErr(res.error === 'not_found' ? t('notFoundUser') : t('error'))
     setUname('')
     onReload()
   }
@@ -72,6 +76,7 @@ export function OnlinePanel({
               dir="ltr"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && saveLink()}
               placeholder="https://meet.google.com/xxx-xxxx-xxx"
               className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm"
             />
@@ -79,43 +84,48 @@ export function OnlinePanel({
               {savedUrl ? t('saved') : t('save')}
             </Btn>
           </div>
+          {linkErr && <p className="text-xs text-rose-600">{linkErr}</p>}
           <p className="text-xs text-slate-400">💡 {t('breakoutTip')}</p>
         </div>
 
-        <div className="space-y-2 border-t border-slate-100 pt-3">
-          <div className="text-sm font-bold text-slate-700">👥 {t('assistants')}</div>
-          <p className="text-xs text-slate-500">{t('assistantHint')}</p>
-          <div className="flex gap-2">
-            <input
-              value={uname}
-              onChange={(e) => setUname(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && add()}
-              placeholder={t('addAssistantPh')}
-              className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm"
-            />
-            <Btn variant="soft" disabled={busy || !uname.trim()} onClick={add}>
-              {t('addAssistant')}
-            </Btn>
-          </div>
-          {err && <p className="text-xs text-rose-600">{err}</p>}
-          {assistants.length > 0 && (
-            <div className="space-y-1.5">
-              {assistants.map((a) => (
-                <Card key={a.id} className="flex items-center justify-between !bg-slate-50 !p-2.5 !shadow-none">
-                  <div>
-                    <div className="text-sm font-bold">{a.display_name}</div>
-                    <div className="text-xs text-slate-500" dir="ltr">
-                      @{a.username}
-                    </div>
-                  </div>
-                  <button type="button" onClick={() => remove(a.id)} className="rounded-lg px-2 py-1 text-xs font-bold text-rose-600">
-                    {t('removeAssistant')}
-                  </button>
-                </Card>
-              ))}
+        <details open={assistants.length > 0} className="border-t border-slate-100 pt-3">
+          <summary className="cursor-pointer list-none text-sm font-bold text-slate-700">
+            👥 {t('assistants')} {assistants.length > 0 && <span className="ms-1 text-xs text-indigo-600">({assistants.length})</span>}
+          </summary>
+          <div className="mt-2 space-y-2">
+            <p className="text-xs text-slate-500">{t('assistantHint')}</p>
+            <div className="flex gap-2">
+              <input
+                value={uname}
+                onChange={(e) => setUname(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && add()}
+                placeholder={t('addAssistantPh')}
+                className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm"
+              />
+              <Btn variant="soft" disabled={busy || !uname.trim()} onClick={add}>
+                {t('addAssistant')}
+              </Btn>
             </div>
-          )}
-        </div>
+            {asstErr && <p className="text-xs text-rose-600">{asstErr}</p>}
+            {assistants.length > 0 && (
+              <div className="space-y-1.5">
+                {assistants.map((a) => (
+                  <Card key={a.id} className="flex items-center justify-between !bg-slate-50 !p-2.5 !shadow-none">
+                    <div>
+                      <div className="text-sm font-bold">{a.display_name}</div>
+                      <div className="text-xs text-slate-500" dir="ltr">
+                        @{a.username}
+                      </div>
+                    </div>
+                    <button type="button" onClick={() => remove(a.id)} className="rounded-lg px-2 py-1 text-xs font-bold text-rose-600">
+                      {t('removeAssistant')}
+                    </button>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </div>
+        </details>
       </div>
     </details>
   )

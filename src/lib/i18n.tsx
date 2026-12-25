@@ -458,10 +458,10 @@ const DICT = {
   joinRoom: ['🎥 ادخل الحلقة', '🎥 Join session'],
   withAssistant: ['مع المساعد', 'with the assistant'],
   // ---- أونلاين والمساعدين ----
-  onlineTitle: ['🎥 الحلقة أونلاين والمساعدين', '🎥 Online sessions & assistants'],
+  onlineTitle: ['🎥 الحلقة أونلاين', '🎥 Online session'],
   myMeetLink: ['لينك الـ Meet الثابت بتاعك', 'Your fixed Meet link'],
   meetHint: ['اعمل اجتماع في Google Meet لينكه ثابت وحطه هنا. الطالب هيلاقي زرار «ادخل الحلقة» بيوديه على الغرفة الصح.', 'Create a Google Meet with a fixed link and paste it here. Students get a “Join session” button that opens the right room.'],
-  assistants: ['المساعدين', 'Assistants'],
+  assistants: ['المساعدين (اختياري)', 'Assistants (optional)'],
   addAssistantPh: ['اسم المستخدم بتاع المساعد', "Assistant's username"],
   addAssistant: ['ضيف', 'Add'],
   assistantHint: ['المساعد يعمل حساب مدرس عادي والإدارة توافق عليه، وبعدين تضيفه هنا. يقدر يشوف طلابك ويسجّل لهم، بس ما يقدرش يقبل أو يشيل طلاب.', 'The assistant creates a normal teacher account, the admin approves it, then you add it here. They can see and grade your students but cannot accept or remove students.'],

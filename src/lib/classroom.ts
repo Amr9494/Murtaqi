@@ -72,8 +72,9 @@ export async function fetchLinks(profileIds: string[]): Promise<Record<string, s
 }
 
 export async function saveMyLink(profileId: string, url: string) {
-  const clean = url.trim()
+  let clean = url.trim()
   if (!clean) return (await supabase.from('meet_links').delete().eq('profile_id', profileId)).error
+  if (!/^https?:\/\//i.test(clean)) clean = `https://${clean}`
   return (await supabase.from('meet_links').upsert({ profile_id: profileId, url: clean, updated_at: new Date().toISOString() })).error
 }
 
