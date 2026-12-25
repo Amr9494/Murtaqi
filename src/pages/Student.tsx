@@ -77,10 +77,11 @@ export default function StudentHome({ d }: { d: ReturnType<typeof useLearnerData
               )}
             </div>
           </div>
-          <div className="mt-4 grid grid-cols-3 gap-3 border-t border-white/10 pt-3 text-center">
+          <div className="mt-4 grid grid-cols-2 gap-3 border-t border-white/10 pt-3 text-center sm:grid-cols-4">
             {fact(d.stats.memorized, t('surahsMemorized'))}
             {fact(d.stats.ayahsMemorized, t('ayahsMemorized'))}
             {fact(d.stats.avg == null ? '—' : d.stats.avg.toFixed(1), t('avgScore'))}
+            {fact(d.stats.sessions, t('sessionsCount'))}
           </div>
         </div>
       </header>

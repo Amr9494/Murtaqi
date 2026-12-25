@@ -57,7 +57,7 @@ export function OnlinePanel({
 
   const remove = async (assistantId: string) => {
     const { error } = await supabase.from('teacher_assistants').delete().eq('teacher_id', teacherId).eq('assistant_id', assistantId)
-    if (error) return setErr(t('notSaved'))
+    if (error) return setAsstErr(t('notSaved'))
     onReload()
   }
 
