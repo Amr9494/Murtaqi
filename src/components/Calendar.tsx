@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useI18n } from '../lib/i18n'
 import type { Learner } from '../lib/types'
-import { fetchAppointments, fetchJoinLink, fetchNextAppointment, type Appointment } from '../lib/classroom'
+import { downloadIcs, fetchAppointments, fetchJoinLink, fetchNextAppointment, isTimeTbd, stripTbd, type Appointment } from '../lib/classroom'
 import { Btn, Card, Empty, Field, Modal, Spinner } from './ui'
 
 type CalView = 'month' | 'week' | 'schedule'
@@ -146,10 +146,10 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
     setEditing(a)
     setPicked(new Set([a.learner_id]))
     setDate(localDateStr(d))
-    setTime(localTimeStr(d))
+    setTime(isTimeTbd(a) ? '16:00' : localTimeStr(d))
     setMinutes(a.minutes)
     setKind(a.kind)
-    setNote(a.note ?? '')
+    setNote(stripTbd(a.note))
     setAdding(true)
   }
 
@@ -350,6 +350,7 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
                     <div className="space-y-0.5">
                       {items.slice(0, 3).map((a) => {
                         const l = learnerMap.get(a.learner_id)
+                        const tbd = isTimeTbd(a)
                         return (
                           <button
                             key={a.id}
@@ -358,11 +359,17 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
                               e.stopPropagation()
                               openEdit(a)
                             }}
-                            className={`block w-full truncate rounded-md border px-1 py-0.5 text-start text-[10px] font-bold leading-tight sm:text-[11px] ${KIND_CHIP[a.kind]}`}
+                            className={`block w-full truncate rounded-md border px-1 py-0.5 text-start text-[10px] font-bold leading-tight sm:text-[11px] ${
+                              tbd ? 'border-dashed border-amber-400 bg-amber-50 text-amber-900' : KIND_CHIP[a.kind]
+                            }`}
                           >
-                            <span className="hidden sm:inline" dir="ltr">
-                              {formatTime(a.starts_at, lang)}{' '}
-                            </span>
+                            {tbd ? (
+                              <span>⏰ </span>
+                            ) : (
+                              <span className="hidden sm:inline" dir="ltr">
+                                {formatTime(a.starts_at, lang)}{' '}
+                              </span>
+                            )}
                             {l?.name ?? '—'}
                           </button>
                         )
@@ -396,26 +403,34 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
               <div className="space-y-1.5">
                 {selectedItems.map((a) => {
                   const l = learnerMap.get(a.learner_id)
+                  const tbd = isTimeTbd(a)
+                  const cleanNote = stripTbd(a.note)
                   return (
-                    <div key={a.id} className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2">
-                      <span className="text-lg">{KIND_ICON[a.kind]}</span>
+                    <div key={a.id} className={`flex items-center gap-2 rounded-xl px-3 py-2 ${tbd ? 'border border-dashed border-amber-300 bg-amber-50/70' : 'bg-slate-50'}`}>
+                      <span className="text-lg">{tbd ? '⏰' : KIND_ICON[a.kind]}</span>
                       <button type="button" onClick={() => openEdit(a)} className="min-w-0 flex-1 text-start">
                         <div className="flex flex-wrap items-center gap-2 font-bold">
-                          <span className="text-indigo-700" dir="ltr">
-                            {formatTime(a.starts_at, lang)} – {formatEndTime(a.starts_at, a.minutes, lang)}
-                          </span>
+                          {tbd ? (
+                            <span className="rounded-md bg-amber-200/80 px-1.5 py-0.5 text-xs text-amber-950">{t('calTbd')}</span>
+                          ) : (
+                            <span className="text-indigo-700" dir="ltr">
+                              {formatTime(a.starts_at, lang)} – {formatEndTime(a.starts_at, a.minutes, lang)}
+                            </span>
+                          )}
                           <span className="truncate">{l?.name ?? '—'}</span>
                         </div>
-                        {a.note && <div className="truncate text-xs text-slate-500">💬 {a.note}</div>}
+                        {cleanNote && <div className="truncate text-xs text-slate-500">💬 {cleanNote}</div>}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => repeatNextWeek(a)}
-                        title={t('calRepeat')}
-                        className="rounded-lg bg-white px-2 py-1 text-xs font-bold text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100"
-                      >
-                        +7
-                      </button>
+                      {!tbd && (
+                        <button
+                          type="button"
+                          onClick={() => repeatNextWeek(a)}
+                          title={t('calRepeat')}
+                          className="rounded-lg bg-white px-2 py-1 text-xs font-bold text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100"
+                        >
+                          +7
+                        </button>
+                      )}
                       {l && (
                         <button
                           type="button"
@@ -460,6 +475,31 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
                 })}
               </div>
 
+              {/* صف الدروس اللي اتضافت من الواجب ولسه ساعتها ما اتحددتش */}
+              {weekDays.some((d) => (byDay.get(localDateStr(d)) ?? []).some(isTimeTbd)) && (
+                <div className="grid grid-cols-[56px_repeat(7,1fr)] border-b border-amber-200 bg-amber-50/40">
+                  <div className="grid place-items-center p-1 text-center text-[10px] font-bold text-amber-800">⏰</div>
+                  {weekDays.map((d) => {
+                    const k = localDateStr(d)
+                    const tbds = (byDay.get(k) ?? []).filter(isTimeTbd)
+                    return (
+                      <div key={k} className="space-y-1 border-s border-slate-200 p-1">
+                        {tbds.map((a) => (
+                          <button
+                            key={a.id}
+                            type="button"
+                            onClick={() => openEdit(a)}
+                            className="block w-full truncate rounded-md border border-dashed border-amber-400 bg-amber-100/80 px-1.5 py-0.5 text-start text-[11px] font-bold text-amber-950 hover:bg-amber-200/70"
+                          >
+                            ⏰ {learnerMap.get(a.learner_id)?.name ?? '—'}
+                          </button>
+                        ))}
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+
               {/* شبكة الساعات */}
               <div ref={weekScrollRef} className="max-h-[62vh] overflow-y-auto">
                 <div className="grid grid-cols-[56px_repeat(7,1fr)]">
@@ -476,7 +516,7 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
                   {weekDays.map((d) => {
                     const k = localDateStr(d)
                     const isToday = k === todayStr
-                    const items = byDay.get(k) ?? []
+                    const items = (byDay.get(k) ?? []).filter((a) => !isTimeTbd(a))
                     const cols = lanes(items)
                     return (
                       <div key={k} className={`relative border-s border-slate-200 ${isToday ? 'bg-indigo-50/20' : ''}`}>
@@ -564,26 +604,34 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
                   <div className="space-y-1.5">
                     {items.map((a) => {
                       const l = learnerMap.get(a.learner_id)
+                      const tbd = isTimeTbd(a)
+                      const cleanNote = stripTbd(a.note)
                       return (
-                        <div key={a.id} className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2">
-                          <span className="text-lg">{KIND_ICON[a.kind]}</span>
+                        <div key={a.id} className={`flex items-center gap-2 rounded-xl px-3 py-2 ${tbd ? 'border border-dashed border-amber-300 bg-amber-50/70' : 'bg-slate-50'}`}>
+                          <span className="text-lg">{tbd ? '⏰' : KIND_ICON[a.kind]}</span>
                           <button type="button" onClick={() => openEdit(a)} className="min-w-0 flex-1 text-start">
                             <div className="flex flex-wrap items-center gap-2 font-bold">
-                              <span className="text-indigo-700" dir="ltr">
-                                {formatTime(a.starts_at, lang)} – {formatEndTime(a.starts_at, a.minutes, lang)}
-                              </span>
+                              {tbd ? (
+                                <span className="rounded-md bg-amber-200/80 px-1.5 py-0.5 text-xs text-amber-950">{t('calTbd')}</span>
+                              ) : (
+                                <span className="text-indigo-700" dir="ltr">
+                                  {formatTime(a.starts_at, lang)} – {formatEndTime(a.starts_at, a.minutes, lang)}
+                                </span>
+                              )}
                               <span className="truncate">{l?.name ?? '—'}</span>
                             </div>
-                            {a.note && <div className="truncate text-xs text-slate-500">💬 {a.note}</div>}
+                            {cleanNote && <div className="truncate text-xs text-slate-500">💬 {cleanNote}</div>}
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => repeatNextWeek(a)}
-                            title={t('calRepeat')}
-                            className="rounded-lg bg-white px-2 py-1 text-xs font-bold text-slate-600 ring-1 ring-slate-200"
-                          >
-                            +7
-                          </button>
+                          {!tbd && (
+                            <button
+                              type="button"
+                              onClick={() => repeatNextWeek(a)}
+                              title={t('calRepeat')}
+                              className="rounded-lg bg-white px-2 py-1 text-xs font-bold text-slate-600 ring-1 ring-slate-200"
+                            >
+                              +7
+                            </button>
+                          )}
                           {l && (
                             <button
                               type="button"
@@ -607,6 +655,9 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
       {/* نموذج إضافة / تعديل ميعاد */}
       <Modal open={adding} onClose={() => setAdding(false)} title={editing ? t('calEdit') : t('calAdd')}>
         <div className="space-y-4">
+          {editing && isTimeTbd(editing) && (
+            <p className="rounded-xl bg-amber-50 p-3 text-xs font-semibold text-amber-900">⏰ {t('calTbdHint')}</p>
+          )}
           {!editing && (
             <div>
               <span className="mb-1.5 block text-sm font-semibold text-slate-700">{t('calStudents')}</span>
@@ -664,15 +715,29 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
             </Btn>
             {editing && (
               <>
-                <Btn
-                  variant="soft"
-                  disabled={busy}
-                  onClick={async () => {
-                    if (await repeatNextWeek(editing)) setAdding(false)
-                  }}
-                >
-                  {t('calRepeat')}
-                </Btn>
+                {!isTimeTbd(editing) && (
+                  <>
+                    <Btn
+                      variant="soft"
+                      disabled={busy}
+                      onClick={() => {
+                        const studentName = learnerMap.get(editing.learner_id)?.name ?? ''
+                        downloadIcs(`${lang === 'ar' ? 'حلقة' : 'Session'} ${studentName}`, editing.starts_at, editing.minutes, stripTbd(editing.note) || null)
+                      }}
+                    >
+                      {t('calExport')}
+                    </Btn>
+                    <Btn
+                      variant="soft"
+                      disabled={busy}
+                      onClick={async () => {
+                        if (await repeatNextWeek(editing)) setAdding(false)
+                      }}
+                    >
+                      {t('calRepeat')}
+                    </Btn>
+                  </>
+                )}
                 <Btn variant="danger" disabled={busy} onClick={del}>
                   {t('delete')}
                 </Btn>
@@ -685,7 +750,7 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
   )
 }
 
-/** كارت الميعاد الجاي + زرار «ادخل الحلقة» للطالب وولي الأمر */
+/** كارت الميعاد الجاي + زرار «ادخل الحلقة» وتذكير التقويم للطالب وولي الأمر */
 export function NextSessionCard({ learnerId, teacherId }: { learnerId: string; teacherId: string | null }) {
   const { t, lang } = useI18n()
   const [appt, setAppt] = useState<Appointment | null>(null)
@@ -698,8 +763,10 @@ export function NextSessionCard({ learnerId, teacherId }: { learnerId: string; t
 
   if (!appt && !link) return null
 
+  const tbd = appt ? isTimeTbd(appt) : false
+  const cleanNote = appt ? stripTbd(appt.note) : ''
   const now = Date.now()
-  const isNow = appt ? new Date(appt.starts_at).getTime() <= now + 5 * 60_000 : false
+  const isNow = appt && !tbd ? new Date(appt.starts_at).getTime() <= now + 5 * 60_000 : false
   const today = startOfDay(new Date())
   const dayLabel = appt
     ? formatDayLabel(new Date(appt.starts_at), lang, localDateStr(today), localDateStr(addDays(today, 1)), t('today'), t('calTomorrow'))
@@ -712,25 +779,41 @@ export function NextSessionCard({ learnerId, teacherId }: { learnerId: string; t
           <>
             <div className="text-xs font-extrabold text-indigo-700">{isNow ? `🟢 ${t('calNow')}` : `📅 ${t('calNext')}`}</div>
             <div className="text-lg font-extrabold text-indigo-950">
-              {dayLabel} · <span dir="ltr">{formatTime(appt.starts_at, lang)}</span>
+              {dayLabel} ·{' '}
+              {tbd ? (
+                <span className="text-sm font-bold text-amber-800">⏰ {t('calTbdShort')}</span>
+              ) : (
+                <span dir="ltr">{formatTime(appt.starts_at, lang)}</span>
+              )}
             </div>
-            {appt.note && <div className="text-xs text-indigo-800">💬 {appt.note}</div>}
+            {cleanNote && <div className="text-xs text-indigo-800">💬 {cleanNote}</div>}
           </>
         ) : (
           <div className="font-extrabold text-indigo-950">🎥 {t('kindMixed')}</div>
         )}
       </div>
-      {link && (
-        <a
-          href={link.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-2xl bg-indigo-600 px-4 py-2.5 text-sm font-extrabold text-white shadow-sm transition active:scale-95"
-        >
-          <span>{t('joinRoom')}</span>
-          {link.withAssistant && <span className="rounded-full bg-white/20 px-2 py-0.5 text-xs">{t('withAssistant')}</span>}
-        </a>
-      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {appt && !tbd && (
+          <button
+            type="button"
+            onClick={() => downloadIcs(lang === 'ar' ? 'حلقة القرآن · مُرْتَقٍ' : 'Quran Session · Murtaqi', appt.starts_at, appt.minutes, link?.url ? `${cleanNote ? cleanNote + '\n' : ''}${link.url}` : cleanNote || null)}
+            className="rounded-2xl bg-white px-3 py-2 text-xs font-extrabold text-indigo-700 shadow-sm ring-1 ring-indigo-200 active:scale-95"
+          >
+            {t('calExport')}
+          </button>
+        )}
+        {link && (
+          <a
+            href={link.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-2xl bg-indigo-600 px-4 py-2.5 text-sm font-extrabold text-white shadow-sm transition active:scale-95"
+          >
+            <span>{t('joinRoom')}</span>
+            {link.withAssistant && <span className="rounded-full bg-white/20 px-2 py-0.5 text-xs">{t('withAssistant')}</span>}
+          </a>
+        )}
+      </div>
     </section>
   )
 }

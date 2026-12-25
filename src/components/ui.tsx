@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode, type ButtonHTMLAttributes, type In
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useI18n, APP_NAME } from '../lib/i18n'
 import { useAuth, isTeacherish } from '../lib/auth'
+import { NotifyButton } from './Reminders'
 
 export function Btn({
   variant = 'primary',
@@ -171,6 +172,7 @@ export function TopBar({ title }: { title?: string }) {
         </button>
         {title && <span className="hidden text-slate-400 sm:inline">/ {title}</span>}
         <div className="flex-1" />
+        <NotifyButton />
         <InstallButton compact />
         <LangToggle />
         <button onClick={signOut} className="rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100">

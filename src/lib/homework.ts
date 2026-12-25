@@ -1,7 +1,7 @@
 import { supabase } from './supabase'
 import { surah, surahName } from './quran'
 import { isWhole, withRanges, type Item } from './book'
-import { fetchPlans, savePlan, type SessionPlan } from './classroom'
+import { ensureDayAppointment, fetchPlans, savePlan, type SessionPlan } from './classroom'
 import type { Session } from './types'
 
 export type Kind = 'new' | 'review'
@@ -88,5 +88,6 @@ export async function assign(
   const assigned: SessionPlan['assigned'] = { ...plan.assigned, [kind]: all.map((i) => i.s), notes: { ...plan.assigned.notes, [kind]: note } }
   if (kind === 'new') assigned.ranges = Object.fromEntries(all.map((i) => [i.s, [i.from, i.to]]))
   const next = { ...plan, assigned }
+  if (items.length && due) await ensureDayAppointment(learnerId, due, kind)
   return { error: plansReady ? await savePlan(learnerId, plan.started_at, assigned) : null, plan: next }
 }

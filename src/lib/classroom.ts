@@ -43,6 +43,11 @@ export interface SessionPlan {
 }
 
 // ---------------- المواعيد ----------------
+/** علامة في أول الملاحظة معناها الميعاد اتضاف تلقائي من الواجب ولسه الساعة ما اتحددتش */
+export const TIME_TBD = '⏰'
+export const isTimeTbd = (a: Pick<Appointment, 'note'>) => Boolean(a.note?.startsWith(TIME_TBD))
+export const stripTbd = (note: string | null | undefined) => (note ?? '').replace(/^⏰\s*/, '').trim()
+
 export async function fetchAppointments(learnerIds: string[], fromIso: string, toIso: string) {
   if (!learnerIds.length) return { ready: true, list: [] as Appointment[] }
   const { data, error } = await supabase
@@ -55,11 +60,81 @@ export async function fetchAppointments(learnerIds: string[], fromIso: string, t
   return { ready: !error, list: (data as Appointment[]) ?? [] }
 }
 
+/**
+ * لو المدرس حدّد تاريخ واجب (dueDate)، بنضيف ميعاد مبدئي في اليوم ده على الكاليندر
+ * عشان المدرس يظبط الساعة بس. لو فيه ميعاد أصلاً في نفس اليوم ما بنكررش.
+ */
+export async function ensureDayAppointment(learnerId: string, dueDate: string, kind: Appointment['kind']) {
+  if (!dueDate || dueDate.length !== 10) return
+  const dayStart = new Date(`${dueDate}T00:00:00`)
+  const dayEnd = new Date(dayStart.getFullYear(), dayStart.getMonth(), dayStart.getDate() + 1)
+  const { data, error } = await supabase
+    .from('appointments')
+    .select('id, kind')
+    .eq('learner_id', learnerId)
+    .gte('starts_at', dayStart.toISOString())
+    .lt('starts_at', dayEnd.toISOString())
+    .limit(1)
+  if (error) return
+  const existing = (data as { id: string; kind: Appointment['kind'] }[] | null)?.[0]
+  if (existing) {
+    if (existing.kind !== kind && existing.kind !== 'mixed') {
+      await supabase.from('appointments').update({ kind: 'mixed' }).eq('id', existing.id)
+    }
+    return
+  }
+  const placeholder = new Date(`${dueDate}T09:00:00`).toISOString()
+  await supabase.from('appointments').insert({
+    learner_id: learnerId,
+    starts_at: placeholder,
+    minutes: 30,
+    kind,
+    note: TIME_TBD
+  })
+}
+
+/** ملف .ics لتقويم الموبايل/الأوتلوك مع تذكير قبل الحلقة بـ 30 دقيقة */
+export function downloadIcs(title: string, startsAt: string, minutes: number, description?: string | null) {
+  const fmt = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z')
+  const start = new Date(startsAt)
+  const end = new Date(start.getTime() + minutes * 60_000)
+  const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;')
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Murtaqi//Schedule//EN',
+    'BEGIN:VEVENT',
+    `UID:${start.getTime()}@murtaqi`,
+    `DTSTAMP:${fmt(new Date())}`,
+    `DTSTART:${fmt(start)}`,
+    `DTEND:${fmt(end)}`,
+    `SUMMARY:${esc(title)}`,
+    ...(description ? [`DESCRIPTION:${esc(description)}`] : []),
+    'BEGIN:VALARM',
+    'TRIGGER:-PT30M',
+    'ACTION:DISPLAY',
+    `DESCRIPTION:${esc(title)}`,
+    'END:VALARM',
+    'END:VEVENT',
+    'END:VCALENDAR'
+  ]
+  const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'murtaqi-session.ics'
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 /** أقرب ميعاد جاي للطالب (أو اللي شغّال دلوقتي) */
 export async function fetchNextAppointment(learnerId: string): Promise<Appointment | null> {
   const since = new Date(Date.now() - 3 * 3600_000).toISOString()
-  const { data } = await supabase.from('appointments').select('*').eq('learner_id', learnerId).gte('starts_at', since).order('starts_at').limit(5)
-  const list = ((data as Appointment[]) ?? []).filter((a) => new Date(a.starts_at).getTime() + a.minutes * 60_000 > Date.now())
+  const { data } = await supabase.from('appointments').select('*').eq('learner_id', learnerId).gte('starts_at', since).order('starts_at').limit(10)
+  const list = ((data as Appointment[]) ?? []).filter((a) => {
+    if (isTimeTbd(a)) return new Date(a.starts_at).toDateString() >= new Date().toDateString() || new Date(a.starts_at).getTime() + 86400_000 > Date.now()
+    return new Date(a.starts_at).getTime() + a.minutes * 60_000 > Date.now()
+  })
   return list[0] ?? null
 }
 
@@ -158,7 +233,9 @@ export async function setTajweedHomework(learnerId: string, lessonIds: string[],
     if (del.error) return del.error
   }
   if (!lessonIds.length) return null
-  return (await supabase.from('tajweed_homework').upsert(lessonIds.map((lesson_id) => ({ learner_id: learnerId, lesson_id, note, due_date: due })))).error
+  const { error } = await supabase.from('tajweed_homework').upsert(lessonIds.map((lesson_id) => ({ learner_id: learnerId, lesson_id, note, due_date: due })))
+  if (!error && due) await ensureDayAppointment(learnerId, due, 'tajweed')
+  return error
 }
 
 // ---------------- ملخص الحلقة ----------------

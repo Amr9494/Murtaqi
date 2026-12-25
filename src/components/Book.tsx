@@ -164,7 +164,7 @@ export function AssignForm({
         </>
       )}
       <Field label={t(kind === 'new' ? 'bkNoteNew' : 'bkNoteReview')} value={note} maxLength={500} onChange={(e) => onNote(e.target.value)} />
-      <Field label={t('hwDue')} type="date" value={due} onChange={(e) => onDue(e.target.value)} />
+      <Field label={t('hwDue')} hint={t('calAutoHint')} type="date" value={due} onChange={(e) => onDue(e.target.value)} />
       <Btn type="button" className="w-full !py-3" disabled={busy || !items.length} onClick={onSave}>
         📌 {t(kind === 'new' ? 'bkSaveNew' : 'bkSaveReview')}
         {kind === 'review' && items.length > 0 && ` (${items.length})`}
