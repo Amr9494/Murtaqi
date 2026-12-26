@@ -9,7 +9,7 @@ import {
   type RemoteTrack
 } from 'livekit-client'
 import { useI18n } from '../lib/i18n'
-import { requestLiveKitToken } from '../lib/liveRoom'
+import { playAttentionBell, playSoftAck, requestLiveKitToken } from '../lib/liveRoom'
 import { Btn } from './ui'
 
 interface PeerView {
@@ -75,6 +75,7 @@ export default function VideoCall({
   learnerId,
   emptyLabel,
   banner,
+  canAlert = false,
   extraControls,
   onLeave
 }: {
@@ -82,12 +83,15 @@ export default function VideoCall({
   learnerId?: string
   emptyLabel: string
   banner?: ReactNode
+  /** زرار «نبّه الطالب» للمدرس/المساعد: يبعت صوت وتنبيه مرئي فوري للطالب */
+  canAlert?: boolean
   extraControls?: ReactNode
   onLeave?: () => void
 }) {
   const { t } = useI18n()
   const roomRef = useRef<Room | null>(null)
   const localVideoRef = useRef<HTMLVideoElement | null>(null)
+  const alertTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const [state, setState] = useState<'connecting' | 'connected' | 'not_configured' | 'error'>('connecting')
   const [errMsg, setErrMsg] = useState<string | null>(null)
@@ -98,6 +102,8 @@ export default function VideoCall({
   const [localVideo, setLocalVideo] = useState<LocalVideoTrack | null>(null)
   const [peers, setPeers] = useState<PeerView[]>([])
   const [retryKey, setRetryKey] = useState(0)
+  const [alertFlash, setAlertFlash] = useState(false)
+  const [alertSent, setAlertSent] = useState(false)
 
   const syncPeers = (room: Room) => {
     const next: PeerView[] = []
@@ -157,6 +163,21 @@ export default function VideoCall({
         .on(RoomEvent.TrackMuted, refresh)
         .on(RoomEvent.TrackUnmuted, refresh)
         .on(RoomEvent.ActiveSpeakersChanged, refresh)
+        .on(RoomEvent.DataReceived, (payload) => {
+          if (cancelled) return
+          try {
+            const msg = JSON.parse(new TextDecoder().decode(payload))
+            if (msg?.type === 'attention') {
+              playAttentionBell()
+              try {
+                navigator.vibrate?.([180, 80, 180])
+              } catch {}
+              setAlertFlash(true)
+              if (alertTimer.current) clearTimeout(alertTimer.current)
+              alertTimer.current = setTimeout(() => setAlertFlash(false), 4500)
+            }
+          } catch {}
+        })
         .on(RoomEvent.AudioPlaybackStatusChanged, () => {
           if (!cancelled && room) setAudioBlocked(!room.canPlaybackAudio)
         })
@@ -201,12 +222,25 @@ export default function VideoCall({
 
     return () => {
       cancelled = true
+      if (alertTimer.current) clearTimeout(alertTimer.current)
       if (room) {
         room.disconnect()
         roomRef.current = null
       }
     }
   }, [hostId, learnerId, retryKey])
+
+  const sendAlert = async () => {
+    const r = roomRef.current
+    if (!r || state !== 'connected') return
+    try {
+      const data = new TextEncoder().encode(JSON.stringify({ type: 'attention', ts: Date.now() }))
+      await r.localParticipant.publishData(data, { reliable: true })
+      playSoftAck()
+      setAlertSent(true)
+      setTimeout(() => setAlertSent(false), 1500)
+    } catch {}
+  }
 
   const toggleMic = async () => {
     const r = roomRef.current
@@ -259,7 +293,11 @@ export default function VideoCall({
   }
 
   return (
-    <div className="relative flex min-h-[360px] flex-col overflow-hidden rounded-3xl bg-slate-900 text-white shadow-lg sm:min-h-[440px]">
+    <div
+      className={`relative flex min-h-[360px] flex-col overflow-hidden rounded-3xl bg-slate-900 text-white shadow-lg transition sm:min-h-[440px] ${
+        alertFlash ? 'ring-4 ring-amber-400' : ''
+      }`}
+    >
       {/* الشريط العلوي */}
       <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950/60 px-4 py-2.5 text-xs">
         <div className="flex items-center gap-2">
@@ -287,6 +325,17 @@ export default function VideoCall({
 
       {/* مساحة الفيديو */}
       <div className="relative flex flex-1 items-center justify-center p-3">
+        {/* تنبيه مرئي قوي للطالب لما المدرس يدوس «نبّه الطالب» */}
+        {alertFlash && (
+          <button
+            type="button"
+            onClick={() => setAlertFlash(false)}
+            className="absolute inset-x-4 top-4 z-30 animate-bounce rounded-2xl border-2 border-amber-300 bg-amber-400 px-4 py-3 text-center text-base font-extrabold text-slate-950 shadow-2xl"
+          >
+            {t('liveAlertBanner')}
+          </button>
+        )}
+
         {state === 'error' ? (
           <div className="space-y-3 text-center">
             <div className="text-3xl">⚠️</div>
@@ -348,6 +397,20 @@ export default function VideoCall({
             className="grid h-11 w-11 place-items-center rounded-2xl bg-slate-700 text-lg text-white hover:bg-slate-600 active:scale-95"
           >
             🔄
+          </button>
+        )}
+
+        {canAlert && (
+          <button
+            type="button"
+            disabled={state !== 'connected'}
+            onClick={sendAlert}
+            className={`flex h-11 items-center gap-1.5 rounded-2xl px-4 text-sm font-extrabold transition active:scale-95 disabled:opacity-40 ${
+              alertSent ? 'bg-emerald-500 text-white' : 'bg-amber-400 text-slate-950 hover:bg-amber-300'
+            }`}
+          >
+            <span>🔔</span>
+            <span>{t(alertSent ? 'liveAlertSent' : 'liveAlertBtn')}</span>
           </button>
         )}
 

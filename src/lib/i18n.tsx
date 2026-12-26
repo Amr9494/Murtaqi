@@ -503,6 +503,9 @@ const DICT = {
   liveWithHost: ['أنت دلوقتي مع {name} للمراجعة', 'You are now with {name} for review'],
   liveEndedTitle: ['انتهت الحلقة — بارك الله فيك!', 'Session ended — well done!'],
   liveEndedDesc: ['تقدر ترجع لصفحتك تشوف درجاتك وواجب المرة الجاية.', 'You can head back to see your grades and next homework.'],
+  liveAlertBtn: ['نبّه الطالب', 'Alert student'],
+  liveAlertSent: ['اتنبّه ✓', 'Alerted ✓'],
+  liveAlertBanner: ['✋ لحظة من فضلك — الشيخ بينبّهك!', '✋ Pause — your teacher is signaling you!'],
   joinRoom: ['🎥 ادخل الحلقة', '🎥 Join session'],
   withAssistant: ['مع المساعد', 'with the assistant'],
   // ---- أونلاين والمساعدين ----

@@ -122,6 +122,7 @@ export function TeacherClassroom() {
           <div className="space-y-3">
             <VideoCall
               hostId={profile.id}
+              canAlert
               emptyLabel={waiting.length ? t('liveAdmitPrompt') : t('liveRoomEmpty')}
               banner={
                 currentStudent && (

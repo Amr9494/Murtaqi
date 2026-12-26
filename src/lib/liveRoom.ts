@@ -85,3 +85,46 @@ export function playChime() {
     osc.stop(ctx.currentTime + 0.36)
   } catch {}
 }
+
+/** صوت تنبيه واضح وملفت (نغمتين) لما المدرس يدوس زرار «نبّه الطالب» وقت الغلط */
+export function playAttentionBell() {
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+    const ctx = new AudioCtx()
+    const now = ctx.currentTime
+    ;[
+      { t: 0, f: 880 },
+      { t: 0.18, f: 1174.66 }
+    ].forEach(({ t, f }) => {
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.type = 'triangle'
+      osc.frequency.setValueAtTime(f, now + t)
+      gain.gain.setValueAtTime(0.001, now + t)
+      gain.gain.exponentialRampToValueAtTime(0.32, now + t + 0.02)
+      gain.gain.exponentialRampToValueAtTime(0.001, now + t + 0.45)
+      osc.connect(gain)
+      gain.connect(ctx.destination)
+      osc.start(now + t)
+      osc.stop(now + t + 0.46)
+    })
+  } catch {}
+}
+
+/** نقرة خفيفة للمدرس تأكد إن التنبيه اتبعت */
+export function playSoftAck() {
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+    const ctx = new AudioCtx()
+    const osc = ctx.createOscillator()
+    const gain = ctx.createGain()
+    osc.type = 'sine'
+    osc.frequency.setValueAtTime(740, ctx.currentTime)
+    gain.gain.setValueAtTime(0.06, ctx.currentTime)
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12)
+    osc.connect(gain)
+    gain.connect(ctx.destination)
+    osc.start()
+    osc.stop(ctx.currentTime + 0.13)
+  } catch {}
+}
