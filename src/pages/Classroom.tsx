@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
@@ -17,6 +17,30 @@ import LiveSession from '../components/LiveSession'
 import { HomeworkCard } from '../components/Homework'
 import { Btn, Card, Empty, Modal, Spinner, TopBar } from '../components/ui'
 
+const Mushaf = lazy(() => import('../components/Mushaf'))
+
+/** أي عطل في المصحف يفضل جواه، والمكالمة تكمّل عادي */
+class Guard extends Component<{ onClose: () => void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  render() {
+    return this.state.failed ? <MushafFailed onClose={this.props.onClose} /> : this.props.children
+  }
+}
+function MushafFailed({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n()
+  return (
+    <Card className="flex items-center gap-3 !p-3 text-sm font-semibold text-rose-700">
+      <span className="flex-1">{t('mushafError')}</span>
+      <Btn variant="soft" onClick={onClose}>
+        {t('close')}
+      </Btn>
+    </Card>
+  )
+}
+
 // ================= غرفة الحلقة للمدرس والمساعد (/teacher/live) =================
 export function TeacherClassroom() {
   const { t } = useI18n()
@@ -26,6 +50,7 @@ export function TeacherClassroom() {
   const [learners, setLearners] = useState<Learner[] | null>(null)
   const [connected, setConnected] = useState(false)
   const [chatWith, setChatWith] = useState<string | null>(null)
+  const [mushaf, setMushaf] = useState(false)
   const [roomsReady, setRoomsReady] = useState(true)
   const [allRooms, setRooms] = useState<RoomRow[]>([])
   const [grading, setGrading] = useState<Learner | null>(null)
@@ -159,10 +184,13 @@ export function TeacherClassroom() {
 
         {!roomsReady && <p className="rounded-2xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">{t('liveSqlSetup')}</p>}
 
-        <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
+        <div className={`grid gap-4 ${mushaf ? '' : 'lg:grid-cols-[1fr_340px]'}`}>
           {/* العمود الرئيسي: المكالمة */}
-          <div className="space-y-3">
+          <div className="min-w-0 space-y-3">
+            {/* المكالمة بتفضل في نفس مكانها في الشجرة، عشان فتح المصحف ما يقطعهاش */}
+            <div className={mushaf ? 'grid items-start gap-3 lg:grid-cols-2' : ''}>
             <VideoCall
+              compact={mushaf}
               hostId={profile.id}
               canAlert
               onPeers={onPeers}
@@ -176,7 +204,17 @@ export function TeacherClassroom() {
                 )
               }
               extraControls={
-                currentStudent && (
+                <>
+                  <button
+                    type="button"
+                    aria-pressed={mushaf}
+                    onClick={() => setMushaf(!mushaf)}
+                    className={`flex h-11 items-center gap-1.5 rounded-2xl px-3.5 text-sm font-extrabold active:scale-95 ${mushaf ? 'bg-white text-slate-900' : 'bg-emerald-600 text-white hover:bg-emerald-500'}`}
+                  >
+                    <span>📖</span>
+                    <span>{t('mushaf')}</span>
+                  </button>
+                {currentStudent && (
                   <>
                     <button
                       type="button"
@@ -200,10 +238,19 @@ export function TeacherClassroom() {
                       </button>
                     ))}
                   </>
-                )
+                )}
+                </>
               }
               onLeave={() => nav('/teacher')}
             />
+            {mushaf && (
+              <Guard onClose={() => setMushaf(false)}>
+                <Suspense fallback={<Spinner />}>
+                  <Mushaf learner={currentStudent} first={currentStudent && currentStudent.teacher_id !== profile.id ? 'review' : 'new'} onClose={() => setMushaf(false)} />
+                </Suspense>
+              </Guard>
+            )}
+            </div>
 
             {/* طلاب في غرفتك حالياً مع أزرار تحكم سريعة */}
             {inMyRoom.length > 0 && (

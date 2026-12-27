@@ -79,6 +79,7 @@ export default function VideoCall({
   extraControls,
   onPeers,
   onReady,
+  compact = false,
   onLeave
 }: {
   hostId: string
@@ -91,6 +92,8 @@ export default function VideoCall({
   /** مين متصل بالمكالمة فعلاً دلوقتي (identity) */
   onPeers?: (identities: string[]) => void
   onReady?: (connected: boolean) => void
+  /** على الموبايل: فيديو أصغر عشان المصحف يظهر تحته */
+  compact?: boolean
   onLeave?: () => void
 }) {
   const { t } = useI18n()
@@ -312,7 +315,7 @@ export default function VideoCall({
 
   return (
     <div
-      className={`relative flex min-h-[360px] flex-col overflow-hidden rounded-3xl bg-slate-900 text-white shadow-lg transition sm:min-h-[440px] ${
+      className={`relative flex flex-col overflow-hidden rounded-3xl bg-slate-900 text-white shadow-lg transition ${compact ? 'lg:min-h-[440px]' : 'min-h-[360px] sm:min-h-[440px]'} ${
         alertFlash ? 'ring-4 ring-amber-400' : ''
       }`}
     >
@@ -342,7 +345,7 @@ export default function VideoCall({
       )}
 
       {/* مساحة الفيديو */}
-      <div className="relative flex flex-1 items-center justify-center p-3">
+      <div className={`relative flex items-center justify-center p-3 ${compact ? 'h-48 lg:h-auto lg:flex-1' : 'flex-1'}`}>
         {/* تنبيه مرئي قوي للطالب لما المدرس يدوس «نبّه الطالب» */}
         {alertFlash && (
           <button
@@ -377,7 +380,7 @@ export default function VideoCall({
 
         {/* صورتك الصغيرة (PiP) */}
         {camOn && localVideo && (
-          <div className="absolute bottom-3 end-3 z-20 h-24 w-32 overflow-hidden rounded-2xl border-2 border-white/30 bg-slate-800 shadow-lg sm:h-28 sm:w-40">
+          <div className={`absolute bottom-3 end-3 z-20 overflow-hidden rounded-2xl border-2 border-white/30 bg-slate-800 shadow-lg ${compact ? 'h-16 w-20 lg:h-28 lg:w-40' : 'h-24 w-32 sm:h-28 sm:w-40'}`}>
             <video ref={localVideoRef} autoPlay playsInline muted className={`h-full w-full object-cover ${facing === 'user' ? 'scale-x-[-1]' : ''}`} />
           </div>
         )}

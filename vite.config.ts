@@ -28,7 +28,14 @@ export default defineConfig({
       workbox: {
         navigateFallback: '/index.html',
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globIgnores: ['quran/**'],
         runtimeCaching: [
+          {
+            // المصحف: السورة اللي اتفتحت مرة بتفضل على الجهاز
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/quran/'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'quran-v18', cacheableResponse: { statuses: [200] } }
+          },
           {
             urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\/.*/i,
             handler: 'CacheFirst',

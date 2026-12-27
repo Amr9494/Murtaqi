@@ -1,0 +1,6 @@
+نص المصحف (رواية حفص) والخط: مجمع الملك فهد لطباعة المصحف الشريف — KFGQPC HAFS Uthmanic Script, v18
+https://qurancomplex.gov.sa/en/techquran/dev/
+نسخة البيانات: https://github.com/thetruetruth/quran-data-kfgqpc (hafs/data/hafsData_v18.json)
+
+النص محفوظ كما هو من غير تعديل، ومقسوم ملف لكل سورة: [رقم الصفحة، نص الآية].
+الخط ملك المجمع، ومسموح باستخدامه وتوزيعه مجاناً بشرط عدم بيعه أو تعديله.

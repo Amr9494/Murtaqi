@@ -7,3 +7,10 @@ body { @apply bg-slate-50 font-sans text-slate-800 antialiased; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { scrollbar-width: none; }
 input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; }
+
+/* خط مصحف المدينة (مجمع الملك فهد). بينزل بس لما المدرس يفتح المصحف */
+@font-face {
+  font-family: 'KFGQPC Hafs';
+  src: url('/quran/hafs-v18.woff2') format('woff2');
+  font-display: block;
+}
