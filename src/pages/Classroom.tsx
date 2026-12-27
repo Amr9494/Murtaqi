@@ -5,7 +5,7 @@ import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
 import { useLearnerData } from '../lib/data'
 import { fetchAssistants, fetchMyTeachers, type Assistant } from '../lib/classroom'
-import { enterWaitingRoom, fetchLiveRooms, leaveLiveRoom, moveLearnerToRoom, playChime, type RoomRow } from '../lib/liveRoom'
+import { enterWaitingRoom, fetchLiveRooms, isStale, leaveLiveRoom, moveLearnerToRoom, playChime, type RoomRow } from '../lib/liveRoom'
 import type { Learner } from '../lib/types'
 import { learnerAvatar } from '../lib/age'
 import Avatar from '../components/Avatar'
@@ -23,10 +23,14 @@ export function TeacherClassroom() {
   const [learners, setLearners] = useState<Learner[] | null>(null)
   const [assistants, setAssistants] = useState<Assistant[]>([])
   const [roomsReady, setRoomsReady] = useState(true)
-  const [rooms, setRooms] = useState<RoomRow[]>([])
+  const [allRooms, setRooms] = useState<RoomRow[]>([])
   const [grading, setGrading] = useState<Learner | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const prevWaitingIds = useRef<Set<string> | null>(null)
+  /** الطلاب المتصلين بالمكالمة فعلاً، مش بس المدرس سمح لهم */
+  const [online, setOnline] = useState<Set<string>>(new Set())
+  const onlineRef = useRef(online)
+  onlineRef.current = online
 
   const loadBase = useCallback(async () => {
     if (!profile) return
@@ -77,14 +81,25 @@ export function TeacherClassroom() {
     }
   }, [learnerIds, refreshRooms])
 
+  const onPeers = (ids: string[]) => {
+    const next = new Set(ids.filter((x) => x.startsWith('l:')).map((x) => x.slice(2)))
+    if ([...next].some((x) => !onlineRef.current.has(x))) playChime()
+    setOnline(next)
+  }
+
   if (!profile || !learners) return <Spinner />
 
+  const rooms = allRooms.filter((r) => online.has(r.learner_id) || !isStale(r))
   const waiting = rooms.filter((r) => r.status === 'waiting')
   const inMyRoom = rooms.filter((r) => r.status === 'in_room' && r.host_id === profile.id)
   const withAssistants = rooms.filter((r) => r.status === 'in_room' && r.host_id !== profile.id)
   const activeIds = new Set(rooms.map((r) => r.learner_id))
   const idleLearners = learners.filter((l) => !activeIds.has(l.id))
-  const currentStudent = inMyRoom.length ? learnerMap.get(inMyRoom[0].learner_id) ?? null : null
+  const inCall = inMyRoom.filter((r) => online.has(r.learner_id))
+  const invited = inMyRoom.filter((r) => !online.has(r.learner_id))
+  const currentRow = inCall[0] ?? invited[0]
+  const currentStudent = currentRow ? learnerMap.get(currentRow.learner_id) ?? null : null
+  const invitedNames = invited.map((r) => learnerMap.get(r.learner_id)?.name).filter(Boolean).join('، ')
 
   const admit = async (learnerId: string, hostId: string) => {
     setBusyId(learnerId)
@@ -111,7 +126,7 @@ export function TeacherClassroom() {
           </button>
           <div className="flex items-center gap-2 text-xs font-bold text-slate-600">
             <span className="rounded-full bg-amber-100 px-2.5 py-1 text-amber-900">⏳ {t('liveWaiting')}: {waiting.length}</span>
-            <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-emerald-900">🎙️ {t('liveInRoom')}: {inMyRoom.length}</span>
+            <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-emerald-900">🎙️ {t('liveInRoom')}: {inCall.length}</span>
           </div>
         </div>
 
@@ -123,11 +138,12 @@ export function TeacherClassroom() {
             <VideoCall
               hostId={profile.id}
               canAlert
-              emptyLabel={waiting.length ? t('liveAdmitPrompt') : t('liveRoomEmpty')}
+              onPeers={onPeers}
+              emptyLabel={invitedNames ? t('liveInvited', { name: invitedNames }) : waiting.length ? t('liveAdmitPrompt') : t('liveRoomEmpty')}
               banner={
                 currentStudent && (
-                  <span className="rounded-full bg-indigo-500/30 px-2.5 py-0.5 font-bold text-indigo-100">
-                    👤 {currentStudent.name}
+                  <span className={`rounded-full px-2.5 py-0.5 font-bold ${inCall.length ? 'bg-indigo-500/30 text-indigo-100' : 'bg-amber-400/25 text-amber-100'}`}>
+                    {inCall.length ? `👤 ${currentStudent.name}` : `⏳ ${t('liveInvited', { name: currentStudent.name })}`}
                   </span>
                 )
               }
@@ -163,14 +179,18 @@ export function TeacherClassroom() {
             {/* طلاب في غرفتك حالياً مع أزرار تحكم سريعة */}
             {inMyRoom.length > 0 && (
               <Card className="space-y-2 !p-3">
-                <div className="text-xs font-extrabold text-emerald-700">🎙️ {t('liveInMyRoom')}</div>
+                {inCall.length > 0 && <div className="text-xs font-extrabold text-emerald-700">🎙️ {t('liveInMyRoom')}</div>}
                 {inMyRoom.map((r) => {
                   const l = learnerMap.get(r.learner_id)
                   if (!l) return null
+                  const here = online.has(l.id)
                   return (
-                    <div key={l.id} className="flex flex-wrap items-center gap-2 rounded-2xl bg-emerald-50/70 p-2.5">
+                    <div key={l.id} data-room={l.id} className={`flex flex-wrap items-center gap-2 rounded-2xl p-2.5 ${here ? 'bg-emerald-50/70' : 'bg-amber-50'}`}>
                       <Avatar id={learnerAvatar(l)} size={38} />
-                      <div className="min-w-0 flex-1 font-extrabold">{l.name}</div>
+                      <div className="min-w-0 flex-1">
+                        <div className="font-extrabold">{l.name}</div>
+                        <div className={`text-xs font-semibold ${here ? 'text-emerald-700' : 'text-amber-800'}`}>{here ? `🟢 ${t('liveHere')}` : `⏳ ${t('liveNotHere')}`}</div>
+                      </div>
                       <Btn variant="soft" className="!px-3 !py-1.5 text-xs" onClick={() => setGrading(l)}>
                         📝 {t('liveGradeNow')}
                       </Btn>
@@ -180,7 +200,7 @@ export function TeacherClassroom() {
                         </Btn>
                       ))}
                       <Btn variant="danger" className="!px-3 !py-1.5 text-xs" disabled={busyId === l.id} onClick={() => endWith(l.id)}>
-                        {t('liveEndForStudent')}
+                        {t(here ? 'liveEndForStudent' : 'liveCancelInvite')}
                       </Btn>
                     </div>
                   )
@@ -265,7 +285,7 @@ export function TeacherClassroom() {
                       <Avatar id={learnerAvatar(l)} size={32} />
                       <span className="min-w-0 flex-1 truncate text-sm font-bold">{l.name}</span>
                       <Btn variant="soft" className="!px-2.5 !py-1 text-xs" disabled={busyId === l.id} onClick={() => admit(l.id, profile.id)}>
-                        ▶ {t('liveAdmitMe')}
+                        📞 {t('liveInvite')}
                       </Btn>
                     </div>
                   ))}
@@ -324,7 +344,7 @@ export function StudentClassroom() {
     ;(async () => {
       const res = await fetchLiveRooms([l.id])
       if (!res.ready) return setSetupErr(true)
-      const existing = res.rows[0]
+      const existing = res.rows[0] && !isStale(res.rows[0]) ? res.rows[0] : null
       if (existing) {
         setRoom(existing)
         if (existing.status === 'in_room') setJoinedOnce(true)

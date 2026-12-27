@@ -77,6 +77,7 @@ export default function VideoCall({
   banner,
   canAlert = false,
   extraControls,
+  onPeers,
   onLeave
 }: {
   hostId: string
@@ -86,6 +87,8 @@ export default function VideoCall({
   /** زرار «نبّه الطالب» للمدرس/المساعد: يبعت صوت وتنبيه مرئي فوري للطالب */
   canAlert?: boolean
   extraControls?: ReactNode
+  /** مين متصل بالمكالمة فعلاً دلوقتي (identity) */
+  onPeers?: (identities: string[]) => void
   onLeave?: () => void
 }) {
   const { t } = useI18n()
@@ -104,6 +107,13 @@ export default function VideoCall({
   const [retryKey, setRetryKey] = useState(0)
   const [alertFlash, setAlertFlash] = useState(false)
   const [alertSent, setAlertSent] = useState(false)
+
+  const onPeersRef = useRef(onPeers)
+  onPeersRef.current = onPeers
+  const peerIds = state === 'connected' ? peers.map((p) => p.identity).sort().join() : ''
+  useEffect(() => {
+    onPeersRef.current?.(peerIds ? peerIds.split(',') : [])
+  }, [peerIds])
 
   const syncPeers = (room: Room) => {
     const next: PeerView[] = []
@@ -345,7 +355,7 @@ export default function VideoCall({
             </Btn>
           </div>
         ) : peers.length === 0 ? (
-          <div className="space-y-2 py-12 text-center text-slate-300">
+          <div className="space-y-2 self-start px-3 pt-1 text-center text-slate-300 sm:self-center sm:py-12">
             <div className="text-4xl">🎥</div>
             <div className="text-sm font-bold">{state === 'connecting' ? t('liveConnecting') : emptyLabel}</div>
           </div>

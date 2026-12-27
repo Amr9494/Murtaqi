@@ -9,6 +9,9 @@ export interface RoomRow {
   updated_at: string
 }
 
+/** صف قديم من حلقة سابقة (الطالب قفل الصفحة من غير «إنهاء») ما يتحسبش دخول */
+export const isStale = (r: RoomRow) => Date.now() - new Date(r.updated_at).getTime() > 3 * 3600_000
+
 /** قراءة حالة الغرف لمجموعة طلاب */
 export async function fetchLiveRooms(learnerIds: string[]): Promise<{ ready: boolean; rows: RoomRow[] }> {
   if (!learnerIds.length) return { ready: true, rows: [] }
