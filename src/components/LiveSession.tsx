@@ -8,7 +8,7 @@ import { assign, type Kind } from '../lib/homework'
 import { KINDS, PASS, localDay, ms, nextNew, planItems, planNote, wholeSurah, type Item } from '../lib/book'
 import { useLearnerData } from '../lib/data'
 import type { Learner, Session, TajweedLesson } from '../lib/types'
-import { fetchTajweedExtras, NO_TAJWEED_EXTRAS, savePlan, setTajweedCheck, setTajweedHomework, type SessionPlan, type TajweedExtras } from '../lib/classroom'
+import { fetchTajweedExtras, freshAssigned, NO_TAJWEED_EXTRAS, savePlan, setTajweedCheck, setTajweedHomework, type SessionPlan, type TajweedExtras } from '../lib/classroom'
 import { isGrown } from '../lib/age'
 import { AssignForm, Book, KIND_STYLE, itemLabel } from './Book'
 import SurahGrid from './SurahGrid'
@@ -224,7 +224,7 @@ function Live({ learner, initialTab, d, onDone }: { learner: Learner; initialTab
   const saveTj = async () => {
     setBusy(true)
     setErr(null)
-    const assigned = { ...cur.assigned, tajweed: tjLessons.filter((l) => tjPicked.has(l.id)).map(tjTitle) }
+    const assigned = { ...(await freshAssigned(learner.id, startedAt, cur.assigned)), tajweed: tjLessons.filter((l) => tjPicked.has(l.id)).map(tjTitle) }
     const error = (await setTajweedHomework(learner.id, [...tjPicked], null, due || null)) || (await savePlan(learner.id, startedAt, assigned))
     setBusy(false)
     if (error) return setErr(t('notSaved'))
@@ -255,7 +255,7 @@ function Live({ learner, initialTab, d, onDone }: { learner: Learner; initialTab
       if (sticker) await once('sticker', () => giveSticker(learner.id, sticker, d.rewards.wish))
       if (tj.ready && apptDate && apptTime)
         await once('appt', async () => (await supabase.from('appointments').insert({ learner_id: learner.id, starts_at: new Date(`${apptDate}T${apptTime}:00`).toISOString(), minutes: apptMin, kind: 'mixed', note: null })).error)
-      if (ready && plans.some((p) => isNow(p.started_at))) await once('done', () => savePlan(learner.id, startedAt, { ...cur.assigned, done: true }))
+      if (ready && plans.some((p) => isNow(p.started_at))) await once('done', async () => savePlan(learner.id, startedAt, { ...(await freshAssigned(learner.id, startedAt, cur.assigned)), done: true }))
       onDone()
     } catch {
       setErr(t('notSaved'))

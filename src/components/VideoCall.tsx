@@ -78,6 +78,7 @@ export default function VideoCall({
   canAlert = false,
   extraControls,
   onPeers,
+  onReady,
   onLeave
 }: {
   hostId: string
@@ -89,6 +90,7 @@ export default function VideoCall({
   extraControls?: ReactNode
   /** مين متصل بالمكالمة فعلاً دلوقتي (identity) */
   onPeers?: (identities: string[]) => void
+  onReady?: (connected: boolean) => void
   onLeave?: () => void
 }) {
   const { t } = useI18n()
@@ -110,6 +112,12 @@ export default function VideoCall({
 
   const onPeersRef = useRef(onPeers)
   onPeersRef.current = onPeers
+  const onReadyRef = useRef(onReady)
+  onReadyRef.current = onReady
+  const connected = state === 'connected'
+  useEffect(() => {
+    onReadyRef.current?.(connected)
+  }, [connected])
   const peerIds = state === 'connected' ? peers.map((p) => p.identity).sort().join() : ''
   useEffect(() => {
     onPeersRef.current?.(peerIds ? peerIds.split(',') : [])

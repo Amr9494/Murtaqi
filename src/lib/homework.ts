@@ -1,7 +1,7 @@
 import { supabase } from './supabase'
 import { surah, surahName } from './quran'
 import { isWhole, withRanges, type Item } from './book'
-import { ensureDayAppointment, fetchPlans, savePlan, type SessionPlan } from './classroom'
+import { ensureDayAppointment, fetchPlans, freshAssigned, savePlan, type SessionPlan } from './classroom'
 import type { Session } from './types'
 
 export type Kind = 'new' | 'review'
@@ -85,7 +85,8 @@ export async function assign(
   if (hw.error) return { error: hw.error, plan }
   await supabase.from('homework_ticks').delete().eq('learner_id', learnerId).eq('kind', kind)
   const all = [...heard, ...items]
-  const assigned: SessionPlan['assigned'] = { ...plan.assigned, [kind]: all.map((i) => i.s), notes: { ...plan.assigned.notes, [kind]: note } }
+  const base = plansReady ? await freshAssigned(learnerId, plan.started_at, plan.assigned) : plan.assigned
+  const assigned: SessionPlan['assigned'] = { ...base, [kind]: all.map((i) => i.s), notes: { ...base.notes, [kind]: note } }
   if (kind === 'new') assigned.ranges = Object.fromEntries(all.map((i) => [i.s, [i.from, i.to]]))
   const next = { ...plan, assigned }
   if (items.length && due) await ensureDayAppointment(learnerId, due, kind)

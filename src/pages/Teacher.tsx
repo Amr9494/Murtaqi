@@ -25,6 +25,8 @@ import { isDemo } from '../lib/demo'
 import TeacherCode from '../components/TeacherCode'
 import PasswordResetButton from '../components/PasswordReset'
 import LiveSession from '../components/LiveSession'
+import TeamChat from '../components/TeamChat'
+import { useTeam } from '../lib/team'
 import { Book, EditHomework } from '../components/Book'
 import { TeacherCalendar } from '../components/Calendar'
 import { OnlinePanel, RoomToggle } from '../components/OnlineRooms'
@@ -46,6 +48,9 @@ export function TeacherHome() {
   const [assistReady, setAssistReady] = useState(false)
   const [assisting, setAssisting] = useState<Assistant[]>([])
   const [rooms, setRooms] = useState<Record<string, string>>({})
+
+  const team = useTeam(profile?.id)
+  const [chatWith, setChatWith] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     if (!profile) return
@@ -233,6 +238,7 @@ export function TeacherHome() {
           </>
         )}
       </main>
+      {profile && <TeamChat team={team} meId={profile.id} openWith={chatWith} onOpen={setChatWith} />}
       <Modal open={!!recordFor} onClose={() => { setRecordFor(null); load() }} title={`${t('lsStart')} · ${recordFor?.name ?? ''}`}>
         {recordFor && (
           <LiveSession

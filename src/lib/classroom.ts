@@ -244,6 +244,12 @@ export async function fetchPlans(learnerId: string): Promise<{ ready: boolean; l
   return { ready: !error, list: (data as SessionPlan[]) ?? [] }
 }
 
+/** المدرس والمساعد ممكن يكتبوا في نفس الحلقة: نبني على آخر نسخة محفوظة مش على اللي كانت مفتوحة عندنا */
+export async function freshAssigned(learnerId: string, startedAt: string, fallback: SessionPlan['assigned']) {
+  const { data } = await supabase.from('session_plans').select('assigned').eq('learner_id', learnerId).eq('started_at', startedAt).maybeSingle()
+  return (data as { assigned: SessionPlan['assigned'] } | null)?.assigned ?? fallback
+}
+
 export async function savePlan(learnerId: string, startedAt: string, assigned: SessionPlan['assigned']) {
   return (await supabase.from('session_plans').upsert({ learner_id: learnerId, started_at: startedAt, assigned })).error
 }
