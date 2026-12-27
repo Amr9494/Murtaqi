@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import { useI18n } from '../lib/i18n'
+import { APP_NAME, useI18n, type Lang, localeOf } from '../lib/i18n'
 import type { Learner } from '../lib/types'
 import { downloadIcs, fetchAppointments, fetchNextAppointment, isTimeTbd, stripTbd, type Appointment } from '../lib/classroom'
 import { Btn, Card, Empty, Field, Modal, Spinner } from './ui'
@@ -13,26 +13,26 @@ const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), 
 const localDateStr = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const localTimeStr = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 
-/** بداية الأسبوع: السبت للعربي، والأحد للإنجليزي */
-function startOfWeek(d: Date, lang: 'ar' | 'en') {
+/** بداية الأسبوع: السبت للعربي، والأحد للإنجليزي، والاتنين للفنلندي */
+function startOfWeek(d: Date, lang: Lang) {
   const s = startOfDay(d)
-  const weekStartDow = lang === 'ar' ? 6 : 0 // 6 = Saturday, 0 = Sunday
+  const weekStartDow = { ar: 6, en: 0, fi: 1 }[lang]
   const diff = (s.getDay() - weekStartDow + 7) % 7
   return addDays(s, -diff)
 }
 
-function formatTime(iso: string, lang: 'ar' | 'en') {
-  return new Date(iso).toLocaleTimeString(lang === 'ar' ? 'ar-EG' : 'en-US', { hour: 'numeric', minute: '2-digit' })
+function formatTime(iso: string, lang: Lang) {
+  return new Date(iso).toLocaleTimeString(localeOf(lang, 'en-US'), { hour: 'numeric', minute: '2-digit' })
 }
-function formatEndTime(iso: string, minutes: number, lang: 'ar' | 'en') {
+function formatEndTime(iso: string, minutes: number, lang: Lang) {
   const end = new Date(new Date(iso).getTime() + minutes * 60_000)
-  return end.toLocaleTimeString(lang === 'ar' ? 'ar-EG' : 'en-US', { hour: 'numeric', minute: '2-digit' })
+  return end.toLocaleTimeString(localeOf(lang, 'en-US'), { hour: 'numeric', minute: '2-digit' })
 }
-function formatDayLabel(d: Date, lang: 'ar' | 'en', todayStr: string, tmrStr: string, tToday: string, tTmr: string) {
+function formatDayLabel(d: Date, lang: Lang, todayStr: string, tmrStr: string, tToday: string, tTmr: string) {
   const s = localDateStr(d)
   if (s === todayStr) return tToday
   if (s === tmrStr) return tTmr
-  return d.toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-US', { weekday: 'short', day: 'numeric', month: 'short' })
+  return d.toLocaleDateString(localeOf(lang, 'en-US'), { weekday: 'short', day: 'numeric', month: 'short' })
 }
 
 const KIND_ICON: Record<Appointment['kind'], string> = { mixed: '📖', new: '🌱', review: '🔁', tajweed: '🎧' }
@@ -226,11 +226,11 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
   // أسماء أيام الأسبوع حسب البداية
   const weekDaysHeader = Array.from({ length: 7 }, (_, i) => {
     const d = addDays(startOfWeek(today, lang), i)
-    return d.toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-US', { weekday: 'short' })
+    return d.toLocaleDateString(localeOf(lang, 'en-US'), { weekday: 'short' })
   })
 
   // عنوان الفترة الحالية
-  const locale = lang === 'ar' ? 'ar-EG' : 'en-US'
+  const locale = localeOf(lang, 'en-US')
   const periodTitle =
     mode === 'month'
       ? cursor.toLocaleDateString(locale, { month: 'long', year: 'numeric' })
@@ -508,7 +508,7 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
                   <div className="relative bg-slate-50/50">
                     {hours.map((h) => (
                       <div key={h} style={{ height: HOUR_H }} className="border-b border-slate-100 px-1.5 pt-1 text-end text-[10px] font-bold text-slate-400" dir="ltr">
-                        {h === 12 ? '12 PM' : h > 12 ? `${h - 12} PM` : `${h || 12} AM`}
+                        {lang === 'fi' ? `${h}.00` : h === 12 ? '12 PM' : h > 12 ? `${h - 12} PM` : `${h || 12} AM`}
                       </div>
                     ))}
                   </div>
@@ -723,7 +723,7 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
                       disabled={busy}
                       onClick={() => {
                         const studentName = learnerMap.get(editing.learner_id)?.name ?? ''
-                        downloadIcs(`${lang === 'ar' ? 'حلقة' : 'Session'} ${studentName}`, editing.starts_at, editing.minutes, stripTbd(editing.note) || null)
+                        downloadIcs(`${t('kindMixed')} ${studentName}`, editing.starts_at, editing.minutes, stripTbd(editing.note) || null)
                       }}
                     >
                       {t('calExport')}
@@ -796,7 +796,7 @@ export function NextSessionCard({ learnerId, teacherId }: { learnerId: string; t
         {appt && !tbd && (
           <button
             type="button"
-            onClick={() => downloadIcs(lang === 'ar' ? 'حلقة القرآن · مُرْتَقٍ' : 'Quran Session · Murtaqi', appt.starts_at, appt.minutes, cleanNote || null)}
+            onClick={() => downloadIcs(`${t('kindMixed')} · ${APP_NAME[lang]}`, appt.starts_at, appt.minutes, cleanNote || null)}
             className="rounded-2xl bg-white px-3 py-2 text-xs font-extrabold text-indigo-700 shadow-sm ring-1 ring-indigo-200 active:scale-95"
           >
             {t('calExport')}

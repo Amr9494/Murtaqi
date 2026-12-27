@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { supabase } from '../lib/supabase'
 import { SURAHS, surah, surahName } from '../lib/quran'
-import { useI18n, type TKey } from '../lib/i18n'
+import { useI18n, type TKey, listSep } from '../lib/i18n'
 import { useAuth } from '../lib/auth'
 import type { Learner, Note, Session, SurahStatus } from '../lib/types'
 import { localDay } from '../lib/book'
@@ -276,7 +276,7 @@ export function SessionForm({
               >
                 {[...SURAHS].reverse().map((s) => (
                   <option key={s.n} value={s.n}>
-                    {s.n}. {lang === 'ar' ? s.ar : s.en} ({s.ayahs})
+                    {s.n}. {surahName(s.n, lang)} ({s.ayahs})
                   </option>
                 ))}
               </select>
@@ -488,9 +488,9 @@ export function SessionList(p: { sessions: Session[]; plans?: SessionPlan[]; onE
     if (!plan) return null
     const a = plan.assigned
     const parts: string[] = []
-    if (a.new?.length) parts.push(`🌱 ${a.new.map((n) => surahName(n, lang) + (a.ranges?.[n] ? ` (${a.ranges[n].join('–')})` : '')).join(lang === 'ar' ? '، ' : ', ')}`)
-    if (a.review?.length) parts.push(`🔁 ${a.review.map((n) => surahName(n, lang)).join(lang === 'ar' ? '، ' : ', ')}`)
-    if (a.tajweed?.length) parts.push(`🎧 ${a.tajweed.join(lang === 'ar' ? '، ' : ', ')}`)
+    if (a.new?.length) parts.push(`🌱 ${a.new.map((n) => surahName(n, lang) + (a.ranges?.[n] ? ` (${a.ranges[n].join('–')})` : '')).join(listSep(lang))}`)
+    if (a.review?.length) parts.push(`🔁 ${a.review.map((n) => surahName(n, lang)).join(listSep(lang))}`)
+    if (a.tajweed?.length) parts.push(`🎧 ${a.tajweed.join(listSep(lang))}`)
     if (!parts.length) return null
     return (
       <div className="mt-2 rounded-xl bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-900">
@@ -523,7 +523,7 @@ export function SessionList(p: { sessions: Session[]; plans?: SessionPlan[]; onE
                     {g[0].kind === 'new' ? t('newHifz') : t('review')} · {t('surahsN', { n: g.length })} <span className="text-slate-400">▾</span>
                   </div>
                   <div className="truncate text-xs text-slate-500">
-                    {formatDate(g[0].session_date, lang)} · {g.map((s) => surahName(s.surah, lang)).join(lang === 'ar' ? '، ' : ', ')}
+                    {formatDate(g[0].session_date, lang)} · {g.map((s) => surahName(s.surah, lang)).join(listSep(lang))}
                   </div>
                   {slips > 0 && (
                     <div className="text-xs text-rose-500">

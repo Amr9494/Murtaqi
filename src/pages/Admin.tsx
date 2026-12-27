@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { useI18n } from '../lib/i18n'
+import { useI18n, lessonTitle } from '../lib/i18n'
 import type { Learner, Profile, TajweedLesson, TajweedQuestion } from '../lib/types'
 import { lessonAudio, lessonVerses } from '../lib/tuhfa'
 import { learnerAvatar } from '../lib/age'
@@ -324,7 +324,7 @@ function TajweedEditor() {
           <Card key={l.id}>
             <div className="flex items-center gap-2">
               <span className="grid h-8 w-8 place-items-center rounded-full bg-emerald-100 font-bold text-emerald-700">{l.position}</span>
-              <b className="flex-1">{lang === 'ar' ? l.title_ar : l.title_en}</b>
+              <b className="flex-1">{lessonTitle(l, lang)}</b>
               <span className="text-xs text-slate-500">
                 {lessonAudio(l) ? '🔊 ' : ''}
                 {lessonVerses(l).length} {t('verses')} · {qs.length} {t('questions')}

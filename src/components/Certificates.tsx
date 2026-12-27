@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { APP_NAME, useI18n, type Lang } from '../lib/i18n'
+import { APP_NAME, useI18n, type Lang, localeOf } from '../lib/i18n'
 import { surahName } from '../lib/quran'
 import type { Cert } from '../lib/certificates'
 import type { Learner } from '../lib/types'
@@ -13,13 +13,15 @@ const H = 1130
 
 export const certTitle = (c: Cert, lang: Lang) =>
   c.kind === 'surah'
-    ? (lang === 'ar' ? 'سورة ' : 'Surah ') + surahName(c.n, lang)
+    ? { ar: 'سورة ', en: 'Surah ', fi: 'Suura ' }[lang] + surahName(c.n, lang)
     : lang === 'ar'
       ? c.n === 30 ? 'جزء عمّ كاملاً' : `الجزء ${c.n} كاملاً`
-      : `the whole of Juz ${c.n}`
+      : lang === 'fi'
+        ? `koko juz ${c.n}`
+        : `the whole of Juz ${c.n}`
 
 const longDate = (d: string, lang: Lang) =>
-  new Date(d + 'T00:00:00').toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+  new Date(d + 'T00:00:00').toLocaleDateString(localeOf(lang), { day: 'numeric', month: 'long', year: 'numeric' })
 
 /** نجمة ثمانية */
 function star8(g: CanvasRenderingContext2D, x: number, y: number, r: number) {
@@ -43,6 +45,7 @@ interface Spec {
 function draw(canvas: HTMLCanvasElement, { cert, name, teacher, lang, avatar }: Spec) {
   const g = canvas.getContext('2d')!
   const ar = lang === 'ar'
+  const L = (a: string, e: string, f: string) => ({ ar: a, en: e, fi: f })[lang]
   const big = cert.kind === 'juz'
   const c = big
     ? { ink: '#fff7e0', soft: '#ddd6fe', main: '#fbbf24', line: '#fbbf24', edge: '#1e1b4b' }
@@ -101,8 +104,8 @@ function draw(canvas: HTMLCanvasElement, { cert, name, teacher, lang, avatar }: 
   }
 
   text(big ? '👑' : '🌟', 178, 84, c.main)
-  text(ar ? (big ? 'شهادة إنجاز كبير' : 'شهادة تقدير') : big ? 'Grand Achievement' : 'Certificate', 288, big ? 100 : 94, c.main, 800)
-  text(ar ? 'مبارك! تُهدى هذه الشهادة إلى' : 'Congratulations! Proudly presented to', 372, 42, c.soft, 600)
+  text(big ? L('شهادة إنجاز كبير', 'Grand Achievement', 'Suuri saavutus') : L('شهادة تقدير', 'Certificate', 'Kunniakirja'), 288, big ? 100 : 94, c.main, 800)
+  text(L('مبارك! تُهدى هذه الشهادة إلى', 'Congratulations! Proudly presented to', 'Onnittelut! Tämän kunniakirjan saa'), 372, 42, c.soft, 600)
   const w = Math.max(420, text(name, 512, 124, c.ink, 800))
   g.strokeStyle = c.line
   g.lineWidth = 4
@@ -113,9 +116,9 @@ function draw(canvas: HTMLCanvasElement, { cert, name, teacher, lang, avatar }: 
   star8(g, W / 2, 556, 14)
   g.fillStyle = c.line
   g.fill()
-  text(ar ? 'لإتمام حفظ' : 'for memorizing', 632, 44, c.soft, 600)
+  text(L('لإتمام حفظ', 'for memorizing', 'Ulkoa opittu osuus:'), 632, 44, c.soft, 600)
   text(certTitle(cert, lang), 742, big ? 104 : 96, c.main, 800)
-  text(ar ? '«اقرأ وارتقِ ورتّل»' : '“Read, rise and recite”', 822, 48, c.ink, 400, 'Amiri')
+  text(L('«اقرأ وارتقِ ورتّل»', '“Read, rise and recite”', '”Lue, kohoa ja resitoi”'), 822, 48, c.ink, 400, 'Amiri')
 
   // تحت: التاريخ، الشخصية، المدرس
   const side = (x: number, label: string, value: string) => {
@@ -128,8 +131,8 @@ function draw(canvas: HTMLCanvasElement, { cert, name, teacher, lang, avatar }: 
     g.stroke()
     text(label, 1026, 32, c.soft, 600, undefined, 400, x)
   }
-  side(ar ? W - 370 : 370, ar ? 'التاريخ' : 'Date', longDate(cert.date, lang))
-  if (teacher) side(ar ? 370 : W - 370, ar ? 'المدرس' : 'Teacher', teacher)
+  side(ar ? W - 370 : 370, L('التاريخ', 'Date', 'Päivämäärä'), longDate(cert.date, lang))
+  if (teacher) side(ar ? 370 : W - 370, L('المدرس', 'Teacher', 'Opettaja'), teacher)
   star8(g, W / 2, 932, 86)
   g.fillStyle = c.line
   g.fill()

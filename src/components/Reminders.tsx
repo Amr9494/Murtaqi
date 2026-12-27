@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth, isTeacherish } from '../lib/auth'
-import { useI18n } from '../lib/i18n'
+import { APP_NAME, useI18n, localeOf } from '../lib/i18n'
 import { downloadIcs, fetchAppointments, fetchMyTeachers, isTimeTbd, stripTbd, type Appointment } from '../lib/classroom'
 
 const SEEN_KEY = 'murtaqi.seenAppts'
@@ -84,7 +84,7 @@ export function Reminders() {
     if (!ready) return
 
     const confirmed = list.filter((a) => !isTimeTbd(a))
-    const locale = lang === 'ar' ? 'ar-EG' : 'en-US'
+    const locale = localeOf(lang, 'en-US')
     const found: AlertItem[] = []
 
     // 1) تنبيه لولي الأمر عند تحديد أو تعديل ميعاد جديد
@@ -101,7 +101,7 @@ export function Reminders() {
             const text = t('notifNewTime', { name, when })
             const key = `new:${a.id}:${a.starts_at}`
             found.push({ key, kind: 'new', text, appt: a, studentName: name })
-            pushBrowserNotification(lang === 'ar' ? 'مُرْتَقٍ' : 'Murtaqi', text, key)
+            pushBrowserNotification(APP_NAME[lang], text, key)
           }
         }
       }
@@ -121,7 +121,7 @@ export function Reminders() {
           const time = new Date(a.starts_at).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })
           const text = t('notifReminder', { m: mins, name, time })
           found.push({ key: `rem:${rKey}`, kind: 'reminder', text, appt: a, studentName: name })
-          pushBrowserNotification(lang === 'ar' ? 'تذكير بالحلقة · مُرْتَقٍ' : 'Session Reminder · Murtaqi', text, `rem:${rKey}`)
+          pushBrowserNotification(`${t('calNext')} · ${APP_NAME[lang]}`, text, `rem:${rKey}`)
           reminded[rKey] = now
           remindedChanged = true
         }
@@ -166,7 +166,7 @@ export function Reminders() {
           <div className="min-w-0 flex-1 text-sm font-extrabold">{al.text}</div>
           <button
             type="button"
-            onClick={() => downloadIcs(`${lang === 'ar' ? 'حلقة' : 'Session'} ${al.studentName}`, al.appt.starts_at, al.appt.minutes, stripTbd(al.appt.note) || null)}
+            onClick={() => downloadIcs(`${t('kindMixed')} ${al.studentName}`, al.appt.starts_at, al.appt.minutes, stripTbd(al.appt.note) || null)}
             className="rounded-xl bg-white px-2.5 py-1 text-xs font-bold text-indigo-700 shadow-sm ring-1 ring-indigo-200"
           >
             {t('calExport')}

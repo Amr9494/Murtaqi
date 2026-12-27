@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import { useI18n } from '../lib/i18n'
+import { useI18n, lessonSummary, lessonTitle, quizText } from '../lib/i18n'
 import type { TajweedLesson, TajweedProgress, TajweedQuestion } from '../lib/types'
 import { lessonAudio, lessonVerses } from '../lib/tuhfa'
 import { GrownContext, useGrown } from '../lib/age'
@@ -52,7 +52,7 @@ export default function TajweedJourney({ learnerId }: { learnerId: string }) {
     <div className="space-y-3">
       <div className="rounded-3xl bg-gradient-to-l from-teal-600 to-emerald-500 p-4 text-white">
         <div className="text-2xl font-extrabold">📜 {t('tuhfa')}</div>
-        <div className="text-sm opacity-90">{lang === 'ar' ? 'احفظ الأبيات وكمّل الرحلة، والأسئلة اختيارية!' : 'Memorize the verses to continue — questions are optional!'}</div>
+        <div className="text-sm opacity-90">{{ ar: 'احفظ الأبيات وكمّل الرحلة، والأسئلة اختيارية!', en: 'Memorize the verses to continue — questions are optional!', fi: 'Opettele säkeet, niin matka jatkuu. Kysymykset ovat valinnaisia!' }[lang]}</div>
       </div>
       {extras.homework.length > 0 && (
         <section className="space-y-2 rounded-3xl border-2 border-teal-200 bg-teal-50 p-4">
@@ -72,7 +72,7 @@ export default function TajweedJourney({ learnerId }: { learnerId: string }) {
                   }`}
                 >
                   {pr?.verses_done ? '✓ ' : '🎧 '}
-                  {lang === 'ar' ? les.title_ar : les.title_en}
+                  {lessonTitle(les, lang)}
                 </button>
               )
             })}
@@ -111,7 +111,7 @@ export default function TajweedJourney({ learnerId }: { learnerId: string }) {
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5 font-bold">
-                  <span>{lang === 'ar' ? les.title_ar : les.title_en}</span>
+                  <span>{lessonTitle(les, lang)}</span>
                   {isHw && <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[11px] text-teal-800">📌 {t('tjHw')}</span>}
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
@@ -179,9 +179,9 @@ function Lesson() {
           <button onClick={() => nav(`/kid/${id}`)} className="rounded-full bg-black/15 px-3 py-1 text-sm font-bold">
             ↩ {t('back')}
           </button>
-          <h1 className="mt-3 text-3xl font-extrabold">{lang === 'ar' ? lesson.title_ar : lesson.title_en}</h1>
-          {(lang === 'ar' ? lesson.summary_ar : lesson.summary_en) && (
-            <p className="mt-2 leading-7 opacity-95">{lang === 'ar' ? lesson.summary_ar : lesson.summary_en}</p>
+          <h1 className="mt-3 text-3xl font-extrabold">{lessonTitle(lesson, lang)}</h1>
+          {(lessonSummary(lesson, lang)) && (
+            <p className="mt-2 leading-7 opacity-95">{lessonSummary(lesson, lang)}</p>
           )}
         </div>
       </header>
@@ -257,7 +257,7 @@ function Lesson() {
 }
 
 function Quiz({ qs, onFinish, onExit }: { qs: TajweedQuestion[]; onFinish: (pct: number) => void; onExit: () => void }) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const [order, setOrder] = useState(() => [...qs].sort(() => Math.random() - 0.5))
   const [i, setI] = useState(0)
   const [picked, setPicked] = useState<number | null>(null)
@@ -345,15 +345,15 @@ function Quiz({ qs, onFinish, onExit }: { qs: TajweedQuestion[]; onFinish: (pct:
           const state = picked == null ? '' : ci === q.answer ? 'bg-emerald-500 text-white' : ci === picked ? 'bg-rose-500 text-white' : 'opacity-50'
           return (
             <button key={ci} onClick={() => pick(ci)} className={`rounded-2xl border-2 border-slate-100 bg-white p-4 text-lg font-bold shadow-sm transition active:scale-95 ${state}`}>
-              {c}
+              {quizText(c, lang)}
             </button>
           )
         })}
       </div>
       {picked != null && (
         <div className={`animate-pop rounded-2xl p-4 ${picked === q.answer ? 'bg-emerald-50 text-emerald-900' : 'bg-rose-50 text-rose-900'}`}>
-          <div className="font-extrabold">{picked === q.answer ? t('correct') : `${t('wrong')} ${q.choices[q.answer]}`}</div>
-          {q.explain && <p className="mt-1 text-sm">{q.explain}</p>}
+          <div className="font-extrabold">{picked === q.answer ? t('correct') : `${t('wrong')} ${quizText(q.choices[q.answer], lang)}`}</div>
+          {q.explain && <p className="mt-1 text-sm">{quizText(q.explain, lang)}</p>}
           <Btn className="mt-3 w-full" onClick={next}>
             {t('next')}
           </Btn>

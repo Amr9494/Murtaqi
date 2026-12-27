@@ -1,6 +1,6 @@
 import Avatar, { ARCHETYPES, COLORS, SKINS, archInfo, parseAvatar } from './Avatar'
 import { WORLDS } from '../lib/worlds'
-import { useI18n } from '../lib/i18n'
+import { useI18n, nameOf } from '../lib/i18n'
 
 export function AvatarPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const { lang } = useI18n()
@@ -13,7 +13,7 @@ export function AvatarPicker({ value, onChange }: { value: string; onChange: (v:
       <div className="flex items-center gap-3 rounded-2xl bg-indigo-50 p-3">
         <Avatar id={value} size={84} className="animate-float" />
         <div className="flex-1 space-y-2">
-          <div className="font-bold text-indigo-900">{lang === 'ar' ? info.ar : info.en}</div>
+          <div className="font-bold text-indigo-900">{nameOf(info, lang)}</div>
           <div className="flex flex-wrap gap-1.5">
             {COLORS.map((c, i) => (
               <button
@@ -49,7 +49,7 @@ export function AvatarPicker({ value, onChange }: { value: string; onChange: (v:
             type="button"
             onClick={() => set(a)}
             className={`rounded-full transition ${a === arch ? 'scale-105 ring-4 ring-indigo-400' : 'hover:scale-105'}`}
-            title={lang === 'ar' ? archInfo(a).ar : archInfo(a).en}
+            title={nameOf(archInfo(a), lang)}
           >
             <Avatar id={`${a}-${color}-${skin}`} size={56} className="mx-auto" />
           </button>
@@ -74,7 +74,7 @@ export function WorldPicker({ value, onChange }: { value: string; onChange: (v: 
           style={{ background: w.bg, color: w.dark ? '#fff' : '#1f2937' }}
         >
           <div className="text-2xl">{w.icon}</div>
-          <div className="text-sm">{lang === 'ar' ? w.ar : w.en}</div>
+          <div className="text-sm">{nameOf(w, lang)}</div>
         </button>
       ))}
     </div>

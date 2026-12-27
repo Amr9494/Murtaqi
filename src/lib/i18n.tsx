@@ -1,10 +1,16 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { FI, FI_LESSONS, FI_NAMES, FI_QUIZ } from './fi'
 
-export type Lang = 'ar' | 'en'
+export type Lang = 'ar' | 'en' | 'fi'
+export const LANGS: { id: Lang; label: string }[] = [
+  { id: 'ar', label: 'العربية' },
+  { id: 'en', label: 'English' },
+  { id: 'fi', label: 'Suomi' }
+]
 
-export const APP_NAME = { ar: 'مُرْتَقٍ', en: 'Murtaqi' }
+export const APP_NAME = { ar: 'مُرْتَقٍ', en: 'Murtaqi', fi: 'Murtaqi' }
 
-// كل مفتاح: [عربي، إنجليزي]
+// كل مفتاح: [عربي، إنجليزي]. الفنلندي في fi.ts
 const DICT = {
   tagline: ['اقرأ وارتقِ ورتّل', 'Read, rise and recite'],
   hadith: [
@@ -61,7 +67,6 @@ const DICT = {
   password: ['كلمة السر', 'Password'],
   passwordHint: ['6 حروف أو أرقام على الأقل', 'At least 6 characters'],
   displayName: ['الاسم اللي يظهر', 'Display name'],
-  badLogin: ['الإيميل أو كلمة السر غلط', 'Wrong email or password'],
   passwordChanged: ['تم تغيير كلمة السر ✓', 'Password changed ✓'],
   changePassword: ['تغيير كلمة السر', 'Change password'],
   newPassword: ['كلمة السر الجديدة', 'New password'],
@@ -115,8 +120,6 @@ const DICT = {
   ayahs: ['آيات', 'Ayahs'],
   juz: ['الجزء', 'Juz'],
   memorized: ['محفوظة', 'Memorized'],
-  inProgress: ['جاري حفظها', 'In progress'],
-  notStarted: ['لسه', 'Not started'],
   stumbles: ['مرات التعثر', 'Stumbles'],
   stumblesShort: ['تعثر', 'slips'],
   sessionsCount: ['عدد الحلقات', 'Sessions'],
@@ -202,7 +205,6 @@ const DICT = {
   audioError: ['الصوت مش راضي يشتغل. اتأكد من النت وجرّب تاني.', 'The audio could not play. Check your connection and try again.'],
   versesFixed: ['أبيات الدرس ده متظبطة مع صوت القراءة، فمش بتتعدل من هنا.', 'These verses are synced to the recitation and are not edited here.'],
   tuhfaMemorized: ['حفظ التحفة', 'Tuhfa progress'],
-  saysMemorized: ['الطالب علّم إنه حفظ', 'Marked as memorized'],
   notMemorizedYet: ['لسه ما حفظش', 'Not yet'],
   stickerSent: ['اتبعت ✓', 'Sent ✓'],
   hwSet: ['حدّد واجب المرة الجاية', 'Set homework for next time'],
@@ -326,7 +328,6 @@ const DICT = {
   bulkSave: ['حفظ · سور جديدة: {n}', 'Save · {n} new'],
   bulkRemoving: ['سور هتتشال منها علامة الحفظ: {n}', 'Surahs that will be unmarked: {n}'],
   unmarkMemorized: ['شيل علامة الحفظ', 'Unmark memorized'],
-  lastSession: ['آخر حلقة', 'Last session'],
   family: ['الأسرة', 'Family'],
   search: ['بحث...', 'Search...'],
   teaching: ['التدريس', 'Teaching'],
@@ -446,10 +447,6 @@ const DICT = {
   calRepeat: ['كرّره الأسبوع الجاي', 'Repeat next week'],
   calNext: ['ميعادك الجاي', 'Your next session'],
   calNow: ['الحلقة شغّالة دلوقتي', 'Session is on now'],
-  calUpcoming: ['النهارده وبكرة', 'Today & tomorrow'],
-  calPrev: ['الأسبوع اللي فات', 'Previous week'],
-  calNextWeek: ['الأسبوع الجاي', 'Next week'],
-  calThisWeek: ['الأسبوع ده', 'This week'],
   calMonth: ['شهر', 'Month'],
   calWeek: ['أسبوع', 'Week'],
   calSchedule: ['جدول', 'Schedule'],
@@ -462,7 +459,6 @@ const DICT = {
   calExport: ['🔔 ضيف للتقويم (تذكير 30د)', '🔔 Add to calendar (30m alert)'],
   notifEnable: ['تفعيل التنبيهات', 'Enable alerts'],
   notifOn: ['التنبيهات شغّالة', 'Alerts on'],
-  notifBlocked: ['التنبيهات مقفولة من المتصفح', 'Blocked in browser'],
   notifNewTime: ['📅 ميعاد جديد لـ {name}: {when}', '📅 New session for {name}: {when}'],
   notifReminder: ['⏰ فاضل {m} دقيقة على حلقة {name} ({time})', '⏰ {m} min until {name}’s session ({time})'],
   // ---- غرفة الحلقة المباشرة (فيديو وصوت جوه الموقع) ----
@@ -538,14 +534,13 @@ const DICT = {
   liveAlertBanner: ['✋ لحظة من فضلك — الشيخ بينبّهك!', '✋ Pause — your teacher is signaling you!'],
   withAssistant: ['مع المساعد', 'with the assistant'],
   // ---- أونلاين والمساعدين ----
-  assistants: ['المساعدين (اختياري)', 'Assistants (optional)'],
   addAssistant: ['ضيف', 'Add'],
   roomMe: ['معايا', 'With me'],
   roomOf: ['مع {name}', 'With {name}'],
   assistingFor: ['بتساعد: {names}', 'Assisting: {names}'],
   removeAssistant: ['شيل', 'Remove'],
   room: ['الغرفة', 'Room'],
-  language: ['English', 'العربية']
+  language: ['اللغة', 'Language']
 } as const
 
 export type TKey = keyof typeof DICT
@@ -555,7 +550,6 @@ interface I18nCtx {
   dir: 'rtl' | 'ltr'
   t: (k: TKey, vars?: Record<string, string | number>) => string
   setLang: (l: Lang) => void
-  toggle: () => void
 }
 
 const Ctx = createContext<I18nCtx>(null as unknown as I18nCtx)
@@ -563,7 +557,8 @@ const Ctx = createContext<I18nCtx>(null as unknown as I18nCtx)
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(() => {
     try {
-      return (localStorage.getItem('murtaqi.lang') as Lang) || 'ar'
+      const saved = localStorage.getItem('murtaqi.lang')
+      return LANGS.find((l) => l.id === saved)?.id ?? 'ar'
     } catch {
       return 'ar'
     }
@@ -579,16 +574,28 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   }, [lang, dir])
 
   const t = (k: TKey, vars?: Record<string, string | number>) => {
-    let s: string = DICT[k]?.[lang === 'ar' ? 0 : 1] ?? k
+    let s: string = (lang === 'fi' ? FI[k] : DICT[k]?.[lang === 'ar' ? 0 : 1]) ?? k
     if (vars) for (const [key, v] of Object.entries(vars)) s = s.replace(`{${key}}`, String(v))
     return s
   }
 
   return (
-    <Ctx.Provider value={{ lang, dir, t, setLang: setLangState, toggle: () => setLangState(lang === 'ar' ? 'en' : 'ar') }}>
+    <Ctx.Provider value={{ lang, dir, t, setLang: setLangState }}>
       {children}
     </Ctx.Provider>
   )
 }
+
+/** التاريخ والساعة حسب اللغة */
+export const localeOf = (lang: Lang, en = 'en-GB') => ({ ar: 'ar-EG', en, fi: 'fi-FI' })[lang]
+/** فاصل القوايم */
+export const listSep = (lang: Lang) => (lang === 'ar' ? '، ' : ', ')
+/** اسم مكتوب في الكود بالعربي والإنجليزي (شخصية، عالم، ملصق، وسام) */
+export const nameOf = (x: { ar: string; en: string }, lang: Lang) => (lang === 'ar' ? x.ar : lang === 'fi' ? FI_NAMES[x.en] ?? x.en : x.en)
+type LessonText = { title_ar: string; title_en: string; summary_ar?: string | null; summary_en?: string | null }
+export const lessonTitle = (l: LessonText, lang: Lang) => (lang === 'ar' ? l.title_ar : (lang === 'fi' && FI_LESSONS[l.title_ar]?.[0]) || l.title_en)
+export const lessonSummary = (l: LessonText, lang: Lang) => (lang === 'ar' ? l.summary_ar : (lang === 'fi' && FI_LESSONS[l.title_ar]?.[1]) || l.summary_en)
+/** اختيارات الأسئلة وشرحها متخزنين بالعربي */
+export const quizText = (s: string, lang: Lang) => (lang === 'fi' ? FI_QUIZ[s.trim()] ?? s : s)
 
 export const useI18n = () => useContext(Ctx)

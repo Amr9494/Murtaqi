@@ -1,7 +1,7 @@
 import { useGrown } from '../lib/age'
 import { useEffect, useState, type ReactNode, type ButtonHTMLAttributes, type InputHTMLAttributes } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { useI18n, APP_NAME } from '../lib/i18n'
+import { LANGS, useI18n, APP_NAME, type Lang, localeOf } from '../lib/i18n'
 import { useAuth, isTeacherish } from '../lib/auth'
 import { NotifyButton } from './Reminders'
 
@@ -141,14 +141,20 @@ export function InstallButton({ compact = false }: { compact?: boolean }) {
 }
 
 export function LangToggle({ light = false }: { light?: boolean }) {
-  const { t, toggle } = useI18n()
+  const { t, lang, setLang } = useI18n()
   return (
-    <button
-      onClick={toggle}
-      className={`rounded-lg px-2.5 py-1 text-sm font-semibold ${light ? 'bg-white/15 text-white' : 'bg-slate-100 text-slate-700'}`}
+    <select
+      aria-label={t('language')}
+      value={lang}
+      onChange={(e) => setLang(e.target.value as Lang)}
+      className={`rounded-lg px-1.5 py-1 text-sm font-semibold ${light ? 'bg-white/15 text-white' : 'bg-slate-100 text-slate-700'}`}
     >
-      {t('language')}
-    </button>
+      {LANGS.map((l) => (
+        <option key={l.id} value={l.id} className="bg-white text-slate-800">
+          {l.label}
+        </option>
+      ))}
+    </select>
   )
 }
 
@@ -210,9 +216,9 @@ export function ProgressBar({ value, color = '#6366f1', bg = '#e2e8f0', h = 8 }:
   )
 }
 
-export function formatDate(d: string, lang: 'ar' | 'en') {
+export function formatDate(d: string, lang: Lang) {
   try {
-    return new Date(d + (d.length === 10 ? 'T00:00:00' : '')).toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB', {
+    return new Date(d + (d.length === 10 ? 'T00:00:00' : '')).toLocaleDateString(localeOf(lang), {
       weekday: 'short',
       day: 'numeric',
       month: 'short'

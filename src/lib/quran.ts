@@ -1,3 +1,4 @@
+import { type Lang } from './i18n'
 export interface Surah { n: number; ar: string; en: string; ayahs: number; juz: number }
 
 // [رقم، الاسم، الاسم بالإنجليزي، عدد الآيات، الجزء اللي بتبدأ فيه]
@@ -120,7 +121,7 @@ const RAW: [number, string, string, number, number][] = [
 
 export const SURAHS: Surah[] = RAW.map(([n, ar, en, ayahs, juz]) => ({ n, ar, en, ayahs, juz }))
 export const surah = (n: number) => SURAHS[n - 1]
-export const surahName = (n: number, lang: 'ar' | 'en') => (lang === 'ar' ? SURAHS[n - 1]?.ar : SURAHS[n - 1]?.en) ?? ''
+export const surahName = (n: number, lang: Lang) => (lang === 'ar' ? SURAHS[n - 1]?.ar : SURAHS[n - 1]?.en) ?? ''
 
 /** السور مجمّعة حسب الجزء اللي بتبدأ فيه */
 export function surahsByJuz(direction: 'desc' | 'asc'): { juz: number; surahs: Surah[] }[] {

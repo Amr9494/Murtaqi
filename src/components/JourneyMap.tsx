@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { surahsByJuz } from '../lib/quran'
+import { surahsByJuz, surahName } from '../lib/quran'
 import type { SurahProgress } from '../lib/progress'
 import { world as getWorld } from '../lib/worlds'
-import { useI18n } from '../lib/i18n'
+import { useI18n, nameOf } from '../lib/i18n'
 import { learnerAvatar } from '../lib/age'
 import Avatar from './Avatar'
 import type { Learner } from '../lib/types'
@@ -95,7 +95,7 @@ export default function JourneyMap({ learner, progress, onSurah, onChangeWorld }
       <div ref={box} className="relative overflow-hidden rounded-3xl shadow-lg" style={{ background: w.bg }}>
         <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between p-3" style={{ color: txt }}>
           <span className="rounded-full bg-black/15 px-3 py-1 text-sm font-bold backdrop-blur">
-            {w.icon} {t('juz')} {juz} · {lang === 'ar' ? w.ar : w.en}
+            {w.icon} {t('juz')} {juz} · {nameOf(w, lang)}
           </span>
           {onChangeWorld && (
             <button onClick={() => onChangeWorld(juz)} className="rounded-full bg-white/80 px-3 py-1 text-sm font-bold text-slate-700 shadow">
@@ -110,7 +110,7 @@ export default function JourneyMap({ learner, progress, onSurah, onChangeWorld }
           {group.surahs.map((s, i) => {
             const p = progress.get(s.n)!
             const { x, y } = pts[i]
-            const name = lang === 'ar' ? s.ar : s.en
+            const name = surahName(s.n, lang)
             const labelW = cell - 6
             const isCur = current?.n === s.n
             const circ = 2 * Math.PI * (r + 4)

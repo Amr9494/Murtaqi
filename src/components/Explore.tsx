@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { DEMO_ID, resetDemo, setDemoGrown } from '../lib/demo'
-import { useI18n, type TKey } from '../lib/i18n'
+import { lessonTitle, useI18n, type TKey } from '../lib/i18n'
 import { TUHFA, lessonAudio, lessonVerses } from '../lib/tuhfa'
 import VersePlayer from './VersePlayer'
 import { Btn, TopBar } from './ui'
@@ -80,7 +80,7 @@ export function DemoBar({ kid = false, grown = false, onReset }: { kid?: boolean
 
 /** المتن كله للمدرس: يسمع ويتفرج على أي قسم */
 export function TuhfaLibrary() {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const nav = useNavigate()
   const [open, setOpen] = useState<number | null>(0)
   return (
@@ -97,9 +97,9 @@ export function TuhfaLibrary() {
             <section key={s.title} className="rounded-2xl bg-white shadow-sm">
               <button aria-expanded={open === i} onClick={() => setOpen(open === i ? null : i)} className="flex w-full items-center gap-3 p-4 text-start">
                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-emerald-600 font-bold text-white">{i + 1}</span>
-                <span className="flex-1 font-extrabold">{s.title}</span>
+                <span className="flex-1 font-extrabold">{lessonTitle({ title_ar: s.title, title_en: s.title }, lang)}</span>
                 <span className="text-sm text-slate-500">
-                  {s.verses.length} {t('verses')} {open === i ? '▴' : '▾'}
+                  {t('verses')}: {s.verses.length} {open === i ? '▴' : '▾'}
                 </span>
               </button>
               {open === i && (

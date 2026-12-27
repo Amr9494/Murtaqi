@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { useI18n } from '../lib/i18n'
+import { useI18n, type Lang } from '../lib/i18n'
 import { TUHFA } from '../lib/tuhfa'
 import Avatar from './Avatar'
 import { Sticker } from './Stickers'
@@ -11,14 +11,14 @@ const pop = (on: boolean) => `transition duration-500 ${on ? 'scale-100 opacity-
 // ---- 1) الخريطة: الشخصية بتمشي والسور بتنوّر ----
 const STOPS = ['الناس', 'الفلق', 'الإخلاص', 'المسد', 'النصر', 'الكافرون', 'الكوثر', 'الماعون']
 const STOPS_EN = ['An-Nas', 'Al-Falaq', 'Al-Ikhlas', 'Al-Masad', 'An-Nasr', 'Al-Kafirun', 'Al-Kawthar', "Al-Ma'un"]
-function MapScene({ step, ar }: { step: number; ar: boolean }) {
+function MapScene({ step, lang }: { step: number; lang: Lang }) {
   const at = (i: number) => {
     const col = i < 4 ? i : 7 - i
-    return { x: ar ? 285 - col * 75 : 60 + col * 75, y: i < 4 ? 92 : 190 }
+    return { x: lang === 'ar' ? 285 - col * 75 : 60 + col * 75, y: i < 4 ? 92 : 190 }
   }
   const cur = Math.min(7, Math.floor(step / 1.4))
   const me = at(cur)
-  const d = [0, 1, 2, 3].map((i) => at(i)).map((p, i) => `${i ? 'L' : 'M'}${p.x} ${p.y}`).join(' ') + ` C${ar ? 15 : 330} 92 ${ar ? 15 : 330} 190 ${at(4).x} 190 L${at(7).x} 190`
+  const d = [0, 1, 2, 3].map((i) => at(i)).map((p, i) => `${i ? 'L' : 'M'}${p.x} ${p.y}`).join(' ') + ` C${lang === 'ar' ? 15 : 330} 92 ${lang === 'ar' ? 15 : 330} 190 ${at(4).x} 190 L${at(7).x} 190`
   return (
     <svg viewBox="0 0 345 250" className="h-full w-full" style={{ background: 'linear-gradient(180deg,#0b1026,#312e81)' }}>
       {Array.from({ length: 34 }, (_, i) => (
@@ -36,7 +36,7 @@ function MapScene({ step, ar }: { step: number; ar: boolean }) {
               {done ? '★' : 114 - i}
             </text>
             <text x={p.x} y={p.y + 39} textAnchor="middle" fontSize={12} fontWeight={700} fill="#fff">
-              {ar ? s : STOPS_EN[i]}
+              {lang === 'ar' ? s : STOPS_EN[i]}
             </text>
           </g>
         )
@@ -102,7 +102,7 @@ function GiftScene({ step, label }: { step: number; label: string }) {
 }
 
 // ---- 4) الشهادة ----
-function CertScene({ step, ar }: { step: number; ar: boolean }) {
+function CertScene({ step, lang }: { step: number; lang: Lang }) {
   return (
     <div className="relative grid h-full place-items-center overflow-hidden bg-gradient-to-b from-indigo-950 to-violet-900 p-5">
       {Array.from({ length: 22 }, (_, i) => (
@@ -114,22 +114,22 @@ function CertScene({ step, ar }: { step: number; ar: boolean }) {
       ))}
       <div className={`w-full max-w-[300px] rounded-xl border-4 border-double border-amber-500 bg-amber-50 p-3 text-center text-teal-800 shadow-2xl ${pop(step >= 1)}`}>
         <div className="text-2xl">🌟</div>
-        <div className="text-xl font-extrabold">{ar ? 'شهادة تقدير' : 'Certificate'}</div>
-        <div className="text-xs opacity-70">{ar ? 'تُهدى هذه الشهادة إلى' : 'Proudly presented to'}</div>
-        <div className="text-2xl font-extrabold text-slate-800">{ar ? 'يوسف' : 'Yusuf'}</div>
-        <div className="text-xs opacity-70">{ar ? 'لإتمام حفظ' : 'for memorizing'}</div>
-        <div className="text-lg font-extrabold">{ar ? 'سورة الملك' : 'Surah Al-Mulk'}</div>
+        <div className="text-xl font-extrabold">{{ ar: 'شهادة تقدير', en: 'Certificate', fi: 'Kunniakirja' }[lang]}</div>
+        <div className="text-xs opacity-70">{{ ar: 'تُهدى هذه الشهادة إلى', en: 'Proudly presented to', fi: 'Tämän kunniakirjan saa' }[lang]}</div>
+        <div className="text-2xl font-extrabold text-slate-800">{lang === 'ar' ? 'يوسف' : 'Yusuf'}</div>
+        <div className="text-xs opacity-70">{{ ar: 'لإتمام حفظ', en: 'for memorizing', fi: 'Ulkoa opittu osuus:' }[lang]}</div>
+        <div className="text-lg font-extrabold">{{ ar: 'سورة الملك', en: 'Surah Al-Mulk', fi: 'Suura Al-Mulk' }[lang]}</div>
       </div>
     </div>
   )
 }
 
 // ---- 5) المتابعة ----
-function FollowScene({ step, ar }: { step: number; ar: boolean }) {
+function FollowScene({ step, lang }: { step: number; lang: Lang }) {
   const rows: [string, string, number][] = [
-    ['hero-0-2', ar ? 'يوسف' : 'Yusuf', 85],
-    ['hijab-5-1', ar ? 'مريم' : 'Maryam', 62],
-    ['astronaut-1-2', ar ? 'عمر' : 'Omar', 40]
+    ['hero-0-2', lang === 'ar' ? 'يوسف' : 'Yusuf', 85],
+    ['hijab-5-1', lang === 'ar' ? 'مريم' : 'Maryam', 62],
+    ['astronaut-1-2', lang === 'ar' ? 'عمر' : 'Omar', 40]
   ]
   return (
     <div className="flex h-full flex-col justify-center gap-2 bg-slate-50 p-4 text-slate-800">
@@ -145,7 +145,7 @@ function FollowScene({ step, ar }: { step: number; ar: boolean }) {
           <span className="text-sm">⭐⭐⭐</span>
         </div>
       ))}
-      <div className={`rounded-2xl bg-amber-100 p-2.5 text-sm font-semibold text-amber-900 ${pop(step >= 6)}`}>💬 {ar ? 'المدرس: ما شاء الله، حفظ ممتاز النهارده!' : 'Teacher: excellent memorization today!'}</div>
+      <div className={`rounded-2xl bg-amber-100 p-2.5 text-sm font-semibold text-amber-900 ${pop(step >= 6)}`}>💬 {{ ar: 'المدرس: ما شاء الله، حفظ ممتاز النهارده!', en: 'Teacher: excellent memorization today!', fi: 'Opettaja: Ma sha Allah, upeasti opittu tänään!' }[lang]}</div>
     </div>
   )
 }
@@ -153,17 +153,16 @@ function FollowScene({ step, ar }: { step: number; ar: boolean }) {
 /** عرض متحرك في الصفحة الرئيسية: اللي داخل لأول مرة يشوف إيه اللي بيحصل جوه */
 export default function Showcase() {
   const { t, lang } = useI18n()
-  const ar = lang === 'ar'
   const [scene, setScene] = useState(0)
   const [step, setStep] = useState(0)
   const [paused, setPaused] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
 
   const scenes: { title: string; len: number; view: ReactNode }[] = [
-    { title: t('show1'), len: 13, view: <MapScene step={step} ar={ar} /> },
+    { title: t('show1'), len: 13, view: <MapScene step={step} lang={lang} /> },
     { title: t('show2'), len: 18, view: <VerseScene step={step} /> },
     { title: t('show3'), len: 15, view: <GiftScene step={step} label={t('giftTitle')} /> },
-    { title: t('show4'), len: 11, view: <CertScene step={step} ar={ar} /> },
-    { title: t('show5'), len: 13, view: <FollowScene step={step} ar={ar} /> }
+    { title: t('show4'), len: 11, view: <CertScene step={step} lang={lang} /> },
+    { title: t('show5'), len: 13, view: <FollowScene step={step} lang={lang} /> }
   ]
   const len = scenes[scene].len
 

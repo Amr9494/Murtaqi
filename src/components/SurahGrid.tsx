@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useI18n } from '../lib/i18n'
-import { surahsByJuz } from '../lib/quran'
+import { surahsByJuz, surahName } from '../lib/quran'
 import { Btn } from './ui'
 
 /** اختيار سور كتير: جزء كامل بدوسة، أو سورة سورة، أو بالسحب على السور مرة واحدة */
@@ -145,7 +145,7 @@ export default function SurahGrid({
               }`}
             >
               {on ? '✓ ' : ''}
-              {lang === 'ar' ? s.ar : s.en}
+              {surahName(s.n, lang)}
             </button>
           )
         })}

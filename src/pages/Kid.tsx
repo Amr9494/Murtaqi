@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import { useI18n } from '../lib/i18n'
+import { useI18n, nameOf } from '../lib/i18n'
 import { useLearnerData } from '../lib/data'
 import { currentRank, memoryStrength, daysSince } from '../lib/progress'
 import { surah, surahName } from '../lib/quran'
@@ -158,7 +158,7 @@ export default function KidHome() {
                 {d.stats.badges.map((b) => (
                   <div key={b.id} className={`flex flex-col items-center text-center ${b.earned ? '' : 'opacity-30 grayscale'}`}>
                     <div className="grid h-14 w-14 place-items-center rounded-2xl bg-amber-50 text-3xl">{b.icon}</div>
-                    <div className="mt-1 text-xs font-bold">{lang === 'ar' ? b.ar : b.en}</div>
+                    <div className="mt-1 text-xs font-bold">{nameOf(b, lang)}</div>
                   </div>
                 ))}
               </div>
@@ -228,7 +228,7 @@ export function ReviewTab({ d, onSurah }: { d: ReturnType<typeof useLearnerData>
                 {grown ? <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: col }} /> : <span className="text-3xl">{plant}</span>}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between">
-                    <b>{lang === 'ar' ? s.ar : s.en}</b>
+                    <b>{surahName(s.n, lang)}</b>
                     {strength <= 45 && <span className="rounded-full bg-rose-100 px-2 text-xs font-bold text-rose-700">{t('needsReview')}</span>}
                   </div>
                   <ProgressBar value={strength} color={col} h={7} />

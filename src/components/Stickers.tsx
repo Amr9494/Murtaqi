@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { useI18n } from '../lib/i18n'
+import { useI18n, nameOf } from '../lib/i18n'
 import { STICKER_COUNT, STICKER_GROUPS } from '../lib/stickers'
 import type { Rewards } from '../lib/data'
 import Avatar from './Avatar'
@@ -62,7 +62,7 @@ export function StickerPicker({ rewards, value, onChange }: { rewards: Rewards; 
             onClick={() => setG(x.id)}
             className={`shrink-0 rounded-full px-3 py-1 text-sm font-bold ${g === x.id ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}
           >
-            {x.icon} {lang === 'ar' ? x.ar : x.en}
+            {x.icon} {nameOf(x, lang)}
           </button>
         ))}
       </div>
@@ -121,7 +121,7 @@ export function StickerAlbum({ learnerId, rewards, onChange, canWish = false }: 
         <section key={g.id} className="rounded-3xl bg-white p-3 shadow-sm">
           <h3 className="mb-2 flex justify-between font-extrabold">
             <span>
-              {g.icon} {lang === 'ar' ? g.ar : g.en}
+              {g.icon} {nameOf(g, lang)}
             </span>
             <span className="text-sm text-slate-400" dir="ltr">
               {g.items.filter((s) => count.has(s)).length}/{g.items.length}

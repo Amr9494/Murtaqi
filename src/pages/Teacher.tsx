@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import { useI18n } from '../lib/i18n'
+import { useI18n, listSep } from '../lib/i18n'
 import { useAuth } from '../lib/auth'
 import { useLearnerData } from '../lib/data'
 import type { Learner, Profile, Session } from '../lib/types'
@@ -104,7 +104,7 @@ export function TeacherHome() {
         )}
         {assisting.length > 0 && (
           <div className="rounded-2xl bg-teal-50 px-4 py-2 text-sm font-bold text-teal-900">
-            👥 {t('assistingFor', { names: assisting.map((x) => x.display_name).join(lang === 'ar' ? '، ' : ', ') })}
+            👥 {t('assistingFor', { names: assisting.map((x) => x.display_name).join(listSep(lang)) })}
           </div>
         )}
 

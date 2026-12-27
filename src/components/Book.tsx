@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useI18n } from '../lib/i18n'
+import { useI18n, type Lang } from '../lib/i18n'
 import { SURAHS, surah, surahName } from '../lib/quran'
 import { buildBook, isWhole, KINDS, localDay, planItems, planNote, planOf, wholeSurah, type BookEntry, type BookLine, type Item } from '../lib/book'
 import { assign, type Homework, type Kind } from '../lib/homework'
@@ -14,7 +14,7 @@ export const KIND_STYLE = {
   review: { icon: '🔁', box: 'border-sky-200 bg-sky-50', text: 'text-sky-900', on: 'bg-sky-600 text-white' }
 } as const
 
-export const itemLabel = (i: Item, lang: 'ar' | 'en') => surahName(i.s, lang) + (isWhole(i) ? '' : ` (${i.from}–${i.to})`)
+export const itemLabel = (i: Item, lang: Lang) => surahName(i.s, lang) + (isWhole(i) ? '' : ` (${i.from}–${i.to})`)
 
 // ---------------- كتابة الواجب ----------------
 function NewPicker({ learner, items, onChange }: { learner: Learner; items: Item[]; onChange: (x: Item[]) => void }) {
@@ -68,7 +68,7 @@ function NewPicker({ learner, items, onChange }: { learner: Learner; items: Item
               >
                 {order.map((s) => (
                   <option key={s.n} value={s.n} disabled={s.n !== it.s && items.some((x) => x.s === s.n)}>
-                    {lang === 'ar' ? s.ar : s.en} ({s.ayahs}) · {t('juz')} {s.juz}
+                    {surahName(s.n, lang)} ({s.ayahs}) · {t('juz')} {s.juz}
                   </option>
                 ))}
               </select>

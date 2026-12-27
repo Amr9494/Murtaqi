@@ -239,7 +239,7 @@ function ChildPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
     <Card className="!p-0 overflow-hidden">
       <div className="flex flex-wrap items-center gap-3 bg-gradient-to-l from-indigo-50 to-white p-4">
         <Avatar id={learnerAvatar(l)} size={64} />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-40">
           <div className="text-xl font-extrabold">{l.name}</div>
           <div className="text-sm text-slate-500">
             {t('teacherLabel')}: {d.teacher?.display_name ?? '—'}
@@ -251,8 +251,8 @@ function ChildPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
             </div>
           )}
         </div>
-        <div className="flex gap-2">
-          <Btn variant="soft" onClick={() => nav(`/kid/${l.id}`)}>
+        <div className="flex gap-2 max-sm:w-full">
+          <Btn variant="soft" className="max-sm:flex-1" onClick={() => nav(`/kid/${l.id}`)}>
             {t('openKid')}
           </Btn>
           <Btn variant="ghost" onClick={() => setEditing(true)}>

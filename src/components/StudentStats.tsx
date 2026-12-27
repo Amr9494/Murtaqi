@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import { useI18n, type Lang } from '../lib/i18n'
+import { useI18n, type Lang, listSep } from '../lib/i18n'
 import { surahName } from '../lib/quran'
 import { addDays, avgScore, buckets, daysBetween, insights, parseDay, toDay, toPoints, trendLine, weakSurahs, type Bucket, type Point } from '../lib/stats'
 import type { Cert } from '../lib/certificates'
@@ -12,7 +12,7 @@ const REVIEW = '#4f46e5'
 const color = (k: Point['kind']) => (k === 'new' ? NEW : REVIEW)
 
 const fmt = (d: string, lang: Lang, o: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' }) =>
-  parseDay(d).toLocaleDateString(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', o)
+  parseDay(d).toLocaleDateString({ ar: 'ar-EG-u-nu-latn', en: 'en-GB', fi: 'fi-FI' }[lang], o)
 // الجراف نفسه من الشمال لليمين، بس «1 أبريل» لازم تتقري من اليمين
 const rtl = (s: string, lang: Lang) => (lang === 'ar' ? `\u2067${s}\u2069` : s)
 const one = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1))
@@ -142,7 +142,7 @@ function ScoreChart({ points, from, to }: { points: Point[]; from: string; to: s
               <span dir="ltr">{one(p.score!)}/10</span>
             </div>
             <div className="truncate text-slate-600">
-              {p.surahs.slice(0, 4).map((s) => surahName(s, lang)).join(lang === 'ar' ? '، ' : ', ')}
+              {p.surahs.slice(0, 4).map((s) => surahName(s, lang)).join(listSep(lang))}
               {p.surahs.length > 4 && ` +${p.surahs.length - 4}`}
               {p.mistakes > 0 && ` · ${p.mistakes} ${t('stumblesShort')}`}
             </div>
@@ -273,7 +273,7 @@ export default function StudentStats({ sessions, certs }: { sessions: Session[];
   if (ins.drop) notes.push({ icon: '⚠️', text: t('stDrop', { d: fmt(ins.drop.date, lang), a: ins.drop.from.toFixed(1), b: ins.drop.to.toFixed(1) }) })
   if (ins.rise) notes.push({ icon: '🚀', text: t('stRise', { d: fmt(ins.rise.date, lang), a: ins.rise.from.toFixed(1), b: ins.rise.to.toFixed(1) }) })
   if (ins.gap) notes.push({ icon: '⏸️', text: t('stGap', { n: ins.gap.days, a: fmt(ins.gap.from, lang), b: fmt(ins.gap.to, lang) }) })
-  if (weak.length) notes.push({ icon: '🔁', text: t('stWeak', { s: weak.map(([s, n]) => `${surahName(s, lang)} (${n})`).join(lang === 'ar' ? '، ' : ', ') }) })
+  if (weak.length) notes.push({ icon: '🔁', text: t('stWeak', { s: weak.map(([s, n]) => `${surahName(s, lang)} (${n})`).join(listSep(lang)) }) })
 
   const chip = (on: boolean) => `shrink-0 rounded-full px-3 py-1.5 text-sm font-bold ${on ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200'}`
   const kpi = (label: string, value: string, sub?: string) => (

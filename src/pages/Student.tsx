@@ -155,7 +155,7 @@ export default function StudentHome({ d }: { d: ReturnType<typeof useLearnerData
                       <span className="flex justify-between">
                         <b>{surahName(s.n, lang)}</b>
                         <span className="text-xs text-slate-500">
-                          {s.ayahs} {t('ayah')}
+                          {s.ayahs} {t(lang === 'fi' ? 'ayahs' : 'ayah')}
                         </span>
                       </span>
                       {!p.memorized && p.percent > 0 && <ProgressBar value={p.percent} color="#0f766e" h={5} />}

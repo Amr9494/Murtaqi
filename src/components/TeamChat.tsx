@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useI18n } from '../lib/i18n'
+import { useI18n, localeOf } from '../lib/i18n'
 import type { Team } from '../lib/team'
 
 /** شات خاص بين المدرسين. بيفتح فوق أي حاجة (المكالمة أو شاشة التسميع) من غير ما يقطعها */
@@ -87,7 +87,7 @@ export default function TeamChat({ team, meId, openWith, onOpen }: { team: Team;
                       {m.body}
                     </div>
                     <div className={`text-[10px] ${mine ? 'text-indigo-200' : 'text-slate-500'}`}>
-                      {new Date(m.created_at).toLocaleTimeString(lang === 'ar' ? 'ar-EG' : 'en-US', { hour: 'numeric', minute: '2-digit' })}
+                      {new Date(m.created_at).toLocaleTimeString(localeOf(lang, 'en-US'), { hour: 'numeric', minute: '2-digit' })}
                       {mine && (m.read_at ? ' ✓✓' : ' ✓')}
                     </div>
                   </div>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { useI18n } from '../lib/i18n'
+import { useI18n, lessonTitle, listSep } from '../lib/i18n'
 import { useAuth } from '../lib/auth'
 import { surah } from '../lib/quran'
 import { computeProgress, starsFor } from '../lib/progress'
@@ -220,7 +220,7 @@ function Live({ learner, initialTab, d, onDone }: { learner: Learner; initialTab
     loadTj()
   }, [learner.id])
   const tjPicked = tjPick ?? new Set(tj.homework.map((h) => h.lesson_id))
-  const tjTitle = (l: TajweedLesson) => (lang === 'ar' ? l.title_ar : l.title_en)
+  const tjTitle = (l: TajweedLesson) => (lessonTitle(l, lang))
   const saveTj = async () => {
     setBusy(true)
     setErr(null)
@@ -424,7 +424,7 @@ function Live({ learner, initialTab, d, onDone }: { learner: Learner; initialTab
             <div className="flex items-start gap-2 rounded-xl bg-indigo-50 p-3">
               <div className="min-w-0 flex-1">
                 <div className="text-xs font-bold text-emerald-700">✓ {t('bkSaved')}</div>
-                <div className="font-bold">{planItems(cur, kind).map((i) => itemLabel(i, lang)).join(lang === 'ar' ? '، ' : ', ')}</div>
+                <div className="font-bold">{planItems(cur, kind).map((i) => itemLabel(i, lang)).join(listSep(lang))}</div>
                 {cur.assigned.notes?.[kind] && <div className="text-sm text-slate-600">📝 {cur.assigned.notes[kind]}</div>}
               </div>
               <Btn
@@ -568,10 +568,10 @@ function Live({ learner, initialTab, d, onDone }: { learner: Learner; initialTab
                     {KIND_STYLE[k].icon} {t(k === 'new' ? 'newHifz' : 'review')}
                   </span>
                   <span className="block">
-                    {t('lsHeard')}: {heardNow(k).map((s) => itemLabel({ s: s.surah, from: s.from_ayah, to: s.to_ayah }, lang)).join(lang === 'ar' ? '، ' : ', ') || '—'}
+                    {t('lsHeard')}: {heardNow(k).map((s) => itemLabel({ s: s.surah, from: s.from_ayah, to: s.to_ayah }, lang)).join(listSep(lang)) || '—'}
                   </span>
                   <span className={`block ${got.length ? '' : 'font-bold text-amber-700'}`}>
-                    {t('bkNext')}: {got.length ? got.map((i) => itemLabel(i, lang)).join(lang === 'ar' ? '، ' : ', ') : `⚠️ ${t('bkMissing')}`}
+                    {t('bkNext')}: {got.length ? got.map((i) => itemLabel(i, lang)).join(listSep(lang)) : `⚠️ ${t('bkMissing')}`}
                   </span>
                 </button>
               )

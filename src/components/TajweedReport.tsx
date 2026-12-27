@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { useI18n } from '../lib/i18n'
+import { useI18n, lessonTitle } from '../lib/i18n'
 import type { Rewards } from '../lib/data'
 import type { TajweedLesson, TajweedProgress } from '../lib/types'
 import { fetchTajweedExtras, NO_TAJWEED_EXTRAS, setTajweedCheck, setTajweedHomework, type TajweedExtras } from '../lib/classroom'
@@ -125,7 +125,7 @@ export default function TajweedReport({ learnerId, rewards, onChange }: { learne
             </span>
             <span className="min-w-0 flex-1">
               <span className="flex flex-wrap items-center gap-1.5 font-bold">
-                <span>{lang === 'ar' ? l.title_ar : l.title_en}</span>
+                <span>{lessonTitle(l, lang)}</span>
                 {hw && <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[11px] text-teal-800">📌 {t('tjHw')}</span>}
               </span>
               <span className="block text-xs text-slate-500">
@@ -141,7 +141,7 @@ export default function TajweedReport({ learnerId, rewards, onChange }: { learne
         )
       })}
 
-      <Modal open={!!open} onClose={() => setOpen(null)} title={open ? (lang === 'ar' ? open.title_ar : open.title_en) : ''}>
+      <Modal open={!!open} onClose={() => setOpen(null)} title={open ? (lessonTitle(open, lang)) : ''}>
         {open && (
           <div className="space-y-4">
             <VersePlayer key={open.id} verses={lessonVerses(open)} src={lessonAudio(open)} />
@@ -191,7 +191,7 @@ export default function TajweedReport({ learnerId, rewards, onChange }: { learne
                   }`}
                 >
                   <span className="w-5 text-center">{on ? '✓' : l.position}</span>
-                  <span className="flex-1">{lang === 'ar' ? l.title_ar : l.title_en}</span>
+                  <span className="flex-1">{lessonTitle(l, lang)}</span>
                   {checked && <span className="text-xs text-emerald-600">✅</span>}
                 </button>
               )
