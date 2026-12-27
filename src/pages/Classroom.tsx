@@ -6,6 +6,7 @@ import { useI18n } from '../lib/i18n'
 import { useLearnerData } from '../lib/data'
 import { fetchMyTeachers } from '../lib/classroom'
 import { canSendTo, useTeam, type Teammate } from '../lib/team'
+import AddMate from '../components/AddMate'
 import TeamChat from '../components/TeamChat'
 import { enterWaitingRoom, fetchLiveRooms, isStale, leaveLiveRoom, moveLearnerToRoom, playChime, type RoomRow } from '../lib/liveRoom'
 import type { Learner } from '../lib/types'
@@ -232,9 +233,9 @@ export function TeacherClassroom() {
 
           {/* العمود الجانبي: قاعة الانتظار + غرفة المساعد + باقي الطلاب */}
           <div className="space-y-3">
-            {team.members.length > 0 && (
-              <Card className="space-y-2 !p-3">
+            <Card className="space-y-2 !p-3">
                 <h2 className="font-extrabold text-slate-800">👥 {t('teamTitle')}</h2>
+                {!team.members.length && <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">{t('mateEmpty')}</p>}
                 {!team.ready && <p className="rounded-xl bg-amber-50 p-2 text-xs text-amber-900">{t('teamSetup')}</p>}
                 {team.members.map((m) => (
                   <div key={m.id} data-mate={m.id} className="space-y-1.5 rounded-xl bg-slate-50 p-2.5">
@@ -257,8 +258,8 @@ export function TeacherClassroom() {
                     )}
                   </div>
                 ))}
-              </Card>
-            )}
+                <AddMate meId={profile.id} have={team.members.filter((m) => m.my_assistant).map((m) => m.id)} onAdded={team.refresh} />
+            </Card>
             <Card className="space-y-2.5 !p-3">
               <div className="flex items-center justify-between">
                 <h2 className="font-extrabold text-amber-900">⏳ {t('liveWaiting')} ({waiting.length})</h2>
