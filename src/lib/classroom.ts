@@ -138,41 +138,6 @@ export async function fetchNextAppointment(learnerId: string): Promise<Appointme
   return list[0] ?? null
 }
 
-// ---------------- Meet والغرف ----------------
-export async function fetchLinks(profileIds: string[]): Promise<Record<string, string>> {
-  const ids = [...new Set(profileIds.filter(Boolean))]
-  if (!ids.length) return {}
-  const { data } = await supabase.from('meet_links').select('profile_id, url').in('profile_id', ids)
-  return Object.fromEntries(((data as { profile_id: string; url: string }[]) ?? []).map((r) => [r.profile_id, r.url]))
-}
-
-export async function saveMyLink(profileId: string, url: string) {
-  let clean = url.trim()
-  if (!clean) return (await supabase.from('meet_links').delete().eq('profile_id', profileId)).error
-  if (!/^https?:\/\//i.test(clean)) clean = `https://${clean}`
-  return (await supabase.from('meet_links').upsert({ profile_id: profileId, url: clean, updated_at: new Date().toISOString() })).error
-}
-
-export async function fetchRooms(learnerIds: string[]): Promise<{ ready: boolean; rooms: Record<string, string> }> {
-  if (!learnerIds.length) return { ready: true, rooms: {} }
-  const { data, error } = await supabase.from('learner_rooms').select('learner_id, host_id').in('learner_id', learnerIds)
-  return { ready: !error, rooms: Object.fromEntries(((data as { learner_id: string; host_id: string }[]) ?? []).map((r) => [r.learner_id, r.host_id])) }
-}
-
-export async function setRoom(learnerId: string, hostId: string | null) {
-  const q = supabase.from('learner_rooms')
-  return hostId ? (await q.upsert({ learner_id: learnerId, host_id: hostId, updated_at: new Date().toISOString() })).error : (await q.delete().eq('learner_id', learnerId)).error
-}
-
-/** لينك الحلقة اللي الطالب يدخلها: غرفة المساعد لو المدرس نقله، وإلا غرفة مدرسه */
-export async function fetchJoinLink(learnerId: string, teacherId: string | null) {
-  const { rooms } = await fetchRooms([learnerId])
-  const host = rooms[learnerId] ?? teacherId
-  if (!host) return null
-  const links = await fetchLinks([host])
-  return links[host] ? { url: links[host], withAssistant: !!rooms[learnerId] && rooms[learnerId] !== teacherId, host } : null
-}
-
 // ---------------- المساعدين ----------------
 export interface Assistant {
   id: string

@@ -128,6 +128,13 @@ export function TeacherClassroom() {
     return `🟡 ${names ? t('teamWith', { name: names }) : t('teamBusy')}`
   }
 
+  const removeMate = async (m: Teammate) => {
+    if (!confirm(t('mateRemove', { name: m.display_name }))) return
+    const { error } = await supabase.from('teacher_assistants').delete().eq('teacher_id', profile.id).eq('assistant_id', m.id)
+    if (error) return alert(t('notSaved'))
+    team.refresh()
+  }
+
   const endWith = async (learnerId: string) => {
     setBusyId(learnerId)
     if (await leaveLiveRoom(learnerId)) alert(t('notSaved'))
@@ -248,6 +255,11 @@ export function TeacherClassroom() {
                         <button type="button" onClick={() => setChatWith(m.id)} className="relative rounded-xl bg-white px-3 py-1.5 text-sm font-bold text-slate-700 ring-1 ring-slate-200">
                           💬 {t('chatTitle')}
                           {!!team.unread[m.id] && <span className="ms-1 rounded-full bg-rose-600 px-1.5 text-xs text-white">{team.unread[m.id]}</span>}
+                        </button>
+                      )}
+                      {m.my_assistant && (
+                        <button type="button" onClick={() => removeMate(m)} aria-label={`${t('removeAssistant')} ${m.display_name}`} title={t('removeAssistant')} className="px-1 font-bold text-slate-400 hover:text-rose-600">
+                          ✕
                         </button>
                       )}
                     </div>

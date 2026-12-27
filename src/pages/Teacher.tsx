@@ -29,8 +29,7 @@ import TeamChat from '../components/TeamChat'
 import { useTeam } from '../lib/team'
 import { Book, EditHomework } from '../components/Book'
 import { TeacherCalendar } from '../components/Calendar'
-import { OnlinePanel, RoomToggle } from '../components/OnlineRooms'
-import { fetchAssistants, fetchMyTeachers, fetchRooms, type Assistant } from '../lib/classroom'
+import { fetchMyTeachers, type Assistant } from '../lib/classroom'
 
 // ================= الصفحة الرئيسية للمدرس =================
 export function TeacherHome() {
@@ -44,24 +43,18 @@ export function TeacherHome() {
   const [q, setQ] = useState('')
   const [recordFor, setRecordFor] = useState<Learner | null>(null)
   const [famRequests, setFamRequests] = useState<Profile[]>([])
-  const [assistants, setAssistants] = useState<Assistant[]>([])
-  const [assistReady, setAssistReady] = useState(false)
   const [assisting, setAssisting] = useState<Assistant[]>([])
-  const [rooms, setRooms] = useState<Record<string, string>>({})
 
   const team = useTeam(profile?.id)
   const [chatWith, setChatWith] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     if (!profile) return
-    const [fr, asst, myT] = await Promise.all([
+    const [fr, myT] = await Promise.all([
       supabase.from('profiles').select('*').eq('requested_teacher_id', profile.id).eq('role', 'family').eq('status', 'pending').order('created_at'),
-      fetchAssistants(profile.id),
       fetchMyTeachers(profile.id)
     ])
     setFamRequests((fr.data as Profile[]) ?? [])
-    setAssistants(asst.list)
-    setAssistReady(asst.ready)
     setAssisting(myT)
 
     const teacherIds = [profile.id, ...myT.map((x) => x.id)]
@@ -70,16 +63,14 @@ export function TeacherHome() {
     setLearners(ls)
     if (ls.length) {
       const ids = ls.map((l) => l.id)
-      const [s, f, rm] = await Promise.all([
+      const [s, f] = await Promise.all([
         supabase.from('sessions').select('*').in('learner_id', ids).order('session_date', { ascending: false }).limit(1000),
-        supabase.from('profiles').select('id, display_name').in('id', [...new Set(ls.map((l) => l.family_id))]),
-        fetchRooms(ids)
+        supabase.from('profiles').select('id, display_name').in('id', [...new Set(ls.map((l) => l.family_id))])
       ])
       const m: Record<string, Session> = {}
       for (const x of (s.data as Session[]) ?? []) if (!m[x.learner_id]) m[x.learner_id] = x
       setLast(m)
       setFamilies(Object.fromEntries(((f.data as Profile[]) ?? []).map((p) => [p.id, p.display_name])))
-      setRooms(rm.rooms)
     }
   }, [profile])
 
@@ -111,7 +102,6 @@ export function TeacherHome() {
             {t('liveOpenBtn')}
           </Btn>
         )}
-        {profile && <OnlinePanel teacherId={profile.id} assistants={assistants} ready={assistReady} onReload={load} />}
         {assisting.length > 0 && (
           <div className="rounded-2xl bg-teal-50 px-4 py-2 text-sm font-bold text-teal-900">
             👥 {t('assistingFor', { names: assisting.map((x) => x.display_name).join(lang === 'ar' ? '، ' : ', ') })}
@@ -203,7 +193,6 @@ export function TeacherHome() {
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {active.map((l) => {
                   const s = last[l.id]
-                  const mine = l.teacher_id === profile?.id
                   return (
                     <Card key={l.id} className="space-y-1.5 !p-3">
                       <div className="flex items-center gap-3">
@@ -226,9 +215,6 @@ export function TeacherHome() {
                           ＋
                         </Btn>
                       </div>
-                      {mine && profile && assistants.length > 0 && (
-                        <RoomToggle learnerId={l.id} teacherId={profile.id} assistants={assistants} currentHost={rooms[l.id]} onChanged={load} />
-                      )}
                     </Card>
                   )
                 })}

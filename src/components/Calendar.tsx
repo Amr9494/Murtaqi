@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useI18n } from '../lib/i18n'
 import type { Learner } from '../lib/types'
-import { downloadIcs, fetchAppointments, fetchJoinLink, fetchNextAppointment, isTimeTbd, stripTbd, type Appointment } from '../lib/classroom'
+import { downloadIcs, fetchAppointments, fetchNextAppointment, isTimeTbd, stripTbd, type Appointment } from '../lib/classroom'
 import { Btn, Card, Empty, Field, Modal, Spinner } from './ui'
 
 type CalView = 'month' | 'week' | 'schedule'
@@ -756,14 +756,12 @@ export function NextSessionCard({ learnerId, teacherId }: { learnerId: string; t
   const { t, lang } = useI18n()
   const nav = useNavigate()
   const [appt, setAppt] = useState<Appointment | null>(null)
-  const [link, setLink] = useState<{ url: string; withAssistant: boolean } | null>(null)
 
   useEffect(() => {
     fetchNextAppointment(learnerId).then(setAppt)
-    fetchJoinLink(learnerId, teacherId).then((r) => setLink(r ? { url: r.url, withAssistant: r.withAssistant } : null))
   }, [learnerId, teacherId])
 
-  if (!appt && !link && !teacherId) return null
+  if (!appt && !teacherId) return null
 
   const tbd = appt ? isTimeTbd(appt) : false
   const cleanNote = appt ? stripTbd(appt.note) : ''
@@ -798,7 +796,7 @@ export function NextSessionCard({ learnerId, teacherId }: { learnerId: string; t
         {appt && !tbd && (
           <button
             type="button"
-            onClick={() => downloadIcs(lang === 'ar' ? 'حلقة القرآن · مُرْتَقٍ' : 'Quran Session · Murtaqi', appt.starts_at, appt.minutes, link?.url ? `${cleanNote ? cleanNote + '\n' : ''}${link.url}` : cleanNote || null)}
+            onClick={() => downloadIcs(lang === 'ar' ? 'حلقة القرآن · مُرْتَقٍ' : 'Quran Session · Murtaqi', appt.starts_at, appt.minutes, cleanNote || null)}
             className="rounded-2xl bg-white px-3 py-2 text-xs font-extrabold text-indigo-700 shadow-sm ring-1 ring-indigo-200 active:scale-95"
           >
             {t('calExport')}
@@ -812,17 +810,6 @@ export function NextSessionCard({ learnerId, teacherId }: { learnerId: string; t
           >
             <span>{t('liveEnterStudent')}</span>
           </button>
-        )}
-        {link && (
-          <a
-            href={link.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-2xl bg-white px-3 py-2 text-xs font-extrabold text-indigo-700 shadow-sm ring-1 ring-indigo-200 transition active:scale-95"
-          >
-            <span>Google Meet</span>
-            {link.withAssistant && <span className="rounded-full bg-indigo-100 px-1.5 py-0.5 text-[10px]">{t('withAssistant')}</span>}
-          </a>
         )}
       </div>
     </section>
