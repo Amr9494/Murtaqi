@@ -2,14 +2,16 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth, isTeacherish } from '../lib/auth'
 import { APP_NAME, useI18n, localeOf } from '../lib/i18n'
+import { fetchHelpRows } from '../lib/helpers'
 import { downloadIcs, fetchAppointments, fetchMyTeachers, isTimeTbd, stripTbd, type Appointment } from '../lib/classroom'
 
 const SEEN_KEY = 'murtaqi.seenAppts'
+const HELP_KEY = 'murtaqi.seenHelp'
 const REMINDED_KEY = 'murtaqi.remindedAppts'
 
 interface AlertItem {
   key: string
-  kind: 'new' | 'reminder'
+  kind: 'new' | 'reminder' | 'help'
   text: string
   appt: Appointment
   studentName: string
@@ -60,11 +62,13 @@ export function Reminders() {
     const isFamily = profile.role === 'family'
     if (!isTeacher && !isFamily) return
 
-    let learnerRows: { id: string; name: string }[] = []
+    let learnerRows: { id: string; name: string; teacher_id?: string }[] = []
+    const people = new Map<string, string>()
     if (isTeacher) {
       const myT = await fetchMyTeachers(profile.id)
       const teacherIds = [profile.id, ...myT.map((x) => x.id)]
-      const { data } = await supabase.from('learners').select('id, name').in('teacher_id', teacherIds).eq('status', 'active')
+      for (const x of myT) people.set(x.id, x.display_name)
+      const { data } = await supabase.from('learners').select('id, name, teacher_id').in('teacher_id', teacherIds).eq('status', 'active')
       learnerRows = (data as { id: string; name: string }[]) ?? []
     } else {
       const { data } = await supabase.from('learners').select('id, name').eq('family_id', profile.id)
@@ -108,10 +112,59 @@ export function Reminders() {
       writeJson(SEEN_KEY, nextSeen)
     }
 
+    // طلبات الحضور: المساعد يعرف إن فيه طلب، والمدرس يعرف مين رد
+    const declined = new Set<string>()
+    if (isTeacher) {
+      const { state, rows } = await fetchHelpRows()
+      if (state === 'ok') {
+        const byId = new Map(confirmed.map((a) => [a.id, a]))
+        const ownerOf = new Map(learnerRows.map((l) => [l.id, l.teacher_id]))
+        const first = localStorage.getItem(HELP_KEY) === null
+        const seen = readJson<string[]>(HELP_KEY, [])
+        const next: string[] = []
+        const fresh = new Map<string, { a: Appointment; helper: string; status: string; owner: string; n: Set<string> }>()
+        for (const r of rows) {
+          const a = byId.get(r.appointment_id)
+          if (!a) continue
+          if (r.helper_id === profile.id && r.status === 'no') declined.add(a.id)
+          // اللي يهمني: طلب جالي، أو رد على طلب مني
+          if ((r.helper_id === profile.id) !== (r.status === 'asked')) continue
+          const key = `${r.helper_id}:${r.status}:${a.id}:${a.starts_at}`
+          next.push(key)
+          if (first && r.status !== 'asked') continue
+          if (seen.includes(key)) continue
+          const owner = ownerOf.get(a.learner_id) ?? ''
+          const g = `${r.helper_id}:${r.status}:${owner}`
+          const f = fresh.get(g)
+          if (f) {
+            f.n.add(a.starts_at)
+            if (a.starts_at < f.a.starts_at) f.a = a
+          } else fresh.set(g, { a, helper: r.helper_id, status: r.status, owner, n: new Set([a.starts_at]) })
+        }
+        const missing = [...fresh.values()].filter((f) => f.status !== 'asked').map((f) => f.helper)
+        if (missing.length) {
+          const { data } = await supabase.from('profiles').select('id, display_name').in('id', missing)
+          for (const x of (data as { id: string; display_name: string }[]) ?? []) people.set(x.id, x.display_name)
+        }
+        for (const [g, f] of fresh) {
+          const at = new Date(f.a.starts_at).toLocaleString(locale, { weekday: 'long', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+          const text = t(f.status === 'asked' ? 'helpNotifAsk' : f.status === 'yes' ? 'helpNotifYes' : 'helpNotifNo', {
+            name: people.get(f.status === 'asked' ? f.owner : f.helper) ?? '',
+            when: f.n.size > 1 ? t('helpNotifMany', { when: at, n: f.n.size - 1 }) : at
+          })
+          const key = `help:${g}:${f.a.id}:${f.a.starts_at}:${f.n.size}`
+          found.push({ key, kind: 'help', text, appt: f.a, studentName: '' })
+          pushBrowserNotification(APP_NAME[lang], text, key)
+        }
+        writeJson(HELP_KEY, next)
+      }
+    }
+
     // 2) تذكير قبل الحلقة بـ 30 دقيقة (للمدرس وولي الأمر)
     const reminded = readJson<Record<string, number>>(REMINDED_KEY, {})
     let remindedChanged = false
     for (const a of confirmed) {
+      if (declined.has(a.id)) continue // اعتذر عنها، فمش محتاج تذكير
       const msLeft = new Date(a.starts_at).getTime() - now
       if (msLeft > 0 && msLeft <= 30 * 60_000) {
         const rKey = `${a.id}:${a.starts_at}`
@@ -164,13 +217,13 @@ export function Reminders() {
           }`}
         >
           <div className="min-w-0 flex-1 text-sm font-extrabold">{al.text}</div>
-          <button
+          {al.kind !== 'help' && <button
             type="button"
             onClick={() => downloadIcs(`${t('kindMixed')} ${al.studentName}`, al.appt.starts_at, al.appt.minutes, stripTbd(al.appt.note) || null)}
             className="rounded-xl bg-white px-2.5 py-1 text-xs font-bold text-indigo-700 shadow-sm ring-1 ring-indigo-200"
           >
             {t('calExport')}
-          </button>
+          </button>}
           <button
             type="button"
             onClick={() => setAlerts((o) => o.filter((x) => x.key !== al.key))}

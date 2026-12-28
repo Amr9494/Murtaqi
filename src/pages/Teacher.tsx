@@ -30,6 +30,8 @@ import { useTeam } from '../lib/team'
 import { Book, EditHomework } from '../components/Book'
 import { TeacherCalendar } from '../components/Calendar'
 import { fetchMyTeachers, type Assistant } from '../lib/classroom'
+import { HelpInbox } from '../components/Helpers'
+import { useHelp } from '../lib/helpers'
 
 // ================= الصفحة الرئيسية للمدرس =================
 export function TeacherHome() {
@@ -46,6 +48,7 @@ export function TeacherHome() {
   const [assisting, setAssisting] = useState<Assistant[]>([])
 
   const team = useTeam(profile?.id)
+  const help = useHelp(profile?.id)
   const [chatWith, setChatWith] = useState<string | null>(null)
 
   const load = useCallback(async () => {
@@ -108,6 +111,8 @@ export function TeacherHome() {
           </div>
         )}
 
+        {profile && <HelpInbox help={help} learners={allActive} teachers={assisting} meId={profile.id} />}
+
         <div className="grid grid-cols-2 gap-1 rounded-2xl bg-white p-1 shadow-sm">
           {(['students', 'calendar'] as const).map((k) => (
             <button
@@ -121,8 +126,15 @@ export function TeacherHome() {
           ))}
         </div>
 
-        {view === 'calendar' ? (
-          <TeacherCalendar learners={allActive} onOpenStudent={(id) => nav(`/teacher/s/${id}`)} />
+        {view === 'calendar' && profile ? (
+          <TeacherCalendar
+            learners={allActive}
+            onOpenStudent={(id) => nav(`/teacher/s/${id}`)}
+            meId={profile.id}
+            help={help}
+            mates={team.members.filter((m) => m.my_assistant)}
+            onMates={team.refresh}
+          />
         ) : (
           <>
             {famRequests.length > 0 && (

@@ -4,6 +4,8 @@ import { supabase } from '../lib/supabase'
 import { APP_NAME, useI18n, type Lang, localeOf } from '../lib/i18n'
 import type { Learner } from '../lib/types'
 import { downloadIcs, fetchAppointments, fetchNextAppointment, isTimeTbd, stripTbd, type Appointment } from '../lib/classroom'
+import type { Help } from '../lib/helpers'
+import { AskHelp, HelpBadges, HelpForAppointment, type Mate } from './Helpers'
 import { Btn, Card, Empty, Field, Modal, Spinner } from './ui'
 
 type CalView = 'month' | 'week' | 'schedule'
@@ -76,7 +78,22 @@ function lanes(items: Appointment[]) {
 }
 
 /** كاليندر المواعيد للمدرس (شهر + أسبوع بالساعات + جدول، بشكل Outlook) */
-export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner[]; onOpenStudent: (id: string) => void }) {
+export function TeacherCalendar({
+  learners,
+  onOpenStudent,
+  meId,
+  help,
+  mates,
+  onMates
+}: {
+  learners: Learner[]
+  onOpenStudent: (id: string) => void
+  meId: string
+  help: Help
+  /** المساعدين بتوعي */
+  mates: Mate[]
+  onMates: () => void
+}) {
   const { t, lang } = useI18n()
   const [mode, setMode] = useState<CalView>('month')
   const [cursor, setCursor] = useState(() => startOfDay(new Date()))
@@ -85,6 +102,9 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
   const [list, setList] = useState<Appointment[] | null>(null)
   const [editing, setEditing] = useState<Appointment | null>(null)
   const [adding, setAdding] = useState(false)
+  const [asking, setAsking] = useState(false)
+  /** حد أكّد إنه هيحضر الميعاد ده */
+  const covered = useMemo(() => new Set(help.rows.filter((r) => r.status === 'yes').map((r) => r.appointment_id)), [help.rows])
   const weekScrollRef = useRef<HTMLDivElement | null>(null)
 
   // حقول النموذج
@@ -165,6 +185,7 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
     if (error) return alert(t('notSaved'))
     setAdding(false)
     load()
+    help.reload()
   }
 
   const del = async () => {
@@ -175,6 +196,7 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
     if (error) return alert(t('notSaved'))
     setAdding(false)
     load()
+    help.reload()
   }
 
   const repeatNextWeek = async (a: Appointment) => {
@@ -295,8 +317,14 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
           <Btn className="!py-2 text-sm" onClick={() => openAdd(new Date(selectedDay + 'T00:00:00'))}>
             {t('calAdd')}
           </Btn>
+          {learners.some((l) => l.teacher_id === meId) && (
+            <Btn variant="soft" className="!py-2 text-sm" onClick={() => setAsking(true)}>
+              🙋 {t('helpTitle')}
+            </Btn>
+          )}
         </div>
       </Card>
+      {asking && <AskHelp help={help} learners={learners} mates={mates} meId={meId} onMates={onMates} onClose={() => setAsking(false)} />}
 
       {learners.length === 0 ? (
         <Empty>{t('noStudents')}</Empty>
@@ -371,6 +399,7 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
                                 {formatTime(a.starts_at, lang)}{' '}
                               </span>
                             )}
+                            {covered.has(a.id) && '✅ '}
                             {l?.name ?? '—'}
                           </button>
                         )
@@ -421,6 +450,7 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
                           <span className="truncate">{l?.name ?? '—'}</span>
                         </div>
                         {cleanNote && <div className="truncate text-xs text-slate-500">💬 {cleanNote}</div>}
+                        <HelpBadges help={help} appt={a} mates={mates} meId={meId} />
                       </button>
                       {!tbd && (
                         <button
@@ -562,7 +592,7 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
                               className={`absolute z-10 overflow-hidden rounded-lg border px-1.5 py-0.5 text-start text-[11px] font-bold shadow-sm transition hover:brightness-95 ${KIND_BLOCK[a.kind]}`}
                             >
                               <div className="truncate leading-tight">
-                                {KIND_ICON[a.kind]} {l?.name ?? '—'}
+                                {covered.has(a.id) ? '✅' : KIND_ICON[a.kind]} {l?.name ?? '—'}
                               </div>
                               {height >= 34 && (
                                 <div className="truncate text-[10px] opacity-90" dir="ltr">
@@ -622,6 +652,7 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
                               <span className="truncate">{l?.name ?? '—'}</span>
                             </div>
                             {cleanNote && <div className="truncate text-xs text-slate-500">💬 {cleanNote}</div>}
+                        <HelpBadges help={help} appt={a} mates={mates} meId={meId} />
                           </button>
                           {!tbd && (
                             <button
@@ -710,6 +741,8 @@ export function TeacherCalendar({ learners, onOpenStudent }: { learners: Learner
           <Field label={t('generalNote')}>
             <input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} className="h-10 w-full rounded-xl border border-slate-200 px-3" />
           </Field>
+          {editing && !isTimeTbd(editing) && new Date(editing.starts_at) > new Date() && learnerMap.get(editing.learner_id)?.teacher_id === meId && <HelpForAppointment help={help} appt={editing} mates={mates} />}
+          {editing && help.rows.some((r) => r.appointment_id === editing.id && r.status === 'yes') && <p className="text-xs font-semibold text-amber-800">{t('helpTimeNote')}</p>}
           <div className="flex flex-wrap gap-2">
             <Btn className="flex-1" disabled={busy || !picked.size} onClick={save}>
               {t('save')}

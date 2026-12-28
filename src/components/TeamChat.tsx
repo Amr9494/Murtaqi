@@ -111,7 +111,7 @@ export default function TeamChat({ team, meId, openWith, onOpen }: { team: Team;
           </form>
         </section>
       ) : (
-        <div className="fixed bottom-4 end-4 z-[60] flex flex-col items-end gap-2">
+        <div className="fixed bottom-4 end-4 z-40 flex flex-col items-end gap-2">
           {listOpen && (
             <div className="w-60 space-y-1 rounded-2xl bg-white p-2 shadow-2xl ring-1 ring-slate-200">
               {team.members.map((m) => (
