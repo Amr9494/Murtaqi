@@ -9,6 +9,7 @@ import { canSendTo, useTeam, type Teammate } from '../lib/team'
 import AddMate from '../components/AddMate'
 import TeamChat from '../components/TeamChat'
 import { enterWaitingRoom, fetchLiveRooms, isStale, leaveLiveRoom, moveLearnerToRoom, playChime, type RoomRow } from '../lib/liveRoom'
+import { itemKey, type Item } from '../lib/mushaf'
 import type { Learner } from '../lib/types'
 import { learnerAvatar } from '../lib/age'
 import Avatar from '../components/Avatar'
@@ -18,6 +19,7 @@ import { HomeworkCard } from '../components/Homework'
 import { Btn, Card, Empty, Modal, Spinner, TopBar } from '../components/ui'
 
 const Mushaf = lazy(() => import('../components/Mushaf'))
+const SharedMushaf = lazy(() => import('../components/Mushaf').then((m) => ({ default: m.SharedMushaf })))
 
 /** أي عطل في المصحف يفضل جواه، والمكالمة تكمّل عادي */
 class Guard extends Component<{ onClose: () => void; children: ReactNode }, { failed: boolean }> {
@@ -51,6 +53,9 @@ export function TeacherClassroom() {
   const [connected, setConnected] = useState(false)
   const [chatWith, setChatWith] = useState<string | null>(null)
   const [mushaf, setMushaf] = useState(false)
+  /** اللي الطالب شايفه من المصحف، ولمين */
+  const [share, setShare] = useState<{ to: string; at: Item } | null>(null)
+  const [seen, setSeen] = useState('')
   const [roomsReady, setRoomsReady] = useState(true)
   const [allRooms, setRooms] = useState<RoomRow[]>([])
   const [grading, setGrading] = useState<Learner | null>(null)
@@ -132,6 +137,12 @@ export function TeacherClassroom() {
   const invited = inMyRoom.filter((r) => !online.has(r.learner_id))
   const currentRow = inCall[0] ?? invited[0]
   const currentStudent = currentRow ? learnerMap.get(currentRow.learner_id) ?? null : null
+  // المشاركة لطالب بعينه: لو دخل غيره أو المصحف اتقفل بتقف لوحدها
+  const shared = mushaf && share && share.to === currentStudent?.id ? share.at : null
+  const closeMushaf = () => {
+    setMushaf(false)
+    setShare(null)
+  }
   const invitedNames = invited.map((r) => learnerMap.get(r.learner_id)?.name).filter(Boolean).join('، ')
 
   const admit = async (learnerId: string, hostId: string, status: 'in_room' | 'waiting' = 'in_room') => {
@@ -194,6 +205,8 @@ export function TeacherClassroom() {
               hostId={profile.id}
               canAlert
               onPeers={onPeers}
+              share={shared}
+              onShareSeen={setSeen}
               onReady={setConnected}
               emptyLabel={invitedNames ? t('liveInvited', { name: invitedNames }) : waiting.length ? t('liveAdmitPrompt') : t('liveRoomEmpty')}
               banner={
@@ -208,7 +221,7 @@ export function TeacherClassroom() {
                   <button
                     type="button"
                     aria-pressed={mushaf}
-                    onClick={() => setMushaf(!mushaf)}
+                    onClick={() => (mushaf ? closeMushaf() : setMushaf(true))}
                     className={`flex h-11 items-center gap-1.5 rounded-2xl px-3.5 text-sm font-extrabold active:scale-95 ${mushaf ? 'bg-white text-slate-900' : 'bg-emerald-600 text-white hover:bg-emerald-500'}`}
                   >
                     <span>📖</span>
@@ -244,9 +257,17 @@ export function TeacherClassroom() {
               onLeave={() => nav('/teacher')}
             />
             {mushaf && (
-              <Guard onClose={() => setMushaf(false)}>
+              <Guard onClose={closeMushaf}>
                 <Suspense fallback={<Spinner />}>
-                  <Mushaf learner={currentStudent} first={currentStudent && currentStudent.teacher_id !== profile.id ? 'review' : 'new'} onClose={() => setMushaf(false)} />
+                  <Mushaf learner={currentStudent} first={currentStudent && currentStudent.teacher_id !== profile.id ? 'review' : 'new'} canShare={inCall.length > 0}
+                    shared={shared}
+                    seen={seen}
+                    onShare={(at) => {
+                      setSeen('')
+                      setShare(at && currentStudent ? { to: currentStudent.id, at } : null)
+                    }}
+                    onClose={closeMushaf}
+                  />
                 </Suspense>
               </Guard>
             )}
@@ -428,6 +449,10 @@ export function StudentClassroom() {
   const [ended, setEnded] = useState(false)
   const [setupErr, setSetupErr] = useState(false)
   const enteredRef = useRef(false)
+  const [board, setBoard] = useState<Item | null>(null)
+  const [boardReady, setBoardReady] = useState<string | null>(null)
+  const inRoomWith = room?.status === 'in_room' ? room.host_id : null
+  useEffect(() => setBoard(null), [inRoomWith])
 
   const l = d.learner
 
@@ -551,6 +576,20 @@ export function StudentClassroom() {
               hostId={room.host_id}
               learnerId={l.id}
               emptyLabel={t('liveWaitingTeacherJoin')}
+              onShared={(at) => {
+                setBoardReady(null)
+                setBoard(at)
+              }}
+              boardReady={board ? boardReady : null}
+              board={
+                board && (
+                  <Guard key={itemKey(board)} onClose={() => setBoard(null)}>
+                    <Suspense fallback={<Spinner />}>
+                      <SharedMushaf at={board} onShown={setBoardReady} />
+                    </Suspense>
+                  </Guard>
+                )
+              }
               banner={
                 <span className={`rounded-full px-2.5 py-0.5 font-bold ${withAssistant ? 'bg-teal-500/30 text-teal-100' : 'bg-indigo-500/30 text-indigo-100'}`}>
                   {withAssistant ? `👥 ${hostName || t('withAssistant')}` : `👨‍🏫 ${hostName || t('teacherLabel')}`}

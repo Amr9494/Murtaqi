@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ConnectionState,
   Room,
@@ -9,6 +9,7 @@ import {
   type RemoteTrack
 } from 'livekit-client'
 import { useI18n } from '../lib/i18n'
+import { itemKey, parseItem, type Item } from '../lib/mushaf'
 import { playAttentionBell, playSoftAck, requestLiveKitToken } from '../lib/liveRoom'
 import { Btn } from './ui'
 
@@ -21,7 +22,7 @@ interface PeerView {
   speaking: boolean
 }
 
-function MediaTile({ peer, full }: { peer: PeerView; full: boolean }) {
+function MediaTile({ peer, full, small }: { peer: PeerView; full: boolean; small: boolean }) {
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const audioRef = useRef<HTMLAudioElement | null>(null)
 
@@ -47,12 +48,12 @@ function MediaTile({ peer, full }: { peer: PeerView; full: boolean }) {
 
   return (
     <div
-      className={`relative flex items-center justify-center overflow-hidden rounded-2xl bg-slate-800 ${
-        full ? 'h-full w-full' : 'aspect-video w-full'
-      } ${peer.speaking ? 'ring-2 ring-emerald-400' : ''}`}
+      className={`relative flex items-center justify-center overflow-hidden rounded-2xl bg-slate-800 h-full min-h-0 w-full ${peer.speaking ? 'ring-2 ring-emerald-400' : ''}`}
     >
       {peer.video ? (
-        <video ref={videoRef} autoPlay playsInline className="h-full w-full object-cover" />
+        <video ref={videoRef} autoPlay playsInline className={`absolute inset-0 h-full w-full ${full ? 'object-contain' : 'object-cover'}`} />
+      ) : small ? (
+        <div className="text-xl font-extrabold">{[...peer.name.trim()][0] ?? '•'}</div>
       ) : (
         <div className="flex flex-col items-center gap-2 text-slate-300">
           <div className="grid h-20 w-20 place-items-center rounded-full bg-indigo-600/80 text-3xl font-extrabold text-white">
@@ -62,9 +63,11 @@ function MediaTile({ peer, full }: { peer: PeerView; full: boolean }) {
         </div>
       )}
       <audio ref={audioRef} autoPlay />
-      <div className="absolute bottom-2 start-2 rounded-full bg-black/55 px-2.5 py-0.5 text-xs font-bold text-white backdrop-blur">
-        {peer.name}
-      </div>
+      {!small && (
+        <div className="absolute bottom-2 start-2 rounded-full bg-black/55 px-2.5 py-0.5 text-xs font-bold text-white backdrop-blur">
+          {peer.name}
+        </div>
+      )}
     </div>
   )
 }
@@ -80,6 +83,11 @@ export default function VideoCall({
   onPeers,
   onReady,
   compact = false,
+  share,
+  onShareSeen,
+  onShared,
+  board,
+  boardReady,
   onLeave
 }: {
   hostId: string
@@ -94,6 +102,16 @@ export default function VideoCall({
   onReady?: (connected: boolean) => void
   /** على الموبايل: فيديو أصغر عشان المصحف يظهر تحته */
   compact?: boolean
+  /** المدرس: اللي معروض للطالب من المصحف (null = مفيش مشاركة، undefined = الصفحة دي ما بتشاركش) */
+  share?: Item | null
+  /** المدرس: الطالب أكّد إن الآيات ظهرت عنده فعلاً */
+  onShareSeen?: (key: string) => void
+  /** الطالب: المدرس شارك المصحف أو وقّفه */
+  onShared?: (at: Item | null) => void
+  /** الطالب: المصحف اللي بيظهر مكان الفيديو الكبير */
+  board?: ReactNode
+  /** الطالب: مفتاح اللي ظهر عنده فعلاً، بيرجع للمدرس كتأكيد */
+  boardReady?: string | null
   onLeave?: () => void
 }) {
   const { t } = useI18n()
@@ -125,6 +143,45 @@ export default function VideoCall({
   useEffect(() => {
     onPeersRef.current?.(peerIds ? peerIds.split(',') : [])
   }, [peerIds])
+
+  const send = async (msg: object) => {
+    const r = roomRef.current
+    if (!r || r.state !== ConnectionState.Connected) return
+    try {
+      await r.localParticipant.publishData(new TextEncoder().encode(JSON.stringify(msg)), { reliable: true })
+    } catch {
+      // الرسالة بتتبعت تاني لوحدها بعد ثواني
+    }
+  }
+
+  // المدرس بيعيد إرسال الحالة كل كام ثانية، عشان اللي دخل متأخر أو النت قطع عنده يلحقها
+  const shares = share !== undefined
+  const shareKey = share ? itemKey(share) : ''
+  useEffect(() => {
+    if (!shares || !peerIds) return
+    const push = () => send({ type: 'mushaf', at: share ?? null })
+    push()
+    const timer = setInterval(push, 3000)
+    return () => clearInterval(timer)
+  }, [shares, shareKey, peerIds])
+
+  const cb = useRef({ onShareSeen, onShared, boardReady })
+  cb.current = { onShareSeen, onShared, boardReady }
+  const sharedKey = useRef('')
+  useEffect(() => {
+    if (boardReady) send({ type: 'mushaf-seen', key: boardReady })
+  }, [boardReady])
+
+  // ارتفاع المكالمة = اللي فاضل من الشاشة تحتها، عشان الزراير تفضل باينة مهما كان مقاس الكاميرا
+  const card = useRef<HTMLDivElement | null>(null)
+  const [top, setTop] = useState(140)
+  const hasPeers = peers.length > 0
+  useLayoutEffect(() => {
+    const measure = () => card.current && setTop(Math.round(card.current.getBoundingClientRect().top + window.scrollY))
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [state, hasPeers, compact])
 
   const syncPeers = (room: Room) => {
     const next: PeerView[] = []
@@ -184,10 +241,21 @@ export default function VideoCall({
         .on(RoomEvent.TrackMuted, refresh)
         .on(RoomEvent.TrackUnmuted, refresh)
         .on(RoomEvent.ActiveSpeakersChanged, refresh)
-        .on(RoomEvent.DataReceived, (payload) => {
+        .on(RoomEvent.DataReceived, (payload, from) => {
           if (cancelled) return
           try {
             const msg = JSON.parse(new TextDecoder().decode(payload))
+            if (msg?.type === 'mushaf' && cb.current.onShared && from?.identity === `u:${hostId}`) {
+              const at = parseItem(msg.at)
+              const key = at ? itemKey(at) : ''
+              if (key !== sharedKey.current) {
+                sharedKey.current = key
+                cb.current.onShared(at)
+              } else if (key && cb.current.boardReady === key) {
+                send({ type: 'mushaf-seen', key })
+              }
+            }
+            if (msg?.type === 'mushaf-seen' && typeof msg.key === 'string') cb.current.onShareSeen?.(msg.key)
             if (msg?.type === 'attention') {
               playAttentionBell()
               try {
@@ -315,7 +383,12 @@ export default function VideoCall({
 
   return (
     <div
-      className={`relative flex flex-col overflow-hidden rounded-3xl bg-slate-900 text-white shadow-lg transition ${compact ? 'lg:min-h-[440px]' : 'min-h-[360px] sm:min-h-[440px]'} ${
+      ref={card}
+      data-call
+      style={!compact && (hasPeers || board) ? { height: `calc(100dvh - ${top + 12}px)` } : undefined}
+      className={`relative flex flex-col overflow-hidden rounded-3xl bg-slate-900 text-white shadow-lg transition ${
+        compact ? 'lg:h-[78vh] lg:min-h-[340px]' : hasPeers || board ? `min-h-[250px] ${board ? '' : 'max-h-[720px]'}` : 'min-h-[360px] sm:min-h-[440px]'
+      } ${
         alertFlash ? 'ring-4 ring-amber-400' : ''
       }`}
     >
@@ -345,7 +418,7 @@ export default function VideoCall({
       )}
 
       {/* مساحة الفيديو */}
-      <div className={`relative flex items-center justify-center p-3 ${compact ? 'h-48 lg:h-auto lg:flex-1' : 'flex-1'}`}>
+      <div className={`relative flex min-h-0 justify-center ${board ? 'flex-1 flex-col gap-2 p-2' : `items-center p-3 ${compact ? 'h-48 md:h-64 lg:h-auto lg:flex-1' : 'flex-1'}`}`}>
         {/* تنبيه مرئي قوي للطالب لما المدرس يدوس «نبّه الطالب» */}
         {alertFlash && (
           <button
@@ -371,19 +444,23 @@ export default function VideoCall({
             <div className="text-sm font-bold">{state === 'connecting' ? t('liveConnecting') : emptyLabel}</div>
           </div>
         ) : (
-          <div className={`grid h-full w-full gap-2 ${peers.length > 1 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'}`}>
+          <div className={`grid min-h-0 gap-2 ${board ? 'h-14 w-24 shrink-0 sm:h-20 sm:w-36' : 'h-full w-full'} ${peers.length > 1 && !board ? 'auto-rows-fr grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'}`}>
             {peers.map((p) => (
-              <MediaTile key={p.sid} peer={p} full={peers.length === 1} />
+              // وقت المصحف: صورة المدرس بس، والباقي صوتهم شغال
+              <div key={p.sid} className={board && p.identity !== `u:${hostId}` ? 'hidden' : 'h-full min-h-0'}>
+                <MediaTile peer={p} full={peers.length === 1 && !board} small={!!board} />
+              </div>
             ))}
           </div>
         )}
 
         {/* صورتك الصغيرة (PiP) */}
         {camOn && localVideo && (
-          <div className={`absolute bottom-3 end-3 z-20 overflow-hidden rounded-2xl border-2 border-white/30 bg-slate-800 shadow-lg ${compact ? 'h-16 w-20 lg:h-28 lg:w-40' : 'h-24 w-32 sm:h-28 sm:w-40'}`}>
+          <div className={`absolute end-3 z-20 overflow-hidden rounded-2xl border-2 border-white/30 bg-slate-800 shadow-lg ${board ? 'top-2 h-14 w-24 sm:h-20 sm:w-36' : `bottom-3 ${compact ? 'h-16 w-20 lg:h-28 lg:w-40' : 'h-24 w-32 sm:h-28 sm:w-40'}`}`}>
             <video ref={localVideoRef} autoPlay playsInline muted className={`h-full w-full object-cover ${facing === 'user' ? 'scale-x-[-1]' : ''}`} />
           </div>
         )}
+        {board && <div className="min-h-0 flex-1 overflow-hidden rounded-2xl text-slate-900">{board}</div>}
       </div>
 
       {/* أزرار التحكم */}

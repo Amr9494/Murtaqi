@@ -36,3 +36,14 @@ export async function recitationTargets(learnerId: string): Promise<Target[]> {
   }
   return (['new', 'review'] as const).flatMap((kind) => of(kind).map((i) => ({ ...i, kind })))
 }
+
+export type { Item } from './book'
+export const itemKey = (x: Item) => `${x.s}:${x.from}-${x.to}`
+
+/** رسالة المشاركة جاية من جهاز تاني، فبنتأكد إنها سورة وآيات حقيقية */
+export function parseItem(x: unknown): Item | null {
+  const o = x as Partial<Item> | null
+  if (!o || ![o.s, o.from, o.to].every(Number.isInteger)) return null
+  const { s, from, to } = o as Item
+  return s >= 1 && s <= 114 && from >= 1 && to >= from ? { s, from, to } : null
+}
