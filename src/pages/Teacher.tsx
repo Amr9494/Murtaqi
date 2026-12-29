@@ -398,7 +398,21 @@ export function TeacherStudent() {
             {grown ? null : d.rewards.ready ? (
               <>
                 <Card className="space-y-3">
-                  <StickerPicker rewards={d.rewards} value={gift} onChange={setGift} />
+                  <StickerPicker
+                    rewards={d.rewards}
+                    value={gift}
+                    onChange={setGift}
+                    givingWish={giftBusy}
+                    onGiveWish={async () => {
+                      if (!d.rewards.wish) return
+                      setGiftBusy(true)
+                      const error = await giveSticker(l.id, d.rewards.wish, d.rewards.wish)
+                      setGiftBusy(false)
+                      if (error) return alert(t('error'))
+                      setGift(null)
+                      d.reload()
+                    }}
+                  />
                   <Btn
                     className="w-full"
                     disabled={!gift || giftBusy}

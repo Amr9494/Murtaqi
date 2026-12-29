@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { APP_NAME, useI18n, type Lang, localeOf } from '../lib/i18n'
-import { surahName } from '../lib/quran'
+import { surah, surahName } from '../lib/quran'
 import type { Cert } from '../lib/certificates'
 import type { Learner } from '../lib/types'
 import { learnerAvatar } from '../lib/age'
@@ -11,11 +11,22 @@ import { Btn, Empty, Modal } from './ui'
 const W = 1600
 const H = 1130
 
+const JUZ_AR: Record<number, string> = {
+  30: 'جزء عمّ',
+  29: 'جزء تبارك',
+  28: 'جزء قد سمع',
+  27: 'جزء الذاريات',
+  26: 'جزء الأحقاف'
+}
+
+export const juzLabel = (n: number, lang: Lang) =>
+  lang === 'ar' ? JUZ_AR[n] ?? `الجزء ${n}` : `Juz ${n}`
+
 export const certTitle = (c: Cert, lang: Lang) =>
   c.kind === 'surah'
     ? { ar: 'سورة ', en: 'Surah ', fi: 'Suura ' }[lang] + surahName(c.n, lang)
     : lang === 'ar'
-      ? c.n === 30 ? 'جزء عمّ كاملاً' : `الجزء ${c.n} كاملاً`
+      ? `${juzLabel(c.n, 'ar')} كاملاً`
       : lang === 'fi'
         ? `koko juz ${c.n}`
         : `the whole of Juz ${c.n}`
@@ -249,23 +260,90 @@ export function CertificateView({
 export function CertificateList(p: { certs: Cert[]; learner: Learner; teacher?: string; certName: string | null; canEdit?: boolean; onSaved?: () => void }) {
   const { t, lang } = useI18n()
   const [open, setOpen] = useState<Cert | null>(null)
+  const [expanded, setExpanded] = useState<Record<number, boolean>>({})
   if (!p.certs.length) return <Empty>{t('noCerts')}</Empty>
+
+  const byJuz = new Map<number, { juzCert?: Cert; surahs: Cert[] }>()
+  for (const c of p.certs) {
+    const j = c.kind === 'juz' ? c.n : surah(c.n).juz
+    const g = byJuz.get(j) ?? { surahs: [] }
+    if (c.kind === 'juz') g.juzCert = c
+    else g.surahs.push(c)
+    byJuz.set(j, g)
+  }
+
+  const desc = p.learner.direction !== 'asc'
+  const groups = [...byJuz.entries()]
+    .sort(([a], [b]) => (desc ? b - a : a - b))
+    .map(([juz, g]) => ({
+      juz,
+      juzCert: g.juzCert,
+      surahs: g.surahs.sort((a, b) => (desc ? b.n - a.n : a.n - b.n))
+    }))
+
+  const toggle = (j: number) => setExpanded((o) => ({ ...o, [j]: !o[j] }))
+
   return (
     <>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {p.certs.map((c) => (
-          <button
-            key={c.id}
-            onClick={() => setOpen(c)}
-            className={`rounded-2xl border-4 border-double p-3 text-center transition active:scale-95 ${
-              c.kind === 'juz' ? 'col-span-2 border-amber-400 bg-gradient-to-br from-indigo-950 to-violet-800 text-amber-300' : 'border-amber-400 bg-amber-50 text-teal-800'
-            }`}
-          >
-            <div className="text-2xl">{c.kind === 'juz' ? '👑' : '📜'}</div>
-            <div className="font-extrabold">{certTitle(c, lang)}</div>
-            <div className="text-xs opacity-70">{longDate(c.date, lang)}</div>
-          </button>
-        ))}
+      <div className="space-y-3">
+        {groups.map(({ juz, juzCert, surahs }) => {
+          const isOpen = Boolean(expanded[juz])
+          return (
+            <div key={juz} className="space-y-2 rounded-3xl border border-slate-100 bg-white p-3 shadow-sm">
+              {juzCert ? (
+                <button
+                  type="button"
+                  onClick={() => setOpen(juzCert)}
+                  className="flex w-full items-center gap-3 rounded-2xl border-4 border-double border-amber-400 bg-gradient-to-br from-indigo-950 to-violet-800 p-3.5 text-start text-amber-300 transition active:scale-[0.98]"
+                >
+                  <span className="text-3xl">👑</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-base font-extrabold">{certTitle(juzCert, lang)}</span>
+                    <span className="block text-xs opacity-75">{longDate(juzCert.date, lang)}</span>
+                  </span>
+                  <span className="text-lg opacity-80" aria-hidden>
+                    📜
+                  </span>
+                </button>
+              ) : (
+                <div className="flex items-center justify-between px-1">
+                  <div className="font-extrabold text-slate-800">📖 {juzLabel(juz, lang)}</div>
+                  <span className="text-xs font-semibold text-slate-400">{surahs.length}</span>
+                </div>
+              )}
+
+              {surahs.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => toggle(juz)}
+                    className="flex w-full items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-100"
+                  >
+                    <span>📜 {t('certSurahs', { n: surahs.length })}</span>
+                    <span className="text-xs text-slate-500">{isOpen ? '▴' : '▾'}</span>
+                  </button>
+                  {isOpen && (
+                    <div className="grid grid-cols-2 gap-2 pt-1 sm:grid-cols-4">
+                      {surahs.map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => setOpen(c)}
+                          className="rounded-2xl border-4 border-double border-amber-400 bg-amber-50 p-3 text-center text-teal-800 transition active:scale-95"
+                        >
+                          <div className="text-2xl">📜</div>
+                          <div className="font-extrabold">{certTitle(c, lang)}</div>
+                          <div className="text-xs opacity-70">{longDate(c.date, lang)}</div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )
+        })}
       </div>
       <Modal open={!!open} onClose={() => setOpen(null)} title={open ? certTitle(open, lang) : ''}>
         {open && <CertificateView {...p} cert={open} />}

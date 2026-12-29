@@ -25,11 +25,32 @@ export function Sticker({ id, size = 52, off = false }: { id: string; size?: num
   )
 }
 
-/** المدرس يختار ملصق: لو الطفل طالب واحد بيظهر فوق */
-export function StickerPicker({ rewards, value, onChange }: { rewards: Rewards; value: string | null; onChange: (s: string | null) => void }) {
+/** المدرس يختار ملصق: لو الطفل طالب واحد بيظهر فوق، ويدوس عليه يروح له أو يدّيهوله على طول */
+export function StickerPicker({
+  rewards,
+  value,
+  onChange,
+  onGiveWish,
+  givingWish
+}: {
+  rewards: Rewards
+  value: string | null
+  onChange: (s: string | null) => void
+  /** لو اتبعت، يظهر زرار «ادّيهوله» بضغطة واحدة جنب طلب الطفل */
+  onGiveWish?: () => void
+  givingWish?: boolean
+}) {
   const { t, lang } = useI18n()
   const [g, setG] = useState(STICKER_GROUPS[0].id)
   const owned = new Set(rewards.stickers.map((s) => s.sticker))
+
+  const jumpToWish = () => {
+    if (!rewards.wish) return
+    onChange(rewards.wish)
+    const found = STICKER_GROUPS.find((x) => x.items.includes(rewards.wish!))
+    if (found) setG(found.id)
+  }
+
   const cell = (s: string) => (
     <button
       key={s}
@@ -45,14 +66,24 @@ export function StickerPicker({ rewards, value, onChange }: { rewards: Rewards; 
   return (
     <div className="space-y-2">
       {rewards.wish && (
-        <button
-          type="button"
-          onClick={() => onChange(rewards.wish)}
-          className={`flex w-full items-center gap-3 rounded-2xl p-2 text-start ${value === rewards.wish ? 'bg-indigo-100 ring-2 ring-indigo-500' : 'bg-amber-50'}`}
+        <div
+          className={`flex items-center gap-2 rounded-2xl p-2 ${
+            value === rewards.wish ? 'bg-indigo-100 ring-2 ring-indigo-500' : 'bg-amber-50 ring-1 ring-amber-200'
+          }`}
         >
-          <Sticker id={rewards.wish} size={44} />
-          <span className="flex-1 text-sm font-bold text-amber-900">🙋 {t('wishTeacher')}</span>
-        </button>
+          <button type="button" onClick={jumpToWish} className="flex min-w-0 flex-1 items-center gap-2.5 text-start">
+            <Sticker id={rewards.wish} size={44} />
+            <span className="min-w-0 flex-1 text-sm font-bold text-amber-900">
+              🙋 {t('wishTeacher')}
+              {value === rewards.wish && <span className="ms-1.5 text-xs text-indigo-700">✓</span>}
+            </span>
+          </button>
+          {onGiveWish && (
+            <Btn type="button" variant="success" className="shrink-0 !px-3 !py-2 text-xs" disabled={givingWish} onClick={onGiveWish}>
+              🎁 {t('wishGiveNow')}
+            </Btn>
+          )}
+        </div>
       )}
       <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
         {STICKER_GROUPS.map((x) => (
@@ -99,6 +130,15 @@ export function StickerAlbum({ learnerId, rewards, onChange, canWish = false }: 
     onChange()
   }
 
+  const fulfillWish = async () => {
+    if (!rewards.wish) return
+    setBusy(true)
+    const error = await giveSticker(learnerId, rewards.wish, rewards.wish)
+    setBusy(false)
+    if (error) return alert(t('error'))
+    onChange()
+  }
+
   return (
     <div className="space-y-4">
       <div className="rounded-3xl bg-gradient-to-l from-fuchsia-100 to-indigo-100 p-4">
@@ -112,8 +152,14 @@ export function StickerAlbum({ learnerId, rewards, onChange, canWish = false }: 
         </div>
         <ProgressBar value={(count.size / STICKER_COUNT) * 100} color="#d946ef" bg="#fff" h={10} />
         {rewards.wish && (
-          <div className="mt-3 flex items-center gap-2 rounded-2xl bg-white/70 p-2 text-sm font-bold text-indigo-900">
-            <Sticker id={rewards.wish} size={36} /> {t(canWish ? 'wishSent' : 'wishTeacher')}
+          <div className="mt-3 flex items-center gap-2 rounded-2xl bg-white/80 p-2 text-sm font-bold text-indigo-900">
+            <Sticker id={rewards.wish} size={36} />
+            <span className="min-w-0 flex-1">{t(canWish ? 'wishSent' : 'wishTeacher')}</span>
+            {!canWish && (
+              <Btn type="button" variant="success" className="shrink-0 !px-3 !py-1.5 text-xs" disabled={busy} onClick={fulfillWish}>
+                🎁 {t('wishGiveNow')}
+              </Btn>
+            )}
           </div>
         )}
       </div>

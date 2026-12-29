@@ -158,7 +158,22 @@ export default function TajweedReport({ learnerId, rewards, onChange }: { learne
             {rewards.ready && (
               <div className="space-y-2 rounded-2xl border border-slate-100 p-3">
                 <div className="font-extrabold">🎁 {t('stickerGiveNow')}</div>
-                <StickerPicker rewards={rewards} value={gift} onChange={setGift} />
+                <StickerPicker
+                  rewards={rewards}
+                  value={gift}
+                  onChange={setGift}
+                  givingWish={busy}
+                  onGiveWish={async () => {
+                    if (!rewards.wish) return
+                    setBusy(true)
+                    const error = await giveSticker(learnerId, rewards.wish, rewards.wish)
+                    setBusy(false)
+                    if (error) return alert(t('error'))
+                    setGift(null)
+                    setSent(true)
+                    onChange()
+                  }}
+                />
                 <Btn className="w-full" disabled={!gift || busy} onClick={give}>
                   {sent && !gift ? t('stickerSent') : t('stickerGiveNow')}
                 </Btn>
