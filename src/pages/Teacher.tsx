@@ -133,6 +133,7 @@ export function TeacherHome() {
             meId={profile.id}
             help={help}
             mates={team.members.filter((m) => m.my_assistant)}
+            sharedWithMe={assisting}
             onMates={team.refresh}
           />
         ) : (

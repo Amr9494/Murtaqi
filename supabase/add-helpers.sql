@@ -32,9 +32,17 @@ $$;
 
 revoke all on public.appointment_helpers from anon, authenticated;
 grant select, delete on public.appointment_helpers to authenticated;
-grant insert (appointment_id, helper_id) on public.appointment_helpers to authenticated;
+grant insert (appointment_id, helper_id, status) on public.appointment_helpers to authenticated;
 grant update (status) on public.appointment_helpers to authenticated;
 grant all on public.appointment_helpers to service_role;
+
+create or replace function public.assists_appointment(p_id uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.is_active_teacher(auth.uid()) and exists (
+    select 1 from appointments a join learners l on l.id = a.learner_id
+     where a.id = p_id and public.is_assistant_of(l.teacher_id)
+  );
+$$;
 
 drop policy if exists ah_select on public.appointment_helpers;
 create policy ah_select on public.appointment_helpers for select to authenticated
@@ -43,9 +51,13 @@ create policy ah_select on public.appointment_helpers for select to authenticate
 drop policy if exists ah_insert on public.appointment_helpers;
 create policy ah_insert on public.appointment_helpers for insert to authenticated
   with check (public.owns_appointment(appointment_id) and public.is_my_assistant(helper_id));
+-- أو المساعد يتطوّع بنفسه على أي ميعاد في كاليندر متشارك معاه
+drop policy if exists ah_volunteer on public.appointment_helpers;
+create policy ah_volunteer on public.appointment_helpers for insert to authenticated
+  with check (helper_id = auth.uid() and status = 'yes' and public.assists_appointment(appointment_id));
 drop policy if exists ah_delete on public.appointment_helpers;
 create policy ah_delete on public.appointment_helpers for delete to authenticated
-  using (public.owns_appointment(appointment_id));
+  using (public.owns_appointment(appointment_id) or helper_id = auth.uid());
 -- الرد من المساعد نفسه بس، فمحدش يوافق مكان حد
 drop policy if exists ah_answer on public.appointment_helpers;
 create policy ah_answer on public.appointment_helpers for update to authenticated
@@ -89,8 +101,8 @@ drop trigger if exists drop_helper on public.teacher_assistants;
 create trigger drop_helper after delete on public.teacher_assistants
   for each row execute function public.drop_helper();
 
-revoke execute on function public.owns_appointment(uuid), public.is_my_assistant(uuid), public.reask_helpers(), public.drop_helper(), public.helper_answered() from public, anon;
-grant execute on function public.owns_appointment(uuid), public.is_my_assistant(uuid) to authenticated;
+revoke execute on function public.owns_appointment(uuid), public.is_my_assistant(uuid), public.assists_appointment(uuid), public.reask_helpers(), public.drop_helper(), public.helper_answered() from public, anon;
+grant execute on function public.owns_appointment(uuid), public.is_my_assistant(uuid), public.assists_appointment(uuid) to authenticated;
 
 do $$
 begin

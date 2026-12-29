@@ -73,7 +73,31 @@ export function useHelp(meId: string | undefined) {
     return error
   }
 
-  return { ready, rows, reload, ask, cancel, answer }
+  /** المساعد يتطوّع بنفسه لحضور ميعاد في كاليندر متشارك معاه */
+  const volunteer = async (appointmentIds: string[]) => {
+    const existing = rows.filter((r) => r.helper_id === meId && appointmentIds.includes(r.appointment_id))
+    const toUpdate = existing.map((r) => r.appointment_id)
+    const toInsert = appointmentIds.filter((id) => !toUpdate.includes(id))
+    let err: unknown = null
+    if (toUpdate.length) {
+      const { error } = await supabase.from('appointment_helpers').update({ status: 'yes' }).eq('helper_id', meId!).in('appointment_id', toUpdate)
+      if (error) err = error
+    }
+    if (!err && toInsert.length) {
+      const { error } = await supabase.from('appointment_helpers').insert(toInsert.map((appointment_id) => ({ appointment_id, helper_id: meId!, status: 'yes' })))
+      if (error) err = error
+    }
+    await reload()
+    return err
+  }
+
+  const unvolunteer = async (appointmentIds: string[]) => {
+    const { error } = await supabase.from('appointment_helpers').delete().eq('helper_id', meId!).in('appointment_id', appointmentIds)
+    await reload()
+    return error
+  }
+
+  return { ready, rows, reload, ask, cancel, answer, volunteer, unvolunteer }
 }
 
 /** حصة = كل الطلاب اللي في نفس الساعة عند نفس المدرس، عشان المساعد يرد مرة واحدة */

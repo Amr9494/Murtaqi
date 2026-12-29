@@ -5,7 +5,7 @@ import { APP_NAME, useI18n, type Lang, localeOf } from '../lib/i18n'
 import type { Learner } from '../lib/types'
 import { downloadIcs, fetchAppointments, fetchNextAppointment, isTimeTbd, stripTbd, type Appointment } from '../lib/classroom'
 import type { Help } from '../lib/helpers'
-import { AskHelp, HelpBadges, HelpForAppointment, type Mate } from './Helpers'
+import { AskHelp, HelpBadges, HelpForAppointment, ShareCalendar, type Mate } from './Helpers'
 import { Btn, Card, Empty, Field, Modal, Spinner } from './ui'
 
 type CalView = 'month' | 'week' | 'schedule'
@@ -84,18 +84,22 @@ export function TeacherCalendar({
   meId,
   help,
   mates,
+  sharedWithMe = [],
   onMates
 }: {
   learners: Learner[]
   onOpenStudent: (id: string) => void
   meId: string
   help: Help
-  /** المساعدين بتوعي */
+  /** المساعدين بتوعي (اللي مشارك معاهم كاليندري) */
   mates: Mate[]
+  /** المدرسين اللي مشاركين كاليندرهم معايا */
+  sharedWithMe?: Mate[]
   onMates: () => void
 }) {
   const { t, lang } = useI18n()
   const [mode, setMode] = useState<CalView>('month')
+  const [calFilter, setCalFilter] = useState<string>(() => (learners.some((l) => l.teacher_id === meId) ? meId : sharedWithMe[0]?.id ?? meId))
   const [cursor, setCursor] = useState(() => startOfDay(new Date()))
   const [selectedDay, setSelectedDay] = useState(() => localDateStr(new Date()))
   const [ready, setReady] = useState(true)
@@ -103,6 +107,8 @@ export function TeacherCalendar({
   const [editing, setEditing] = useState<Appointment | null>(null)
   const [adding, setAdding] = useState(false)
   const [asking, setAsking] = useState(false)
+  const [sharing, setSharing] = useState(false)
+  const [joinBusy, setJoinBusy] = useState<string | null>(null)
   /** حد أكّد إنه هيحضر الميعاد ده */
   const covered = useMemo(() => new Set(help.rows.filter((r) => r.status === 'yes').map((r) => r.appointment_id)), [help.rows])
   const weekScrollRef = useRef<HTMLDivElement | null>(null)
@@ -116,8 +122,12 @@ export function TeacherCalendar({
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
 
+  const visibleLearners = useMemo(
+    () => (calFilter === 'all' ? learners : learners.filter((l) => l.teacher_id === calFilter)),
+    [learners, calFilter]
+  )
   const learnerMap = useMemo(() => new Map(learners.map((l) => [l.id, l])), [learners])
-  const learnerIds = useMemo(() => learners.map((l) => l.id), [learners])
+  const learnerIds = useMemo(() => visibleLearners.map((l) => l.id), [visibleLearners])
 
   // نطاق التاريخ اللي هنحمّله حسب العرض الحالي
   const range = useMemo(() => {
@@ -272,8 +282,76 @@ export function TeacherCalendar({
   const nowMinutes = (now.getHours() - START_HOUR) * 60 + now.getMinutes()
   const showNowLine = nowMinutes >= 0 && nowMinutes <= (END_HOUR - START_HOUR + 1) * 60
 
+  const toggleJoin = async (a: Appointment) => {
+    const joined = help.rows.some((r) => r.appointment_id === a.id && r.helper_id === meId && r.status === 'yes')
+    setJoinBusy(a.id)
+    const err = joined ? await help.unvolunteer([a.id]) : await help.volunteer([a.id])
+    setJoinBusy(null)
+    if (err) alert(t('notSaved'))
+  }
+
+  const joinBtn = (a: Appointment, full = false) => {
+    const l = learnerMap.get(a.learner_id)
+    if (!help.ready || !l || l.teacher_id === meId || isTimeTbd(a)) return null
+    const joined = help.rows.some((r) => r.appointment_id === a.id && r.helper_id === meId && r.status === 'yes')
+    return (
+      <button
+        type="button"
+        disabled={joinBusy === a.id}
+        onClick={() => toggleJoin(a)}
+        className={`rounded-xl px-3 py-1.5 text-xs font-extrabold transition active:scale-95 disabled:opacity-50 ${
+          full ? 'w-full !py-2.5 text-sm' : 'shrink-0'
+        } ${joined ? 'bg-emerald-100 text-emerald-900 ring-1 ring-emerald-300 hover:bg-emerald-200' : 'bg-indigo-600 text-white hover:bg-indigo-700'}`}
+      >
+        {joined ? `✅ ${t(full ? 'calUnjoin' : 'calJoined')}` : `🙋 ${t('calJoin')}`}
+      </button>
+    )
+  }
+
   return (
     <div className="space-y-4">
+      {/* شريط الكاليندرات المتشاركة (زي Outlook): اختار كاليندر أي مدرس وشوف مواعيده كلها */}
+      <Card className="!p-2.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setCalFilter(meId)}
+            className={`rounded-xl px-3 py-1.5 text-xs font-extrabold transition ${
+              calFilter === meId ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }`}
+          >
+            📅 {t('calMine')}
+          </button>
+          {sharedWithMe.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => setCalFilter(m.id)}
+              className={`rounded-xl px-3 py-1.5 text-xs font-extrabold transition ${
+                calFilter === m.id ? 'bg-teal-600 text-white shadow-sm' : 'bg-teal-50 text-teal-900 hover:bg-teal-100'
+              }`}
+            >
+              📅 {t('calOf', { name: m.display_name })}
+            </button>
+          ))}
+          {sharedWithMe.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setCalFilter('all')}
+              className={`rounded-xl px-3 py-1.5 text-xs font-extrabold transition ${
+                calFilter === 'all' ? 'bg-slate-800 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              {t('calAll')}
+            </button>
+          )}
+          <div className="flex-1" />
+          <Btn variant="soft" className="!px-3 !py-1.5 text-xs" onClick={() => setSharing(true)}>
+            🔗 {t('calShare')} {mates.length > 0 ? `(${mates.length})` : ''}
+          </Btn>
+        </div>
+      </Card>
+
       {/* شريط التحكم العلوي بشكل Outlook */}
       <Card className="!p-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -324,6 +402,7 @@ export function TeacherCalendar({
           )}
         </div>
       </Card>
+      {sharing && <ShareCalendar meId={meId} mates={mates} onMates={onMates} onClose={() => setSharing(false)} />}
       {asking && <AskHelp help={help} learners={learners} mates={mates} meId={meId} onMates={onMates} onClose={() => setAsking(false)} />}
 
       {learners.length === 0 ? (
@@ -452,7 +531,8 @@ export function TeacherCalendar({
                         {cleanNote && <div className="truncate text-xs text-slate-500">💬 {cleanNote}</div>}
                         <HelpBadges help={help} appt={a} mates={mates} meId={meId} />
                       </button>
-                      {!tbd && (
+                      {joinBtn(a)}
+                      {!tbd && l?.teacher_id === meId && (
                         <button
                           type="button"
                           onClick={() => repeatNextWeek(a)}
@@ -654,7 +734,8 @@ export function TeacherCalendar({
                             {cleanNote && <div className="truncate text-xs text-slate-500">💬 {cleanNote}</div>}
                         <HelpBadges help={help} appt={a} mates={mates} meId={meId} />
                           </button>
-                          {!tbd && (
+                          {joinBtn(a)}
+                          {!tbd && l?.teacher_id === meId && (
                             <button
                               type="button"
                               onClick={() => repeatNextWeek(a)}
@@ -687,6 +768,7 @@ export function TeacherCalendar({
       {/* نموذج إضافة / تعديل ميعاد */}
       <Modal open={adding} onClose={() => setAdding(false)} title={editing ? t('calEdit') : t('calAdd')}>
         <div className="space-y-4">
+          {editing && joinBtn(editing, true)}
           {editing && isTimeTbd(editing) && (
             <p className="rounded-xl bg-amber-50 p-3 text-xs font-semibold text-amber-900">⏰ {t('calTbdHint')}</p>
           )}

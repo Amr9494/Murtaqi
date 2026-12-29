@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { supabase } from '../lib/supabase'
 import { useI18n, listSep, localeOf, type Lang } from '../lib/i18n'
 import { fetchAppointments, type Appointment } from '../lib/classroom'
 import { slotStatus, toSlots, type Help, type HelpStatus, type Slot } from '../lib/helpers'
@@ -277,5 +278,52 @@ export function HelpInbox({ help, learners, teachers, meId }: { help: Help; lear
         </details>
       )}
     </Card>
+  )
+}
+
+/** نافذة مشاركة الكاليندر مع المدرسين (زي Outlook): يشوفوا كل مواعيدك ويختاروا يحضروا اللي يناسبهم */
+export function ShareCalendar({ meId, mates, onMates, onClose }: { meId: string; mates: Mate[]; onMates: () => void; onClose: () => void }) {
+  const { t } = useI18n()
+  const [busyId, setBusyId] = useState<string | null>(null)
+
+  const remove = async (id: string) => {
+    setBusyId(id)
+    const { error } = await supabase.from('teacher_assistants').delete().eq('teacher_id', meId).eq('assistant_id', id)
+    setBusyId(null)
+    if (error) return alert(t('notSaved'))
+    onMates()
+  }
+
+  return (
+    <Modal open onClose={onClose} title={`🔗 ${t('calShareTitle')}`}>
+      <div className="space-y-4">
+        <p className="rounded-2xl bg-indigo-50 p-3 text-xs leading-5 text-indigo-900">{t('calShareHint')}</p>
+        <div className="space-y-2">
+          <div className="text-sm font-extrabold text-slate-700">{t('calSharedWith')}</div>
+          {mates.length === 0 ? (
+            <p className="rounded-xl bg-slate-50 p-3 text-center text-xs text-slate-500">{t('calShareNone')}</p>
+          ) : (
+            <div className="space-y-1.5">
+              {mates.map((m) => (
+                <div key={m.id} className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2">
+                  <span className="font-bold text-slate-800">👤 {m.display_name}</span>
+                  <button
+                    type="button"
+                    disabled={busyId === m.id}
+                    onClick={() => remove(m.id)}
+                    className="rounded-lg px-2 py-1 text-xs font-bold text-rose-600 hover:bg-rose-50 disabled:opacity-40"
+                  >
+                    {t('removeAssistant')}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="border-t border-slate-100 pt-3">
+          <AddMate meId={meId} have={mates.map((m) => m.id)} onAdded={onMates} />
+        </div>
+      </div>
+    </Modal>
   )
 }
