@@ -103,6 +103,7 @@ function Live({ learner, initialTab, d, onDone }: { learner: Learner; initialTab
   const [editing, setEditing] = useState<Record<Kind, boolean>>({ new: false, review: false })
   const [notes, setNotes] = useState<Record<Kind, string>>(() => ({ new: cur.assigned.notes?.new ?? '', review: cur.assigned.notes?.review ?? '' }))
   const [due, setDue] = useState(() => (cur.assigned.new?.length || cur.assigned.review?.length ? d.homework.list[0]?.due_date ?? '' : ''))
+  const [dueTime, setDueTime] = useState('')
 
   const progress = useMemo(() => computeProgress(sess, d.statuses), [sess, d.statuses])
   const next = useMemo(() => nextNew(learner, [...sess], progress), [learner, sess, progress])
@@ -200,7 +201,7 @@ function Live({ learner, initialTab, d, onDone }: { learner: Learner; initialTab
       keepPlan(w.plan)
       setWas((o) => ({ ...o, [kind]: { ...w, virtual: false } }))
     }
-    const res = await assign(learner.id, cur, ready, kind, items, notes[kind].trim() || null, due || null)
+    const res = await assign(learner.id, cur, ready, kind, items, notes[kind].trim() || null, due || null, [], dueTime || null)
     setBusy(false)
     if (res.error) return setErr(t('notSaved'))
     keepPlan(res.plan)
@@ -449,6 +450,8 @@ function Live({ learner, initialTab, d, onDone }: { learner: Learner; initialTab
               onNote={(x) => setNotes((o) => ({ ...o, [kind]: x }))}
               due={due}
               onDue={setDue}
+              dueTime={dueTime}
+              onDueTime={setDueTime}
               progress={progress}
               sessions={sess}
               start={next.s}

@@ -322,9 +322,12 @@ export function TeacherStudent() {
               </div>
             )}
           </div>
-          <div className="flex w-full gap-2 sm:w-auto">
+          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
             <Btn onClick={() => setLive('new')} className="flex-1 !py-3">
               ▶️ {t('lsStart')}
+            </Btn>
+            <Btn variant="soft" onClick={() => nav('/teacher/live')} className="!py-3 text-sm">
+              🎥 {t('liveRoomTitle')}
             </Btn>
             <Btn variant="soft" onClick={() => setForm({})} className="!py-3 text-sm">
               ＋ {t('lsFree')}

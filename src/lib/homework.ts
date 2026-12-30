@@ -73,7 +73,9 @@ export async function assign(
   note: string | null,
   due: string | null,
   /** سور من نفس الواجب اتسمّعت خلاص: تفضل في الدفتر بدرجتها */
-  heard: Item[] = []
+  heard: Item[] = [],
+  /** ساعة اختيارية مع التاريخ؛ لو اتكتبت بتتثبّت في الكاليندر على طول */
+  dueTime?: string | null
 ): Promise<{ error: unknown; plan: SessionPlan }> {
   const updated_at = new Date().toISOString()
   // من غير جدول الدفتر مفيش مكان للآيات غير الملاحظة
@@ -89,6 +91,6 @@ export async function assign(
   const assigned: SessionPlan['assigned'] = { ...base, [kind]: all.map((i) => i.s), notes: { ...base.notes, [kind]: note } }
   if (kind === 'new') assigned.ranges = Object.fromEntries(all.map((i) => [i.s, [i.from, i.to]]))
   const next = { ...plan, assigned }
-  if (items.length && due) await ensureDayAppointment(learnerId, due, kind)
+  if (items.length && due) await ensureDayAppointment(learnerId, due, kind, dueTime)
   return { error: plansReady ? await savePlan(learnerId, plan.started_at, assigned) : null, plan: next }
 }

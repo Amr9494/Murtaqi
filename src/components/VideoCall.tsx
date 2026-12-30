@@ -22,7 +22,17 @@ interface PeerView {
   speaking: boolean
 }
 
-function MediaTile({ peer, full, small }: { peer: PeerView; full: boolean; small: boolean }) {
+function MediaTile({
+  peer,
+  full,
+  small,
+  onAudioBlocked
+}: {
+  peer: PeerView
+  full: boolean
+  small: boolean
+  onAudioBlocked?: () => void
+}) {
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const audioRef = useRef<HTMLAudioElement | null>(null)
 
@@ -40,7 +50,10 @@ function MediaTile({ peer, full, small }: { peer: PeerView; full: boolean; small
     const el = audioRef.current
     const tr = peer.audio
     if (!el || !tr) return
+    el.muted = false
+    el.volume = 1
     tr.attach(el)
+    el.play().catch(() => onAudioBlocked?.())
     return () => {
       tr.detach(el)
     }
@@ -381,10 +394,24 @@ export default function VideoCall({
     )
   }
 
+  const unlockAudio = async () => {
+    try {
+      await roomRef.current?.startAudio()
+    } catch {}
+    card.current?.querySelectorAll('audio').forEach((a) => {
+      a.muted = false
+      a.play().catch(() => {})
+    })
+    if (roomRef.current?.canPlaybackAudio !== false) setAudioBlocked(false)
+  }
+
   return (
     <div
       ref={card}
       data-call
+      onPointerDownCapture={() => {
+        if (audioBlocked) void unlockAudio()
+      }}
       style={!compact && (hasPeers || board) ? { height: `calc(100dvh - ${top + 12}px)` } : undefined}
       className={`relative flex flex-col overflow-hidden rounded-3xl bg-slate-900 text-white shadow-lg transition ${
         compact ? 'lg:h-[78vh] lg:min-h-[340px]' : hasPeers || board ? `min-h-[250px] ${board ? '' : 'max-h-[720px]'}` : 'min-h-[360px] sm:min-h-[440px]'
@@ -407,10 +434,7 @@ export default function VideoCall({
       {audioBlocked && (
         <button
           type="button"
-          onClick={async () => {
-            await roomRef.current?.startAudio()
-            setAudioBlocked(false)
-          }}
+          onClick={unlockAudio}
           className="bg-amber-400 px-4 py-2 text-center text-sm font-extrabold text-slate-950"
         >
           🔊 {t('liveTapAudio')}
@@ -448,7 +472,7 @@ export default function VideoCall({
             {peers.map((p) => (
               // وقت المصحف: صورة المدرس بس، والباقي صوتهم شغال
               <div key={p.sid} className={board && p.identity !== `u:${hostId}` ? 'hidden' : 'h-full min-h-0'}>
-                <MediaTile peer={p} full={peers.length === 1 && !board} small={!!board} />
+                <MediaTile peer={p} full={peers.length === 1 && !board} small={!!board} onAudioBlocked={() => setAudioBlocked(true)} />
               </div>
             ))}
           </div>

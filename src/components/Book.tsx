@@ -106,6 +106,8 @@ export function AssignForm({
   onNote,
   due,
   onDue,
+  dueTime,
+  onDueTime,
   progress,
   sessions,
   start,
@@ -121,6 +123,8 @@ export function AssignForm({
   onNote: (x: string) => void
   due: string
   onDue: (x: string) => void
+  dueTime?: string
+  onDueTime?: (x: string) => void
   progress: Map<number, SurahProgress>
   sessions: Session[]
   /** السورة اللي الطالب واقف عندها: القايمة تفتح على جزئها */
@@ -164,7 +168,11 @@ export function AssignForm({
         </>
       )}
       <Field label={t(kind === 'new' ? 'bkNoteNew' : 'bkNoteReview')} value={note} maxLength={500} onChange={(e) => onNote(e.target.value)} />
-      <Field label={t('hwDue')} hint={t('calAutoHint')} type="date" value={due} onChange={(e) => onDue(e.target.value)} />
+      <div className={onDueTime ? 'grid grid-cols-2 gap-2' : undefined}>
+        <Field label={t('hwDue')} hint={onDueTime ? undefined : t('calAutoHint')} type="date" value={due} onChange={(e) => onDue(e.target.value)} />
+        {onDueTime && <Field label={t('calTimeOpt')} type="time" value={dueTime ?? ''} onChange={(e) => onDueTime(e.target.value)} />}
+      </div>
+      {onDueTime && <p className="text-xs text-slate-500">{t('calAutoHint')}</p>}
       <Btn type="button" className="w-full !py-3" disabled={busy || !items.length} onClick={onSave}>
         📌 {t(kind === 'new' ? 'bkSaveNew' : 'bkSaveReview')}
         {kind === 'review' && items.length > 0 && ` (${items.length})`}
@@ -197,20 +205,21 @@ export function EditHomework({
   const [items, setItems] = useState<Item[]>(() => hw.surahs.map((s) => known.find((i) => i.s === s) ?? wholeSurah(s)))
   const [note, setNote] = useState(hw.note ?? '')
   const [due, setDue] = useState(hw.due_date ?? '')
+  const [dueTime, setDueTime] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState(false)
   const save = async (list: Item[]) => {
     setBusy(true)
     setErr(false)
     const heard = known.filter((i) => !hw.surahs.includes(i.s) && !list.some((x) => x.s === i.s))
-    const { error } = await assign(learner.id, plan, plansReady, hw.kind, list, note.trim() || null, due || null, heard)
+    const { error } = await assign(learner.id, plan, plansReady, hw.kind, list, note.trim() || null, due || null, heard, dueTime || null)
     setBusy(false)
     if (error) return setErr(true)
     onDone()
   }
   return (
     <div className="space-y-3">
-      <AssignForm kind={hw.kind} learner={learner} items={items} onItems={setItems} note={note} onNote={setNote} due={due} onDue={setDue} progress={progress} sessions={sessions} busy={busy} onSave={() => save(items)} />
+      <AssignForm kind={hw.kind} learner={learner} items={items} onItems={setItems} note={note} onNote={setNote} due={due} onDue={setDue} dueTime={dueTime} onDueTime={setDueTime} progress={progress} sessions={sessions} busy={busy} onSave={() => save(items)} />
       {err && <p className="text-sm text-rose-600">{t('notSaved')}</p>}
       <Btn variant="danger" className="w-full" disabled={busy} onClick={() => confirm(t('confirmDelete')) && save([])}>
         {t('delete')}

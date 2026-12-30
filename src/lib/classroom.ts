@@ -64,32 +64,38 @@ export async function fetchAppointments(learnerIds: string[], fromIso: string, t
  * لو المدرس حدّد تاريخ واجب (dueDate)، بنضيف ميعاد مبدئي في اليوم ده على الكاليندر
  * عشان المدرس يظبط الساعة بس. لو فيه ميعاد أصلاً في نفس اليوم ما بنكررش.
  */
-export async function ensureDayAppointment(learnerId: string, dueDate: string, kind: Appointment['kind']) {
+export async function ensureDayAppointment(learnerId: string, dueDate: string, kind: Appointment['kind'], time?: string | null) {
   if (!dueDate || dueDate.length !== 10) return
+  const cleanTime = time?.trim() || ''
+  const hasTime = /^\d{2}:\d{2}$/.test(cleanTime)
   const dayStart = new Date(`${dueDate}T00:00:00`)
   const dayEnd = new Date(dayStart.getFullYear(), dayStart.getMonth(), dayStart.getDate() + 1)
   const { data, error } = await supabase
     .from('appointments')
-    .select('id, kind')
+    .select('id, kind, note')
     .eq('learner_id', learnerId)
     .gte('starts_at', dayStart.toISOString())
     .lt('starts_at', dayEnd.toISOString())
     .limit(1)
   if (error) return
-  const existing = (data as { id: string; kind: Appointment['kind'] }[] | null)?.[0]
+  const existing = (data as { id: string; kind: Appointment['kind']; note: string | null }[] | null)?.[0]
   if (existing) {
-    if (existing.kind !== kind && existing.kind !== 'mixed') {
-      await supabase.from('appointments').update({ kind: 'mixed' }).eq('id', existing.id)
+    const patch: Record<string, unknown> = {}
+    if (existing.kind !== kind && existing.kind !== 'mixed') patch.kind = 'mixed'
+    if (hasTime && isTimeTbd(existing)) {
+      patch.starts_at = new Date(`${dueDate}T${cleanTime}:00`).toISOString()
+      patch.note = stripTbd(existing.note) || null
     }
+    if (Object.keys(patch).length) await supabase.from('appointments').update(patch).eq('id', existing.id)
     return
   }
-  const placeholder = new Date(`${dueDate}T09:00:00`).toISOString()
+  const starts_at = new Date(`${dueDate}T${hasTime ? cleanTime : '09:00'}:00`).toISOString()
   await supabase.from('appointments').insert({
     learner_id: learnerId,
-    starts_at: placeholder,
+    starts_at,
     minutes: 30,
     kind,
-    note: TIME_TBD
+    note: hasTime ? null : TIME_TBD
   })
 }
 

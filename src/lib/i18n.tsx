@@ -446,6 +446,7 @@ const DICT = {
   calNone: ['مفيش مواعيد', 'No appointments'],
   calStudents: ['الطلاب', 'Students'],
   calTime: ['الساعة', 'Time'],
+  calTimeOpt: ['الساعة (اختياري)', 'Time (optional)'],
   calMinutes: ['المدة بالدقايق', 'Minutes'],
   calKind: ['النوع', 'Type'],
   kindMixed: ['حلقة', 'Session'],

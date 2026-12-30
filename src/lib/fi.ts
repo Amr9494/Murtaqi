@@ -424,6 +424,7 @@ export const FI: Record<TKey, string> = {
   calNone: 'Ei varattuja aikoja',
   calStudents: 'Oppilaat',
   calTime: 'Kellonaika',
+  calTimeOpt: 'Kellonaika (valinnainen)',
   calMinutes: 'Kesto (min)',
   calKind: 'Tyyppi',
   kindMixed: 'Tunti',
