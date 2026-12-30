@@ -95,11 +95,11 @@ function useSurahMarks(learnerId: string | undefined, surah: number | undefined,
     }
   }, [learnerId, surah, reload])
 
-  const applyWord = async (ayah: number, wordIndex: number, tool: Tool) => {
+  const paintWord = async (ayah: number, wordIndex: number, nextKind: MarkKind | null) => {
     if (!learnerId || !surah || !ready) return
     const key = wordKey(ayah, wordIndex)
-    const prev = marks.get(key)
-    const nextKind: MarkKind | null = tool === 'erase' || prev === tool ? null : tool
+    const prev = marks.get(key) ?? null
+    if (prev === nextKind) return
 
     setMarks((old) => {
       const m = new Map(old)
@@ -121,7 +121,7 @@ function useSurahMarks(learnerId: string | undefined, surah: number | undefined,
     }
   }
 
-  return { marks, ready, applyWord }
+  return { marks, ready, paintWord }
 }
 
 /** شريط أقلام التلوين للمدرس (أحمر حفظ · أزرق تجويد · بني تشكيل · مسح) */
@@ -178,18 +178,20 @@ function MarksLegend() {
   )
 }
 
-/** نص السورة نفسه، واقف على أول آية مطلوبة، مع دعم تلوين كلمة بكلمة */
+/** نص السورة نفسه، واقف على أول آية مطلوبة، مع دعم تلوين كلمة بكلمة وبالسحب (ماوس ولمس) */
 function SurahText({
   at,
   size,
   marks,
-  onWordClick,
+  activeTool,
+  onPaintWord,
   onShown
 }: {
   at: Item
   size: number
   marks?: Map<string, MarkKind>
-  onWordClick?: (ayah: number, wordIndex: number) => void
+  activeTool?: Tool | null
+  onPaintWord?: (ayah: number, wordIndex: number, kind: MarkKind | null) => void
   onShown?: (key: string) => void
 }) {
   const { t, lang } = useI18n()
@@ -197,7 +199,20 @@ function SurahText({
   const [state, setState] = useState<'loading' | 'ok' | 'error'>('loading')
   const [retry, setRetry] = useState(0)
   const box = useRef<HTMLDivElement | null>(null)
+  const drag = useRef<{ kind: MarkKind | null; seen: Set<string> } | null>(null)
   const { s: n, from } = at
+
+  useEffect(() => {
+    const end = () => {
+      drag.current = null
+    }
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
+    return () => {
+      window.removeEventListener('pointerup', end)
+      window.removeEventListener('pointercancel', end)
+    }
+  }, [])
 
   useEffect(() => {
     let live = true
@@ -232,11 +247,38 @@ function SurahText({
     pages[pages.length - 1].ayahs.push({ no: i + 1, text })
   })
 
-  const interactive = Boolean(onWordClick)
+  const interactive = Boolean(activeTool && onPaintWord)
   const hasAnyMarks = Boolean(marks && marks.size > 0)
 
+  const startStroke = (e: React.PointerEvent, ayah: number, wi: number) => {
+    if (!activeTool || !onPaintWord) return
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    e.preventDefault()
+    const key = wordKey(ayah, wi)
+    const cur = marks?.get(key) ?? null
+    const kind: MarkKind | null = activeTool === 'erase' || cur === activeTool ? null : activeTool
+    drag.current = { kind, seen: new Set([key]) }
+    onPaintWord(ayah, wi, kind)
+  }
+
+  const moveStroke = (e: React.PointerEvent) => {
+    const d = drag.current
+    if (!d || !onPaintWord) return
+    const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-w]')
+    const key = hit?.dataset.w
+    if (!key || d.seen.has(key)) return
+    d.seen.add(key)
+    const [a, wi] = key.split(':').map(Number)
+    if (Number.isInteger(a) && Number.isInteger(wi)) onPaintWord(a, wi, d.kind)
+  }
+
   return (
-    <div ref={box} data-mushaf={state} className="flex-1 overflow-y-auto bg-[#fffdf5] px-4 py-3">
+    <div
+      ref={box}
+      data-mushaf={state}
+      onPointerMove={interactive ? moveStroke : undefined}
+      className={`flex-1 overflow-y-auto bg-[#fffdf5] px-4 py-3 ${interactive ? 'select-none' : ''}`}
+    >
       {state === 'error' && (
         <div className="space-y-3 pt-10 text-center">
           <p className="text-sm font-semibold text-rose-700">{t('mushafError')}</p>
@@ -268,13 +310,15 @@ function SurahText({
                     <span key={a.no}>
                       <span data-ayah={a.no} className={inRange ? 'bg-amber-100' : ''}>
                         {words.map((w, wi) => {
-                          const mk = marks?.get(wordKey(a.no, wi))
+                          const key = wordKey(a.no, wi)
+                          const mk = marks?.get(key)
                           return (
                             <span key={wi}>
                               <span
-                                onClick={onWordClick ? () => onWordClick(a.no, wi) : undefined}
+                                data-w={key}
+                                onPointerDown={interactive ? (e) => startStroke(e, a.no, wi) : undefined}
                                 className={`rounded-md px-0.5 transition-colors ${mk ? MARK_STYLE[mk].word : ''} ${
-                                  interactive ? 'cursor-pointer hover:bg-slate-200/70' : ''
+                                  interactive ? 'cursor-pointer touch-none hover:bg-slate-200/70' : ''
                                 }`}
                               >
                                 {w}
@@ -369,7 +413,7 @@ export default function Mushaf({
   }, [id, first])
 
   const n = at?.s
-  const { marks, ready: marksReady, applyWord } = useSurahMarks(id, n)
+  const { marks, ready: marksReady, paintWord } = useSurahMarks(id, n)
 
   /** المشاركة بتمشي مع السورة اللي المدرس يفتحها. المراجعة تسميع من الحفظ، فبتوقف المشاركة */
   const open = (x: Item, kind?: Kind) => {
@@ -438,7 +482,8 @@ export default function Mushaf({
           at={at}
           size={size}
           marks={marks}
-          onWordClick={id && tool && marksReady ? (a, wi) => void applyWord(a, wi, tool) : undefined}
+          activeTool={id && marksReady ? tool : null}
+          onPaintWord={id && marksReady ? (a, wi, k) => void paintWord(a, wi, k) : undefined}
         />
       ) : (
         <div className="flex-1" />
@@ -486,7 +531,7 @@ export function LearnerMushafMarks({ learnerId, canEdit = false }: { learnerId: 
     void loadSummary()
   }, [loadSummary])
 
-  const { marks, ready: surahReady, applyWord } = useSurahMarks(learnerId, at?.s, () => void loadSummary())
+  const { marks, ready: surahReady, paintWord } = useSurahMarks(learnerId, at?.s, () => void loadSummary())
 
   if (loading) return <p className="py-6 text-center text-sm text-slate-400">{t('loading')}</p>
   if (!ready) return <p className="rounded-2xl bg-amber-50 p-4 text-sm font-semibold text-amber-900">{t('markSetup')}</p>
@@ -559,7 +604,8 @@ export function LearnerMushafMarks({ learnerId, canEdit = false }: { learnerId: 
             at={at}
             size={size}
             marks={marks}
-            onWordClick={canEdit && tool && surahReady ? (a, wi) => void applyWord(a, wi, tool) : undefined}
+            activeTool={canEdit && surahReady ? tool : null}
+            onPaintWord={canEdit && surahReady ? (a, wi, k) => void paintWord(a, wi, k) : undefined}
           />
           <footer className="flex items-center justify-between gap-2 border-t border-slate-100 px-3 py-1.5 text-[11px] text-slate-500">
             <span>{t('mushafSource')}</span>
