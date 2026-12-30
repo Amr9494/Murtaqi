@@ -145,7 +145,7 @@ function FollowScene({ step, lang }: { step: number; lang: Lang }) {
           <span className="text-sm">⭐⭐⭐</span>
         </div>
       ))}
-      <div className={`rounded-2xl bg-amber-100 p-2.5 text-sm font-semibold text-amber-900 ${pop(step >= 6)}`}>💬 {{ ar: 'المدرس: ما شاء الله، حفظ ممتاز النهارده!', en: 'Teacher: excellent memorization today!', fi: 'Opettaja: Ma sha Allah, upeasti opittu tänään!' }[lang]}</div>
+      <div className={`rounded-2xl bg-amber-100 p-2.5 text-sm font-semibold text-amber-900 ${pop(step >= 6)}`}>💬 {{ ar: 'المدرس: ما شاء الله، حفظ ممتاز اليوم!', en: 'Teacher: excellent memorization today!', fi: 'Opettaja: Ma sha Allah, upeasti opittu tänään!' }[lang]}</div>
     </div>
   )
 }

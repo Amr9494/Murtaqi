@@ -47,7 +47,7 @@ function seed(): Record<string, Row[]> {
       ...history
     ],
     notes: [
-      { id: `${PREFIX}n1`, learner_id: DEMO_ID, session_id: null, author_id: `${PREFIX}teacher`, author_name: 'الشيخ أحمد', author_role: 'teacher', body: 'يوسف مستواه بيتحسن، شجعوه على المراجعة كل يوم.', created_at: ago(3) }
+      { id: `${PREFIX}n1`, learner_id: DEMO_ID, session_id: null, author_id: `${PREFIX}teacher`, author_name: 'الشيخ أحمد', author_role: 'teacher', body: 'مستوى يوسف في تحسّن، شجّعوه على المراجعة يوميًا.', created_at: ago(3) }
     ],
     learner_stickers: ['🏎️', '🚀', '🏎️', '🦁', '🌟'].map((sticker, i) => ({ id: `${PREFIX}k${i}`, learner_id: DEMO_ID, sticker, created_at: ago(1 + i * 4) })),
     sticker_wishes: [{ learner_id: DEMO_ID, sticker: '🚁', created_at: ago(1) }],

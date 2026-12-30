@@ -100,7 +100,7 @@ export const WORLDS: World[] = [
     path: '#e0f2fe', node: '#0369a1', done: '#fde047', stationAr: 'جزيرة', stationEn: 'Island', decor: bubbles
   },
   {
-    id: 'desert', ar: 'الصحرا', en: 'Desert', icon: '🐪',
+    id: 'desert', ar: 'الصحراء', en: 'Desert', icon: '🐪',
     bg: 'linear-gradient(180deg,#fde68a 0%,#fbbf24 50%,#d97706 100%)', dark: false,
     path: '#92400e', node: '#b45309', done: '#16a34a', stationAr: 'واحة', stationEn: 'Oasis', decor: dunes
   },
@@ -115,7 +115,7 @@ export const WORLDS: World[] = [
     path: '#a78bfa', node: '#57534e', done: '#22d3ee', stationAr: 'كنز', stationEn: 'Treasure', decor: crystals
   },
   {
-    id: 'sky', ar: 'السما', en: 'Sky', icon: '🎈',
+    id: 'sky', ar: 'السماء', en: 'Sky', icon: '🎈',
     bg: 'linear-gradient(180deg,#e0f2fe 0%,#bae6fd 50%,#7dd3fc 100%)', dark: false,
     path: '#0ea5e9', node: '#93c5fd', done: '#f43f5e', stationAr: 'سحابة', stationEn: 'Cloud', decor: clouds
   }

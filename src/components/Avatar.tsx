@@ -78,7 +78,7 @@ const ARCH: Record<string, { ar: string; en: string; human?: boolean; draw: Draw
     )
   },
   football: {
-    ar: 'لاعب الكورة', en: 'Football star', human: true,
+    ar: 'لاعب كرة القدم', en: 'Football star', human: true,
     draw: (c, s) => (
       <>
         <Body color={c} />
@@ -326,7 +326,7 @@ const ARCH: Record<string, { ar: string; en: string; human?: boolean; draw: Draw
     )
   },
   bear: {
-    ar: 'الدبدوب', en: 'Teddy',
+    ar: 'الدب', en: 'Teddy',
     draw: (c) => (
       <>
         <Body color={c} />

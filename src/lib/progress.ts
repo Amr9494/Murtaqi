@@ -141,7 +141,7 @@ export function computeStats(all: Session[], progress: Map<number, SurahProgress
     { id: 'firstSurah', icon: '📗', ar: 'أول سورة', en: 'First surah', earned: memorizedList.length >= 1 },
     { id: 'five', icon: '🖐️', ar: '5 سور', en: '5 surahs', earned: memorizedList.length >= 5 },
     { id: 'perfect', icon: '💯', ar: 'درجة كاملة', en: 'Perfect score', earned: sessions.some((s) => s.score === 10) },
-    { id: 'streak', icon: '🔥', ar: '3 أيام ورا بعض', en: '3-day streak', earned: best >= 3 },
+    { id: 'streak', icon: '🔥', ar: '3 أيام متتالية', en: '3-day streak', earned: best >= 3 },
     { id: 'reviewer', icon: '🔁', ar: 'بطل المراجعة', en: 'Review hero', earned: reviews >= 10 },
     { id: 'hundred', icon: '💎', ar: '100 آية', en: '100 ayahs', earned: ayahsMemorized >= 100 },
     { id: 'juz30', icon: '👑', ar: 'جزء عمّ كامل', en: 'Juz Amma', earned: juz30 }

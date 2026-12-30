@@ -34,7 +34,7 @@ interface CertTheme {
 const THEMES: CertTheme[] = [
   {
     id: 'purple',
-    ar: 'موف ملكي',
+    ar: 'بنفسجي ملكي',
     en: 'Royal Purple',
     fi: 'Violetti',
     swatch: '#4c1d95',
@@ -98,7 +98,7 @@ const THEMES: CertTheme[] = [
   },
   {
     id: 'beige',
-    ar: 'بيج كلاسيك',
+    ar: 'بيج كلاسيكي',
     en: 'Classic Beige',
     fi: 'Beige',
     swatch: '#f5e6c8',

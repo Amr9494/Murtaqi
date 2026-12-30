@@ -52,7 +52,7 @@ export default function TajweedJourney({ learnerId }: { learnerId: string }) {
     <div className="space-y-3">
       <div className="rounded-3xl bg-gradient-to-l from-teal-600 to-emerald-500 p-4 text-white">
         <div className="text-2xl font-extrabold">📜 {t('tuhfa')}</div>
-        <div className="text-sm opacity-90">{{ ar: 'احفظ الأبيات وكمّل الرحلة، والأسئلة اختيارية!', en: 'Memorize the verses to continue — questions are optional!', fi: 'Opettele säkeet, niin matka jatkuu. Kysymykset ovat valinnaisia!' }[lang]}</div>
+        <div className="text-sm opacity-90">{{ ar: 'احفظ الأبيات وأكمل الرحلة، والأسئلة اختيارية!', en: 'Memorize the verses to continue — questions are optional!', fi: 'Opettele säkeet, niin matka jatkuu. Kysymykset ovat valinnaisia!' }[lang]}</div>
       </div>
       {extras.homework.length > 0 && (
         <section className="space-y-2 rounded-3xl border-2 border-teal-200 bg-teal-50 p-4">
