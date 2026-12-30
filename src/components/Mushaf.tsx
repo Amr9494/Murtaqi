@@ -196,11 +196,23 @@ function useSurahMarks(learnerId: string | undefined, surah: number | undefined,
   return { marks, ready, paintWord }
 }
 
-/** شريط أقلام التلوين للمدرس (أحمر حفظ · أزرق تجويد · بني تشكيل · مسح) */
+/** شريط أقلام التلوين للمدرس: مغلق افتراضيًا عشان التمرير يكون حر، ويُفعَّل بزر واضح عند الحاجة */
 function HighlighterBar({ tool, onTool, ready }: { tool: Tool | null; onTool: (t: Tool | null) => void; ready: boolean }) {
   const { t } = useI18n()
   if (!ready) {
     return <p className="rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900">{t('markSetup')}</p>
+  }
+  if (!tool) {
+    return (
+      <button
+        type="button"
+        onClick={() => onTool('hifz')}
+        className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-extrabold text-slate-700 hover:bg-slate-100 active:scale-95"
+      >
+        <span>🖍️</span>
+        <span>{t('markToggleOn')}</span>
+      </button>
+    )
   }
   return (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -212,7 +224,7 @@ function HighlighterBar({ tool, onTool, ready }: { tool: Tool | null; onTool: (t
             key={k}
             type="button"
             aria-pressed={on}
-            onClick={() => onTool(on ? null : k)}
+            onClick={() => onTool(k)}
             className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-extrabold transition active:scale-95 ${on ? s.pillOn : s.pill}`}
           >
             <span className="h-2.5 w-2.5 rounded-full" style={{ background: on ? '#fff' : s.dot }} />
@@ -223,13 +235,21 @@ function HighlighterBar({ tool, onTool, ready }: { tool: Tool | null; onTool: (t
       <button
         type="button"
         aria-pressed={tool === 'erase'}
-        onClick={() => onTool(tool === 'erase' ? null : 'erase')}
+        onClick={() => onTool('erase')}
         className={`flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-extrabold transition active:scale-95 ${
           tool === 'erase' ? 'border-slate-800 bg-slate-800 text-white' : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
         }`}
       >
         <span>🧹</span>
         <span>{t('markErase')}</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => onTool(null)}
+        className="ms-auto flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-xs font-extrabold text-white hover:bg-emerald-700 active:scale-95"
+      >
+        <span>✓</span>
+        <span>{t('markToggleOff')}</span>
       </button>
     </div>
   )
@@ -460,7 +480,7 @@ export default function Mushaf({
   const [targets, setTargets] = useState<Target[]>([])
   const [at, setAt] = useState<Item | null>(null)
   const [size, resize] = useSize()
-  const [tool, setTool] = useState<Tool | null>('hifz')
+  const [tool, setTool] = useState<Tool | null>(null)
   const id = learner?.id
 
   useEffect(() => {
@@ -581,7 +601,7 @@ export function LearnerMushafMarks({ learnerId, canEdit = false }: { learnerId: 
   const [loading, setLoading] = useState(true)
   const [at, setAt] = useState<Item | null>(null)
   const [size, resize] = useSize()
-  const [tool, setTool] = useState<Tool | null>(canEdit ? 'hifz' : null)
+  const [tool, setTool] = useState<Tool | null>(null)
 
   const loadSummary = useCallback(async () => {
     const res = await fetchAllMarks(learnerId)

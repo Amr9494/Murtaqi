@@ -572,6 +572,8 @@ export const FI: Record<TKey, string> = {
   markTajweed: 'Tajweed',
   markTashkeel: 'Vokalisaatio',
   markErase: 'Poista',
+  markToggleOn: 'Korosta virheitä',
+  markToggleOff: 'Lopeta korostus',
   markHint: 'Valitse väri ja napauta tai vedä sanojen yli korostaaksesi',
   markSetup: 'Ota sanakorostukset käyttöön ajamalla supabase/add-mushaf-marks.sql kerran Supabasessa.',
   mushafMarksTitle: 'Koraanin merkinnät',

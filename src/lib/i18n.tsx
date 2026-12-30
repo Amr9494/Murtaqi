@@ -596,6 +596,8 @@ const DICT = {
   markTajweed: ['تجويد', 'Tajweed'],
   markTashkeel: ['تشكيل', 'Tashkeel'],
   markErase: ['مسح', 'Erase'],
+  markToggleOn: ['تظليل الأخطاء', 'Highlight mistakes'],
+  markToggleOff: ['إنهاء التظليل', 'Done highlighting'],
   markHint: ['اختر لونًا واضغط أو اسحب على الكلمات لتظليلها (اضغط على اللون مجددًا لإيقافه)', 'Pick a color and tap or drag across words to highlight (tap the color again to stop)'],
   markSetup: ['لتفعيل تظليل الكلمات، شغّل ملف supabase/add-mushaf-marks.sql مرة واحدة في Supabase.', 'To enable word highlights, run supabase/add-mushaf-marks.sql once in Supabase.'],
   mushafMarksTitle: ['ملاحظات المصحف', 'Mushaf Notes'],
