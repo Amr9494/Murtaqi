@@ -341,9 +341,9 @@ export function TeacherStudent() {
           <HomeworkCard key={h.kind + h.surahs.join() + d.homework.ticks.length} hw={h} data={d.homework} onGrade={() => setLive(h.kind)} onEdit={() => setHwEdit(h)} />
         ))}
         {d.homework.ready ? (
-          d.homework.list.length < 2 && (
-            <Btn variant="soft" className="w-full !py-3" onClick={() => setLive(d.homework.list.some((h) => h.kind === 'new') ? 'review' : 'new')}>
-              📌 {t(d.homework.list.length ? 'hwAnother' : 'hwSet')}
+          d.homework.list.length === 0 && (
+            <Btn variant="soft" className="w-full !py-3" onClick={() => setLive('new')}>
+              📌 {t('hwSet')}
             </Btn>
           )
         ) : (
