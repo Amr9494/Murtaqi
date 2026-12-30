@@ -8,8 +8,141 @@ import { learnerAvatar } from '../lib/age'
 import Avatar from './Avatar'
 import { Btn, Empty, Modal } from './ui'
 
-const W = 1600
-const H = 1130
+// مقاس A4 بالعرض بدقة عالية للطباعة (297mm × 210mm)
+const W = 2480
+const H = 1754
+const LW = 1600
+const LH = 1131
+
+interface CertTheme {
+  id: string
+  ar: string
+  en: string
+  fi: string
+  swatch: string
+  dark: boolean
+  bg0: string
+  bgMid?: string
+  bg1: string
+  ink: string
+  soft: string
+  main: string
+  line: string
+  edge: string
+}
+
+const THEMES: CertTheme[] = [
+  {
+    id: 'purple',
+    ar: 'موف ملكي',
+    en: 'Royal Purple',
+    fi: 'Violetti',
+    swatch: '#4c1d95',
+    dark: true,
+    bg0: '#1e1b4b',
+    bgMid: '#4c1d95',
+    bg1: '#1e1b4b',
+    ink: '#fff7e0',
+    soft: '#ddd6fe',
+    main: '#fbbf24',
+    line: '#fbbf24',
+    edge: '#1e1b4b'
+  },
+  {
+    id: 'emerald',
+    ar: 'أخضر زمردي',
+    en: 'Emerald',
+    fi: 'Smaragdi',
+    swatch: '#065f46',
+    dark: true,
+    bg0: '#022c22',
+    bgMid: '#065f46',
+    bg1: '#022c22',
+    ink: '#fefce8',
+    soft: '#a7f3d0',
+    main: '#fbbf24',
+    line: '#f59e0b',
+    edge: '#022c22'
+  },
+  {
+    id: 'blue',
+    ar: 'أزرق ملكي',
+    en: 'Royal Blue',
+    fi: 'Sininen',
+    swatch: '#1e40af',
+    dark: true,
+    bg0: '#0f172a',
+    bgMid: '#1e3a8a',
+    bg1: '#0f172a',
+    ink: '#f8fafc',
+    soft: '#bfdbfe',
+    main: '#fbbf24',
+    line: '#fbbf24',
+    edge: '#0f172a'
+  },
+  {
+    id: 'crimson',
+    ar: 'أحمر ياقوتي',
+    en: 'Ruby Red',
+    fi: 'Rubiini',
+    swatch: '#881337',
+    dark: true,
+    bg0: '#4c0519',
+    bgMid: '#881337',
+    bg1: '#4c0519',
+    ink: '#fff7ed',
+    soft: '#fecdd3',
+    main: '#fcd34d',
+    line: '#f59e0b',
+    edge: '#4c0519'
+  },
+  {
+    id: 'beige',
+    ar: 'بيج كلاسيك',
+    en: 'Classic Beige',
+    fi: 'Beige',
+    swatch: '#f5e6c8',
+    dark: false,
+    bg0: '#ffffff',
+    bg1: '#f7e9cb',
+    ink: '#134e4a',
+    soft: '#57786f',
+    main: '#0f766e',
+    line: '#d4a72c',
+    edge: '#0f766e'
+  },
+  {
+    id: 'teal',
+    ar: 'فيروزي',
+    en: 'Teal',
+    fi: 'Turkoosi',
+    swatch: '#115e59',
+    dark: true,
+    bg0: '#042f2e',
+    bgMid: '#115e59',
+    bg1: '#042f2e',
+    ink: '#f0fdfa',
+    soft: '#99f6e4',
+    main: '#fde047',
+    line: '#facc15',
+    edge: '#042f2e'
+  },
+  {
+    id: 'rose',
+    ar: 'وردي ناعم',
+    en: 'Soft Rose',
+    fi: 'Roosa',
+    swatch: '#fce7f3',
+    dark: false,
+    bg0: '#ffffff',
+    bg1: '#fce7f3',
+    ink: '#831843',
+    soft: '#9d174d',
+    main: '#be185d',
+    line: '#d4a72c',
+    edge: '#9d174d'
+  }
+]
 
 const JUZ_AR: Record<number, string> = {
   30: 'جزء عمّ',
@@ -34,6 +167,20 @@ export const certTitle = (c: Cert, lang: Lang) =>
 const longDate = (d: string, lang: Lang) =>
   new Date(d + 'T00:00:00').toLocaleDateString(localeOf(lang), { day: 'numeric', month: 'long', year: 'numeric' })
 
+function hijriDateOf(d: string, lang: Lang) {
+  const dt = new Date(d + 'T00:00:00')
+  const loc = lang === 'ar' ? 'ar-SA-u-ca-islamic-umalqura' : `${localeOf(lang)}-u-ca-islamic-umalqura`
+  try {
+    return new Intl.DateTimeFormat(loc, { day: 'numeric', month: 'long', year: 'numeric' }).format(dt)
+  } catch {
+    try {
+      return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-SA-u-ca-islamic' : 'en-US-u-ca-islamic', { day: 'numeric', month: 'long', year: 'numeric' }).format(dt)
+    } catch {
+      return ''
+    }
+  }
+}
+
 /** نجمة ثمانية */
 function star8(g: CanvasRenderingContext2D, x: number, y: number, r: number) {
   g.beginPath()
@@ -49,35 +196,40 @@ interface Spec {
   cert: Cert
   name: string
   teacher?: string
+  hijri: string
+  greg: string
+  theme: CertTheme
   lang: Lang
   avatar: HTMLImageElement | null
 }
 
-function draw(canvas: HTMLCanvasElement, { cert, name, teacher, lang, avatar }: Spec) {
+function draw(canvas: HTMLCanvasElement, { cert, name, teacher, hijri, greg, theme: c, lang, avatar }: Spec) {
   const g = canvas.getContext('2d')!
   const ar = lang === 'ar'
   const L = (a: string, e: string, f: string) => ({ ar: a, en: e, fi: f })[lang]
   const big = cert.kind === 'juz'
-  const c = big
-    ? { ink: '#fff7e0', soft: '#ddd6fe', main: '#fbbf24', line: '#fbbf24', edge: '#1e1b4b' }
-    : { ink: '#134e4a', soft: '#57786f', main: '#0f766e', line: '#d4a72c', edge: '#0f766e' }
+
+  g.save()
   g.clearRect(0, 0, W, H)
+  g.scale(W / LW, H / LH)
   g.textAlign = 'center'
   g.direction = ar ? 'rtl' : 'ltr'
 
   // الخلفية
-  const bg = big ? g.createLinearGradient(0, 0, W, H) : g.createRadialGradient(W / 2, H / 2, 100, W / 2, H / 2, 950)
-  bg.addColorStop(0, big ? '#1e1b4b' : '#ffffff')
-  if (big) bg.addColorStop(0.5, '#4c1d95')
-  bg.addColorStop(1, big ? '#1e1b4b' : '#fdf3d6')
+  const bg = c.dark ? g.createLinearGradient(0, 0, LW, LH) : g.createRadialGradient(LW / 2, LH / 2, 100, LW / 2, LH / 2, 950)
+  bg.addColorStop(0, c.bg0)
+  if (c.bgMid) bg.addColorStop(0.5, c.bgMid)
+  bg.addColorStop(1, c.bg1)
   g.fillStyle = bg
-  g.fillRect(0, 0, W, H)
-  for (let i = 0; i < (big ? 90 : 34); i++) {
-    const x = ((i * 0.7549) % 1) * W
-    const y = ((i * 0.5698) % 1) * H
-    g.globalAlpha = big ? 0.15 + (i % 5) * 0.12 : 0.07
+  g.fillRect(0, 0, LW, LH)
+
+  // زخرفة خلفية خفيفة
+  for (let i = 0; i < (c.dark ? 90 : 34); i++) {
+    const x = ((i * 0.7549) % 1) * LW
+    const y = ((i * 0.5698) % 1) * LH
+    g.globalAlpha = c.dark ? 0.14 + (i % 5) * 0.1 : 0.07
     g.fillStyle = c.main
-    if (big) {
+    if (c.dark) {
       g.beginPath()
       g.arc(x, y, 2 + (i % 4), 0, 7)
     } else star8(g, x, y, 16 + (i % 3) * 8)
@@ -88,13 +240,13 @@ function draw(canvas: HTMLCanvasElement, { cert, name, teacher, lang, avatar }: 
   // الإطار
   g.strokeStyle = c.edge
   g.lineWidth = 36
-  g.strokeRect(18, 18, W - 36, H - 36)
+  g.strokeRect(18, 18, LW - 36, LH - 36)
   g.strokeStyle = c.line
   g.lineWidth = 6
-  g.strokeRect(50, 50, W - 100, H - 100)
+  g.strokeRect(50, 50, LW - 100, LH - 100)
   g.lineWidth = 2
-  g.strokeRect(66, 66, W - 132, H - 132)
-  for (const [x, y] of [[62, 62], [W - 62, 62], [62, H - 62], [W - 62, H - 62]]) {
+  g.strokeRect(66, 66, LW - 132, LH - 132)
+  for (const [x, y] of [[62, 62], [LW - 62, 62], [62, LH - 62], [LW - 62, LH - 62]]) {
     star8(g, x, y, 52)
     g.fillStyle = c.edge
     g.fill()
@@ -105,57 +257,78 @@ function draw(canvas: HTMLCanvasElement, { cert, name, teacher, lang, avatar }: 
     g.fill()
   }
 
-  const text = (s: string, y: number, size: number, color: string, weight = 700, font = '"Baloo Bhaijaan 2"', max = W - 340, x = W / 2) => {
+  const text = (s: string, y: number, size: number, color: string, weight = 700, font = '"Baloo Bhaijaan 2"', max = LW - 340, x = LW / 2) => {
     let px = size
     do g.font = `${weight} ${px}px ${font}, system-ui, sans-serif`
-    while (g.measureText(s).width > max && (px -= 3) > 20)
+    while (g.measureText(s).width > max && (px -= 3) > 18)
     g.fillStyle = color
     g.fillText(s, x, y)
     return g.measureText(s).width
   }
 
-  text(big ? '👑' : '🌟', 178, 84, c.main)
-  text(big ? L('شهادة إنجاز كبير', 'Grand Achievement', 'Suuri saavutus') : L('شهادة تقدير', 'Certificate', 'Kunniakirja'), 288, big ? 100 : 94, c.main, 800)
-  text(L('مبارك! تُهدى هذه الشهادة إلى', 'Congratulations! Proudly presented to', 'Onnittelut! Tämän kunniakirjan saa'), 372, 42, c.soft, 600)
-  const w = Math.max(420, text(name, 512, 124, c.ink, 800))
+  // التاج ← تحت منه «اقرأ وارتقِ ورتّل» ← العنوان ← تُهدى هذه الشهادة إلى ← الاسم ← لإتمام حفظ
+  text(big ? '👑' : '🌟', 148, 78, c.main)
+  text(L('«اقرأ وارتقِ ورتّل»', '“Read, rise and recite”', '”Lue, kohoa ja resitoi”'), 214, 42, c.ink, 400, 'Amiri')
+  text(big ? L('شهادة إنجاز كبير', 'Grand Achievement', 'Suuri saavutus') : L('شهادة تقدير', 'Certificate', 'Kunniakirja'), 320, big ? 96 : 90, c.main, 800)
+  text(L('تُهدى هذه الشهادة إلى', 'Proudly presented to', 'Tämän kunniakirjan saa'), 398, 40, c.soft, 600)
+  const w = Math.max(420, text(name, 526, 118, c.ink, 800))
   g.strokeStyle = c.line
   g.lineWidth = 4
   g.beginPath()
-  g.moveTo(W / 2 - w / 2 - 30, 556)
-  g.lineTo(W / 2 + w / 2 + 30, 556)
+  g.moveTo(LW / 2 - w / 2 - 30, 568)
+  g.lineTo(LW / 2 + w / 2 + 30, 568)
   g.stroke()
-  star8(g, W / 2, 556, 14)
+  star8(g, LW / 2, 568, 14)
   g.fillStyle = c.line
   g.fill()
-  text(L('لإتمام حفظ', 'for memorizing', 'Ulkoa opittu osuus:'), 632, 44, c.soft, 600)
-  text(certTitle(cert, lang), 742, big ? 104 : 96, c.main, 800)
-  text(L('«اقرأ وارتقِ ورتّل»', '“Read, rise and recite”', '”Lue, kohoa ja resitoi”'), 822, 48, c.ink, 400, 'Amiri')
+  text(L('لإتمام حفظ', 'for memorizing', 'Ulkoa opittu osuus:'), 640, 42, c.soft, 600)
+  text(certTitle(cert, lang), 744, big ? 98 : 92, c.main, 800)
 
-  // تحت: التاريخ، الشخصية، المدرس
-  const side = (x: number, label: string, value: string) => {
-    text(value, 962, 42, c.ink, 700, undefined, 400, x)
+  // تحت: العنوان فوق الخط، والقيمة تحت الخط (المدرس والتاريخ هجري وميلادي)، والشخصية في النص
+  const sideHeader = (x: number, label: string) => {
+    text(label, 886, 32, c.soft, 600, undefined, 420, x)
     g.strokeStyle = c.line
     g.lineWidth = 3
     g.beginPath()
-    g.moveTo(x - 180, 984)
-    g.lineTo(x + 180, 984)
+    g.moveTo(x - 190, 908)
+    g.lineTo(x + 190, 908)
     g.stroke()
-    text(label, 1026, 32, c.soft, 600, undefined, 400, x)
   }
-  side(ar ? W - 370 : 370, L('التاريخ', 'Date', 'Päivämäärä'), longDate(cert.date, lang))
-  if (teacher) side(ar ? 370 : W - 370, L('المدرس', 'Teacher', 'Opettaja'), teacher)
-  star8(g, W / 2, 932, 86)
+
+  const dateX = ar ? LW - 370 : 370
+  const teacherX = ar ? 370 : LW - 370
+
+  const hText = hijri.trim()
+  const gText = greg.trim()
+  if (hText || gText) {
+    sideHeader(dateX, L('التاريخ', 'Date', 'Päivämäärä'))
+    if (hText && gText) {
+      text(hText, 954, 34, c.ink, 700, undefined, 420, dateX)
+      text(gText, 998, 29, c.soft, 600, undefined, 420, dateX)
+    } else {
+      text(hText || gText, 964, 38, c.ink, 700, undefined, 420, dateX)
+    }
+  }
+
+  if (teacher) {
+    sideHeader(teacherX, L('المدرس', 'Teacher', 'Opettaja'))
+    text(teacher, 964, 40, c.ink, 700, undefined, 420, teacherX)
+  }
+
+  star8(g, LW / 2, 932, 86)
   g.fillStyle = c.line
   g.fill()
   g.beginPath()
-  g.arc(W / 2, 932, 64, 0, 7)
+  g.arc(LW / 2, 932, 64, 0, 7)
   g.fillStyle = '#fff'
   g.fill()
-  if (avatar) g.drawImage(avatar, W / 2 - 59, 873, 118, 118)
-  text(APP_NAME[lang], 1048, 28, c.soft, 700)
+  if (avatar) g.drawImage(avatar, LW / 2 - 59, 873, 118, 118)
+  text(APP_NAME[lang], 1052, 28, c.soft, 700)
+
+  g.restore()
 }
 
-/** الشهادة نفسها: معاينة، وتعديل الاسم، وتنزيل/مشاركة كصورة */
+/** الشهادة نفسها: معاينة A4، اختيار الثيم، تعديل الاسم والتاريخ الهجري والميلادي، وتنزيل/مشاركة/طباعة A4 */
 export function CertificateView({
   cert,
   learner,
@@ -175,13 +348,22 @@ export function CertificateView({
   const canvas = useRef<HTMLCanvasElement>(null)
   const holder = useRef<HTMLSpanElement>(null)
   const [name, setName] = useState(certName ?? learner.name)
+  const [themeId, setThemeId] = useState(() => (cert.kind === 'juz' ? 'purple' : 'beige'))
+  const [hijri, setHijri] = useState(() => hijriDateOf(cert.date, lang))
+  const [greg, setGreg] = useState(() => longDate(cert.date, lang))
   const [msg, setMsg] = useState<'saved' | 'error' | null>(null)
   const shown = name.trim() || learner.name
+  const theme = THEMES.find((x) => x.id === themeId) ?? THEMES[0]
+
+  useEffect(() => {
+    setHijri(hijriDateOf(cert.date, lang))
+    setGreg(longDate(cert.date, lang))
+  }, [cert.date, lang])
 
   useEffect(() => {
     let live = true
     const run = async () => {
-      const spec = { cert, name: shown, teacher, lang }
+      const spec = { cert, name: shown, teacher, hijri, greg, theme, lang }
       await Promise.all(['600 40px "Baloo Bhaijaan 2"', '700 40px "Baloo Bhaijaan 2"', '800 40px "Baloo Bhaijaan 2"', '400 40px Amiri'].map((f) => document.fonts.load(f, 'شهادة abc'))).catch(() => {})
       const svg = holder.current?.querySelector('svg')
       const img = svg ? new Image() : null
@@ -195,7 +377,7 @@ export function CertificateView({
     return () => {
       live = false
     }
-  }, [cert, shown, teacher, lang, learner.avatar])
+  }, [cert, shown, teacher, hijri, greg, theme, lang, learner.avatar])
 
   const save = async () => {
     const { error } = await supabase.from('certificate_names').upsert({ learner_id: learner.id, name: shown, updated_at: new Date().toISOString() })
@@ -206,7 +388,7 @@ export function CertificateView({
   const share = (send: boolean) =>
     canvas.current?.toBlob(async (blob) => {
       if (!blob) return
-      const file = new File([blob], `murtaqi-${cert.id}.png`, { type: 'image/png' })
+      const file = new File([blob], `murtaqi-${cert.id}-A4.png`, { type: 'image/png' })
       if (send && navigator.canShare?.({ files: [file] })) {
         await navigator.share({ files: [file] }).catch(() => {})
         return
@@ -218,12 +400,48 @@ export function CertificateView({
       setTimeout(() => URL.revokeObjectURL(a.href), 5000)
     }, 'image/png')
 
+  const printA4 = () => {
+    const dataUrl = canvas.current?.toDataURL('image/png')
+    if (!dataUrl) return
+    const w = window.open('', '_blank')
+    if (!w) return
+    w.document.write(
+      `<!doctype html><html><head><title>${certTitle(cert, lang)}</title><style>@page{size:A4 landscape;margin:0}html,body{margin:0;padding:0;width:100%;height:100%;display:grid;place-items:center;background:#fff}img{width:297mm;height:210mm;max-width:100%;max-height:100%;object-fit:contain;display:block}</style></head><body><img src="${dataUrl}" onload="setTimeout(()=>{window.print();},150)"/></body></html>`
+    )
+    w.document.close()
+  }
+
   return (
     <div className="space-y-3">
       <span ref={holder} className="hidden">
         <Avatar id={learnerAvatar(learner)} size={272} />
       </span>
       <canvas ref={canvas} width={W} height={H} role="img" aria-label={`${shown} · ${certTitle(cert, lang)}`} className="w-full rounded-2xl shadow-lg" />
+
+      {/* اختيار الثيم (ألوان متناسقة جاهزة) */}
+      <div>
+        <span className="mb-1.5 block text-sm font-semibold text-slate-700">🎨 {t('certTheme')}</span>
+        <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
+          {THEMES.map((th) => {
+            const on = th.id === theme.id
+            return (
+              <button
+                key={th.id}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setThemeId(th.id)}
+                className={`flex shrink-0 items-center gap-1.5 rounded-full border-2 px-2.5 py-1 text-xs font-bold transition ${
+                  on ? 'border-indigo-600 bg-indigo-50 text-indigo-900' : 'border-slate-200 bg-white text-slate-600'
+                }`}
+              >
+                <span className="h-4 w-4 rounded-full border border-black/15" style={{ background: th.swatch }} />
+                <span>{th[lang]}</span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
       {canEdit && (
         <div>
           <span className="mb-1 block text-sm font-semibold text-slate-700">{t('certName')}</span>
@@ -245,12 +463,38 @@ export function CertificateView({
           <span className={`mt-1 block text-xs ${msg === 'error' ? 'text-rose-600' : 'text-slate-500'}`}>{t(msg === 'error' ? 'error' : 'certNameHint')}</span>
         </div>
       )}
-      <div className="flex gap-2">
+
+      {/* تعديل التاريخ الهجري والميلادي */}
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <label className="block">
+          <span className="mb-1 block text-xs font-semibold text-slate-600">{t('certHijri')}</span>
+          <input
+            value={hijri}
+            maxLength={40}
+            onChange={(e) => setHijri(e.target.value)}
+            className="w-full rounded-xl border border-slate-200 px-3 py-1.5 text-sm outline-none focus:border-indigo-400"
+          />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-xs font-semibold text-slate-600">{t('certGregorian')}</span>
+          <input
+            value={greg}
+            maxLength={40}
+            onChange={(e) => setGreg(e.target.value)}
+            className="w-full rounded-xl border border-slate-200 px-3 py-1.5 text-sm outline-none focus:border-indigo-400"
+          />
+        </label>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
         <Btn className="flex-1 !py-3" onClick={() => share(true)}>
           📤 {t('share')}
         </Btn>
         <Btn variant="soft" className="flex-1 !py-3" onClick={() => share(false)}>
           ⬇️ {t('download')}
+        </Btn>
+        <Btn variant="soft" className="!py-3" onClick={printA4}>
+          🖨️ {t('certPrint')}
         </Btn>
       </div>
     </div>
