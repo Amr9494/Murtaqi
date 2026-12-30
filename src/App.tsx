@@ -10,6 +10,7 @@ import { TeacherHome, TeacherStudent } from './pages/Teacher'
 import AdminHome from './pages/Admin'
 import { TuhfaLibrary } from './components/Explore'
 import { Reminders } from './components/Reminders'
+import { IncomingCall } from './components/IncomingCall'
 import { StudentClassroom, TeacherClassroom } from './pages/Classroom'
 import { isDemo } from './lib/demo'
 
@@ -49,6 +50,7 @@ export default function App() {
   return (
     <>
       <Reminders />
+      <IncomingCall />
       <Routes>
         <Route path="/" element={<Navigate to={home} replace />} />
         <Route path="/family" element={<WhoIsReading />} />
