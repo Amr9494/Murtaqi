@@ -421,7 +421,7 @@ export function CertificateView({
       {/* اختيار الثيم (ألوان متناسقة جاهزة) */}
       <div>
         <span className="mb-1.5 block text-sm font-semibold text-slate-700">🎨 {t('certTheme')}</span>
-        <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
+        <div className="flex flex-wrap gap-1.5">
           {THEMES.map((th) => {
             const on = th.id === theme.id
             return (
