@@ -44,7 +44,7 @@ export default function KidHome() {
       </GrownContext.Provider>
     )
   const w = getWorld(l.world)
-  const rank = currentRank(d.sessions)
+  const rank = currentRank(d.sessions, d.homework.list)
   const lvlPct = ((d.stats.xp - d.stats.prevLevelXp) / (d.stats.nextLevelXp - d.stats.prevLevelXp)) * 100
 
   const saveLearner = async (patch: Partial<typeof l>) => {

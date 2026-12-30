@@ -284,7 +284,7 @@ export function TeacherStudent() {
   if (d.loading) return <Spinner />
   if (!d.learner) return <Empty>{t('error')}</Empty>
   const l = d.learner
-  const rank = currentRank(d.sessions)
+  const rank = currentRank(d.sessions, d.homework.list)
 
   const toggleMemorized = async (n: number, memorized: boolean) => {
     if (memorized) await supabase.from('surah_status').delete().eq('learner_id', l.id).eq('surah', n)

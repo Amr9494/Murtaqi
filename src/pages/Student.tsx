@@ -37,7 +37,7 @@ export default function StudentHome({ d }: { d: ReturnType<typeof useLearnerData
   const [openSurah, setOpenSurah] = useState<number | null>(null)
   const groups = surahsByJuz(l.direction)
   const [juz, setJuz] = useState(() => (groups.find((g) => g.surahs.some((s) => !d.progress.get(s.n)?.memorized)) ?? groups[0]).juz)
-  const rank = currentRank(d.sessions)
+  const rank = currentRank(d.sessions, d.homework.list)
   const done = (g: (typeof groups)[number]) => g.surahs.filter((s) => d.progress.get(s.n)?.memorized).length
   const active = groups.filter((g) => g.juz === juz || g.surahs.some((s) => d.progress.get(s.n)?.started)).slice(0, 4)
   const group = groups.find((g) => g.juz === juz) ?? groups[0]

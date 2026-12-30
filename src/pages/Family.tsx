@@ -231,7 +231,7 @@ function ChildPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
   const [editing, setEditing] = useState(false)
   if (d.loading || !d.learner) return <Card><Spinner /></Card>
   const l = d.learner
-  const rank = currentRank(d.sessions)
+  const rank = currentRank(d.sessions, d.homework.list)
   const lvlPct = ((d.stats.xp - d.stats.prevLevelXp) / (d.stats.nextLevelXp - d.stats.prevLevelXp)) * 100
 
   return (

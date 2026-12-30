@@ -151,11 +151,18 @@ export function computeStats(all: Session[], progress: Map<number, SurahProgress
 }
 
 /** «منزلتك عند آخر آية تقرؤها»: آخر سورة وآية وصل لها في الحفظ الجديد */
-export function currentRank(sessions: Session[]) {
+export function currentRank(sessions: Session[], homework?: { kind: 'new' | 'review'; surahs: number[]; ranges?: Record<number, [number, number]> }[]) {
+  const hw = homework?.find((h) => h.kind === 'new' && h.surahs.length > 0)
+  if (hw) {
+    const s = surah(hw.surahs[0])
+    const r = hw.ranges?.[s.n]
+    const ayah = r ? (r[0] === r[1] ? String(r[0]) : `${r[0]}–${r[1]}`) : `1–${s.ayahs}`
+    return { surah: s, ayah }
+  }
   const news = sessions
     .filter((s) => s.kind === 'new')
     .sort((a, b) => b.session_date.localeCompare(a.session_date) || b.created_at.localeCompare(a.created_at))
   if (!news.length) return null
   const s = news[0]
-  return { surah: surah(s.surah), ayah: s.to_ayah }
+  return { surah: surah(s.surah), ayah: String(s.to_ayah) }
 }
