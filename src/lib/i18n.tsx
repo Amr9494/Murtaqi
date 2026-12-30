@@ -612,6 +612,8 @@ const DICT = {
   liveAdmitMe: ['دخّل معايا', 'Admit to my room'],
   liveAdmitPrompt: ['فيه طلاب في الانتظار — دوس «دخّل معايا» عشان تبدأ', 'Students are waiting — tap “Admit to my room” to start'],
   liveRoomEmpty: ['غرفتك فاضية دلوقتي. أول ما طالب يدخل الانتظار هيظهر هنا وتسمع نغمة.', 'Your room is empty. When a student joins the waiting room, they appear here with a chime.'],
+  liveStandbyTitle: ['وضع الاستعداد · بدون استهلاك دقائق', 'Standby · 0 mins used'],
+  liveStandbyDesc: ['الصوت والفيديو هيشتغلوا تلقائيًا أول ما تدخّل طالب الغرفة، عشان نوفر رصيد الدقائق.', 'Audio and video connect automatically as soon as you admit a student, saving call minutes.'],
   liveGradeNow: ['سمّع وسجّل', 'Grade now'],
   liveSendTo: ['ابعته لـ {name}', 'Send to {name}'],
   liveEndForStudent: ['إنهاء', 'End'],

@@ -50,7 +50,6 @@ export function TeacherClassroom() {
   const nav = useNavigate()
 
   const [learners, setLearners] = useState<Learner[] | null>(null)
-  const [connected, setConnected] = useState(false)
   const [chatWith, setChatWith] = useState<string | null>(null)
   const [mushaf, setMushaf] = useState(false)
   /** اللي الطالب شايفه من المصحف، ولمين */
@@ -81,7 +80,7 @@ export function TeacherClassroom() {
   const learnerIds = useMemo(() => (learners ?? []).map((l) => l.id), [learners])
   const learnerMap = useMemo(() => new Map((learners ?? []).map((l) => [l.id, l])), [learners])
   const inside = useMemo(() => [...online].sort(), [online])
-  const team = useTeam(profile?.id, { open: connected, learners: inside })
+  const team = useTeam(profile?.id, { open: Boolean(profile), learners: inside })
   const teamMap = useMemo(() => new Map(team.members.map((m) => [m.id, m])), [team.members])
 
   const refreshRooms = useCallback(async () => {
@@ -121,6 +120,11 @@ export function TeacherClassroom() {
     if ([...next].some((x) => !onlineRef.current.has(x))) playChime()
     setOnline(next)
   }
+
+  const hasAdmitted = Boolean(profile && allRooms.some((r) => r.status === 'in_room' && r.host_id === profile.id && (online.has(r.learner_id) || !isStale(r))))
+  useEffect(() => {
+    if (!hasAdmitted && online.size > 0) setOnline(new Set())
+  }, [hasAdmitted, online.size])
 
   if (!profile || !learners) return <Spinner />
 
@@ -198,8 +202,9 @@ export function TeacherClassroom() {
         <div className={`grid gap-4 ${mushaf ? '' : 'lg:grid-cols-[1fr_340px]'}`}>
           {/* العمود الرئيسي: المكالمة */}
           <div className="min-w-0 space-y-3">
-            {/* المكالمة بتفضل في نفس مكانها في الشجرة، عشان فتح المصحف ما يقطعهاش */}
+            {/* المكالمة بتفتح بس لما يكون فيه طالب في الغرفة، عشان ما تستهلكش دقايق في الانتظار */}
             <div className={mushaf ? 'grid items-start gap-3 lg:grid-cols-2' : ''}>
+            {inMyRoom.length > 0 ? (
             <VideoCall
               compact={mushaf}
               hostId={profile.id}
@@ -207,7 +212,6 @@ export function TeacherClassroom() {
               onPeers={onPeers}
               share={shared}
               onShareSeen={setSeen}
-              onReady={setConnected}
               emptyLabel={invitedNames ? t('liveInvited', { name: invitedNames }) : waiting.length ? t('liveAdmitPrompt') : t('liveRoomEmpty')}
               banner={
                 currentStudent && (
@@ -256,6 +260,40 @@ export function TeacherClassroom() {
               }
               onLeave={() => nav('/teacher')}
             />
+            ) : (
+              <div className={`relative flex flex-col overflow-hidden rounded-3xl bg-slate-900 text-white shadow-lg ${mushaf ? 'lg:h-[78vh] lg:min-h-[340px]' : 'min-h-[320px] sm:min-h-[380px]'}`}>
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950/60 px-4 py-2.5 text-xs">
+                  <div className="flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 rounded-full bg-slate-400" />
+                    <span className="font-bold text-slate-200">{t('liveStandbyTitle')}</span>
+                  </div>
+                </div>
+                <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 py-10 text-center text-slate-300">
+                  <div className="text-4xl">🎥</div>
+                  <div className="text-base font-extrabold text-white">{waiting.length ? t('liveAdmitPrompt') : t('liveRoomEmpty')}</div>
+                  <p className="max-w-sm text-xs leading-5 text-slate-400">{t('liveStandbyDesc')}</p>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-2 bg-slate-950/75 px-3 py-3">
+                  <button
+                    type="button"
+                    aria-pressed={mushaf}
+                    onClick={() => (mushaf ? closeMushaf() : setMushaf(true))}
+                    className={`flex h-11 items-center gap-1.5 rounded-2xl px-3.5 text-sm font-extrabold active:scale-95 ${mushaf ? 'bg-white text-slate-900' : 'bg-emerald-600 text-white hover:bg-emerald-500'}`}
+                  >
+                    <span>📖</span>
+                    <span>{t('mushaf')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => nav('/teacher')}
+                    className="flex h-11 items-center gap-1.5 rounded-2xl bg-rose-600 px-4 text-sm font-extrabold text-white hover:bg-rose-700 active:scale-95"
+                  >
+                    <span>🚪</span>
+                    <span>{t('liveLeave')}</span>
+                  </button>
+                </div>
+              </div>
+            )}
             {mushaf && (
               <Guard onClose={closeMushaf}>
                 <Suspense fallback={<Spinner />}>

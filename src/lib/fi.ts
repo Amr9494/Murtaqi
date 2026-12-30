@@ -588,6 +588,8 @@ export const FI: Record<TKey, string> = {
   liveAdmitMe: 'Päästä sisään',
   liveAdmitPrompt: 'Oppilaita odottaa. Aloita painamalla ”Päästä sisään”',
   liveRoomEmpty: 'Huoneesi on tyhjä. Kun oppilas tulee odotushuoneeseen, näet hänet täällä ja kuulet merkkiäänen.',
+  liveStandbyTitle: 'Valmiustila · 0 min käytössä',
+  liveStandbyDesc: 'Ääni ja video yhdistyvät automaattisesti, kun otat oppilaan huoneeseen, mikä säästää puheluminuutteja.',
   liveGradeNow: 'Kuuntele ja arvioi',
   liveSendTo: 'Lähetä: {name}',
   liveEndForStudent: 'Lopeta',
