@@ -550,6 +550,8 @@ const DICT = {
   mushafPage: ['صفحة {n}', 'Page {n}'],
   mushafBigger: ['تكبير الخط', 'Larger text'],
   mushafSmaller: ['تصغير الخط', 'Smaller text'],
+  mushafJumpAyah: ['آية', 'Ayah'],
+  mushafJumpRub: ['الانتقال إلى ربع…', 'Jump to quarter…'],
   helpTitle: ['طلب حضور مدرس معي', 'Ask someone to join'],
   helpWho: ['من يمكنه حضور هذا الموعد؟', 'Who can join this session?'],
   helpTo: ['إرسال الطلب إلى', 'Send to'],

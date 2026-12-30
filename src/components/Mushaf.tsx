@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useI18n } from '../lib/i18n'
-import { SURAHS, surahName } from '../lib/quran'
+import { SURAHS, surah, surahName } from '../lib/quran'
 import { isWhole, wholeSurah, type Item } from '../lib/book'
-import { itemKey, loadSurah, recitationTargets, type AyahRow, type Target } from '../lib/mushaf'
+import { itemKey, loadSurah, loadSurahRubs, recitationTargets, type AyahRow, type SurahRub, type Target } from '../lib/mushaf'
 import {
   clearWordMark,
   fetchAllMarks,
@@ -60,6 +60,78 @@ function SizeButtons({ size, resize }: { size: number; resize: (d: number) => vo
         A+
       </button>
     </>
+  )
+}
+
+/** شريط انتقال سريع لرقم آية أو ربع معيّن داخل السورة */
+function SurahJumpBar({ at, onJump }: { at: Item; onJump: (x: Item) => void }) {
+  const { t } = useI18n()
+  const [rubs, setRubs] = useState<SurahRub[]>([])
+  const [ayahInput, setAyahInput] = useState(String(at.from))
+  const max = surah(at.s).ayahs
+
+  useEffect(() => {
+    setAyahInput(String(at.from))
+  }, [at.s, at.from])
+
+  useEffect(() => {
+    let live = true
+    setRubs([])
+    loadSurahRubs(at.s)
+      .then((list) => live && setRubs(list))
+      .catch(() => live && setRubs([]))
+    return () => {
+      live = false
+    }
+  }, [at.s])
+
+  const activeRub = rubs.find((r) => at.from === r.from && at.to === r.to)?.index ?? ''
+
+  const jumpAyah = (raw: string) => {
+    setAyahInput(raw)
+    const v = Number(raw)
+    if (!Number.isInteger(v) || v < 1 || v > max) return
+    onJump(v === 1 ? wholeSurah(at.s) : { s: at.s, from: v, to: v })
+  }
+
+  return (
+    <div className="flex items-center gap-1.5">
+      <label className="flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-bold text-slate-600">
+        <span>{t('mushafJumpAyah')}</span>
+        <input
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={max}
+          value={ayahInput}
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => jumpAyah(e.target.value)}
+          className="h-7 w-14 rounded-lg border border-slate-200 bg-white text-center text-sm font-extrabold text-slate-900"
+        />
+        <span className="text-[11px] text-slate-400" dir="ltr">
+          /{max}
+        </span>
+      </label>
+      {rubs.length > 1 && (
+        <select
+          aria-label={t('mushafJumpRub')}
+          value={activeRub}
+          onChange={(e) => {
+            const r = rubs.find((x) => x.index === Number(e.target.value))
+            if (r) onJump({ s: at.s, from: r.from, to: r.to })
+          }}
+          className="h-9 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-2 text-xs font-bold text-slate-800"
+        >
+          <option value="">۞ {t('mushafJumpRub')}</option>
+          {rubs.map((r) => (
+            <option key={r.index} value={r.index}>
+              {r.hasMarker ? '۞ ' : ''}
+              {r.preview} ({r.from}–{r.to})
+            </option>
+          ))}
+        </select>
+      )}
+    </div>
   )
 }
 
@@ -444,6 +516,7 @@ export default function Mushaf({
             ✕
           </button>
         </div>
+        {at && <SurahJumpBar at={at} onJump={(x) => open(x)} />}
         {targets.length > 0 && (
           <div className="flex gap-1.5 overflow-x-auto pb-0.5">
             {targets.map((x) => {
@@ -592,6 +665,7 @@ export function LearnerMushafMarks({ learnerId, canEdit = false }: { learnerId: 
               </select>
               <SizeButtons size={size} resize={resize} />
             </div>
+            <SurahJumpBar at={at} onJump={setAt} />
             {canEdit ? (
               <>
                 <HighlighterBar tool={tool} onTool={setTool} ready={surahReady} />

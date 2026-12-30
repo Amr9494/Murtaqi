@@ -526,6 +526,8 @@ export const FI: Record<TKey, string> = {
   mushafPage: 'Sivu {n}',
   mushafBigger: 'Suurempi teksti',
   mushafSmaller: 'Pienempi teksti',
+  mushafJumpAyah: 'Jae',
+  mushafJumpRub: 'Siirry neljännekseen…',
   helpTitle: 'Pyydä joku mukaan',
   helpWho: 'Kuka pääsee tähän tuntiin?',
   helpTo: 'Kenelle?',
