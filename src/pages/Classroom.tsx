@@ -585,7 +585,7 @@ export function StudentClassroom() {
                 board && (
                   <Guard key={itemKey(board)} onClose={() => setBoard(null)}>
                     <Suspense fallback={<Spinner />}>
-                      <SharedMushaf at={board} onShown={setBoardReady} />
+                      <SharedMushaf at={board} learnerId={l.id} onShown={setBoardReady} />
                     </Suspense>
                   </Guard>
                 )

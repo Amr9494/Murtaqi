@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useI18n, listSep } from '../lib/i18n'
@@ -28,6 +28,8 @@ import LiveSession from '../components/LiveSession'
 import TeamChat from '../components/TeamChat'
 import { useTeam } from '../lib/team'
 import { Book, EditHomework } from '../components/Book'
+
+const LearnerMushafMarks = lazy(() => import('../components/Mushaf').then((m) => ({ default: m.LearnerMushafMarks })))
 import { TeacherCalendar } from '../components/Calendar'
 import { fetchMyTeachers, type Assistant } from '../lib/classroom'
 import { HelpInbox } from '../components/Helpers'
@@ -260,7 +262,7 @@ export function TeacherStudent() {
   const { profile } = useAuth()
   const nav = useNavigate()
   const d = useLearnerData(id)
-  const [tab, setTab] = useState<'journey' | 'stats' | 'sessions' | 'tajweed' | 'rewards' | 'notes'>('journey')
+  const [tab, setTab] = useState<'journey' | 'mushaf' | 'stats' | 'sessions' | 'tajweed' | 'rewards' | 'notes'>('journey')
   const [gift, setGift] = useState<string | null>(null)
   const [giftBusy, setGiftBusy] = useState(false)
   const [form, setForm] = useState<Partial<Session> | null>(null)
@@ -356,13 +358,13 @@ export function TeacherStudent() {
         </div>
 
         <div className="no-scrollbar flex gap-1 overflow-x-auto">
-          {(['journey', 'stats', 'sessions', 'tajweed', 'rewards', 'notes'] as const).map((k) => (
+          {(['journey', 'mushaf', 'stats', 'sessions', 'tajweed', 'rewards', 'notes'] as const).map((k) => (
             <button
               key={k}
               onClick={() => setTab(k)}
               className={`shrink-0 rounded-full px-4 py-1.5 text-sm font-bold ${tab === k ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600'}`}
             >
-              {k === 'journey' ? t('journey') : k === 'stats' ? '📈 ' + t('statistics') : k === 'sessions' ? '📒 ' + t('bkBook') : k === 'tajweed' ? '🎧 ' + t('tajweed') : k === 'rewards' ? (grown ? '📜 ' + t('certificates') : '🎁 ' + t('rewardsAdult')) : `${t('notes')} (${d.notes.length})`}
+              {k === 'journey' ? t('journey') : k === 'mushaf' ? '📖 ' + t('mushaf') : k === 'stats' ? '📈 ' + t('statistics') : k === 'sessions' ? '📒 ' + t('bkBook') : k === 'tajweed' ? '🎧 ' + t('tajweed') : k === 'rewards' ? (grown ? '📜 ' + t('certificates') : '🎁 ' + t('rewardsAdult')) : `${t('notes')} (${d.notes.length})`}
             </button>
           ))}
         </div>
@@ -374,6 +376,11 @@ export function TeacherStudent() {
             </Btn>
             <JourneyMap learner={l} progress={d.progress} onSurah={setOpenSurah} />
           </>
+        )}
+        {tab === 'mushaf' && (
+          <Suspense fallback={<Spinner />}>
+            <LearnerMushafMarks learnerId={l.id} canEdit />
+          </Suspense>
         )}
         {tab === 'sessions' && (
           <button type="button" onClick={() => setFullLog(!fullLog)} className="text-sm font-bold text-indigo-600">

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useI18n, nameOf } from '../lib/i18n'
@@ -22,6 +22,8 @@ import Celebrate from '../components/Celebrate'
 import { clearWorlds, GrownContext, isGrown, useGrown } from '../lib/age'
 import StudentHome from './Student'
 import TajweedJourney from './Tajweed'
+
+const LearnerMushafMarks = lazy(() => import('../components/Mushaf').then((m) => ({ default: m.LearnerMushafMarks })))
 
 type Tab = 'journey' | 'review' | 'tajweed' | 'rewards' | 'me'
 
@@ -212,6 +214,14 @@ export function ReviewTab({ d, onSurah }: { d: ReturnType<typeof useLearnerData>
 
   return (
     <div className="space-y-4">
+      {d.learner && (
+        <section className="space-y-2">
+          <h2 className="text-lg font-extrabold">📖 {t('mushafMarksTitle')}</h2>
+          <Suspense fallback={<Spinner />}>
+            <LearnerMushafMarks learnerId={d.learner.id} />
+          </Suspense>
+        </section>
+      )}
       <h2 className="text-lg font-extrabold">{!grown && '🔁 '}
         {t('reviewSuggest')}</h2>
       {mem.length === 0 ? (

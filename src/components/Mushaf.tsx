@@ -1,8 +1,23 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useI18n } from '../lib/i18n'
 import { SURAHS, surahName } from '../lib/quran'
 import { isWhole, wholeSurah, type Item } from '../lib/book'
 import { itemKey, loadSurah, recitationTargets, type AyahRow, type Target } from '../lib/mushaf'
+import {
+  clearWordMark,
+  fetchAllMarks,
+  fetchSurahMarks,
+  groupMarksBySurah,
+  MARK_KINDS,
+  MARK_STYLE,
+  setWordMark,
+  splitAyahWords,
+  wordKey,
+  type MarkKind,
+  type SurahMarkSummary
+} from '../lib/mushafMarks'
+import { supabase } from '../lib/supabase'
+import { isDemo } from '../lib/demo'
 import type { Kind } from '../lib/homework'
 import type { Learner } from '../lib/types'
 import { itemLabel, KIND_STYLE } from './Book'
@@ -10,6 +25,8 @@ import { itemLabel, KIND_STYLE } from './Book'
 const SIZE_KEY = 'murtaqi.mushafSize'
 const SIZES = [20, 24, 28, 33, 39, 46]
 const font = { fontFamily: "'KFGQPC Hafs'" }
+
+type Tool = MarkKind | 'erase'
 
 function useSize() {
   const [size, setSize] = useState(() => {
@@ -46,8 +63,135 @@ function SizeButtons({ size, resize }: { size: number; resize: (d: number) => vo
   )
 }
 
-/** نص السورة نفسه، واقف على أول آية مطلوبة */
-function SurahText({ at, size, onShown }: { at: Item; size: number; onShown?: (key: string) => void }) {
+/** تحميل ومزامنة علامات الكلمات لسورة واحدة لحظيًا */
+function useSurahMarks(learnerId: string | undefined, surah: number | undefined, onMutate?: () => void) {
+  const [marks, setMarks] = useState<Map<string, MarkKind>>(() => new Map())
+  const [ready, setReady] = useState(true)
+
+  const reload = useCallback(async () => {
+    if (!learnerId || !surah) {
+      setMarks(new Map())
+      return
+    }
+    const res = await fetchSurahMarks(learnerId, surah)
+    setMarks(res.marks)
+    setReady(res.ready)
+  }, [learnerId, surah])
+
+  useEffect(() => {
+    void reload()
+  }, [reload])
+
+  useEffect(() => {
+    if (!learnerId || !surah || isDemo(learnerId)) return
+    const ch = supabase
+      .channel(`mushaf-marks-${learnerId}-${surah}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'mushaf_marks', filter: `learner_id=eq.${learnerId}` }, () => {
+        void reload()
+      })
+      .subscribe()
+    return () => {
+      void supabase.removeChannel(ch)
+    }
+  }, [learnerId, surah, reload])
+
+  const applyWord = async (ayah: number, wordIndex: number, tool: Tool) => {
+    if (!learnerId || !surah || !ready) return
+    const key = wordKey(ayah, wordIndex)
+    const prev = marks.get(key)
+    const nextKind: MarkKind | null = tool === 'erase' || prev === tool ? null : tool
+
+    setMarks((old) => {
+      const m = new Map(old)
+      if (nextKind) m.set(key, nextKind)
+      else m.delete(key)
+      return m
+    })
+
+    const err = nextKind ? await setWordMark(learnerId, surah, ayah, wordIndex, nextKind) : await clearWordMark(learnerId, surah, ayah, wordIndex)
+    if (err) {
+      setMarks((old) => {
+        const m = new Map(old)
+        if (prev) m.set(key, prev)
+        else m.delete(key)
+        return m
+      })
+    } else {
+      onMutate?.()
+    }
+  }
+
+  return { marks, ready, applyWord }
+}
+
+/** شريط أقلام التلوين للمدرس (أحمر حفظ · أزرق تجويد · بني تشكيل · مسح) */
+function HighlighterBar({ tool, onTool, ready }: { tool: Tool | null; onTool: (t: Tool | null) => void; ready: boolean }) {
+  const { t } = useI18n()
+  if (!ready) {
+    return <p className="rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900">{t('markSetup')}</p>
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {MARK_KINDS.map((k) => {
+        const s = MARK_STYLE[k]
+        const on = tool === k
+        return (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onTool(on ? null : k)}
+            className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-extrabold transition active:scale-95 ${on ? s.pillOn : s.pill}`}
+          >
+            <span className="h-2.5 w-2.5 rounded-full" style={{ background: on ? '#fff' : s.dot }} />
+            <span>{t(s.key)}</span>
+          </button>
+        )
+      })}
+      <button
+        type="button"
+        aria-pressed={tool === 'erase'}
+        onClick={() => onTool(tool === 'erase' ? null : 'erase')}
+        className={`flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-extrabold transition active:scale-95 ${
+          tool === 'erase' ? 'border-slate-800 bg-slate-800 text-white' : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+        }`}
+      >
+        <span>🧹</span>
+        <span>{t('markErase')}</span>
+      </button>
+    </div>
+  )
+}
+
+/** دليل الألوان الصغير للطالب */
+function MarksLegend() {
+  const { t } = useI18n()
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 bg-slate-50/80 px-3 py-1.5 text-[11px] font-bold text-slate-600">
+      {MARK_KINDS.map((k) => (
+        <span key={k} className="inline-flex items-center gap-1">
+          <span className="h-2.5 w-2.5 rounded-full" style={{ background: MARK_STYLE[k].dot }} />
+          {t(MARK_STYLE[k].key)}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+/** نص السورة نفسه، واقف على أول آية مطلوبة، مع دعم تلوين كلمة بكلمة */
+function SurahText({
+  at,
+  size,
+  marks,
+  onWordClick,
+  onShown
+}: {
+  at: Item
+  size: number
+  marks?: Map<string, MarkKind>
+  onWordClick?: (ayah: number, wordIndex: number) => void
+  onShown?: (key: string) => void
+}) {
   const { t, lang } = useI18n()
   const [rows, setRows] = useState<{ n: number; list: AyahRow[] } | null>(null)
   const [state, setState] = useState<'loading' | 'ok' | 'error'>('loading')
@@ -88,6 +232,9 @@ function SurahText({ at, size, onShown }: { at: Item; size: number; onShown?: (k
     pages[pages.length - 1].ayahs.push({ no: i + 1, text })
   })
 
+  const interactive = Boolean(onWordClick)
+  const hasAnyMarks = Boolean(marks && marks.size > 0)
+
   return (
     <div ref={box} data-mushaf={state} className="flex-1 overflow-y-auto bg-[#fffdf5] px-4 py-3">
       {state === 'error' && (
@@ -105,13 +252,42 @@ function SurahText({ at, size, onShown }: { at: Item; size: number; onShown?: (k
           {pages.map((p) => (
             <div key={p.page}>
               <p className="text-justify">
-                {p.ayahs.map((a) => (
-                  <span key={a.no}>
-                    <span data-ayah={a.no} className={!isWhole(at) && a.no >= at.from && a.no <= at.to ? 'bg-amber-100' : ''}>
-                      {a.text}
-                    </span>{' '}
-                  </span>
-                ))}
+                {p.ayahs.map((a) => {
+                  const inRange = !isWhole(at) && a.no >= at.from && a.no <= at.to
+                  if (!interactive && !hasAnyMarks) {
+                    return (
+                      <span key={a.no}>
+                        <span data-ayah={a.no} className={inRange ? 'bg-amber-100' : ''}>
+                          {a.text}
+                        </span>{' '}
+                      </span>
+                    )
+                  }
+                  const { words, end } = splitAyahWords(a.text)
+                  return (
+                    <span key={a.no}>
+                      <span data-ayah={a.no} className={inRange ? 'bg-amber-100' : ''}>
+                        {words.map((w, wi) => {
+                          const mk = marks?.get(wordKey(a.no, wi))
+                          return (
+                            <span key={wi}>
+                              <span
+                                onClick={onWordClick ? () => onWordClick(a.no, wi) : undefined}
+                                className={`rounded-md px-0.5 transition-colors ${mk ? MARK_STYLE[mk].word : ''} ${
+                                  interactive ? 'cursor-pointer hover:bg-slate-200/70' : ''
+                                }`}
+                              >
+                                {w}
+                              </span>
+                              {wi < words.length - 1 ? ' ' : ''}
+                            </span>
+                          )
+                        })}
+                        {end}
+                      </span>{' '}
+                    </span>
+                  )
+                })}
               </p>
               <div className="my-2 flex items-center gap-2 font-sans text-xs text-slate-400" style={{ lineHeight: 1.5 }} dir={lang === 'ar' ? 'rtl' : 'ltr'}>
                 <span className="h-px flex-1 bg-slate-200" />
@@ -126,17 +302,19 @@ function SurahText({ at, size, onShown }: { at: Item; size: number; onShown?: (k
   )
 }
 
-/** اللي الطالب بيشوفه لما المدرس يشارك المصحف: نفس السورة ونفس الآيات المتعلّمة */
-export function SharedMushaf({ at, onShown }: { at: Item; onShown: (key: string) => void }) {
+/** اللي الطالب بيشوفه لما المدرس يشارك المصحف: نفس السورة ونفس الآيات والكلمات المتعلّمة لحظيًا */
+export function SharedMushaf({ at, learnerId, onShown }: { at: Item; learnerId?: string; onShown: (key: string) => void }) {
   const { t, lang } = useI18n()
   const [size, resize] = useSize()
+  const { marks } = useSurahMarks(learnerId, at.s)
   return (
     <section aria-label={t('mushaf')} data-shared={itemKey(at)} className="flex h-full flex-col bg-white">
       <header className="flex items-center gap-1.5 border-b border-slate-100 p-1.5 ps-3">
         <b className="min-w-0 flex-1 truncate text-sm">📖 {itemLabel(at, lang)}</b>
         <SizeButtons size={size} resize={resize} />
       </header>
-      <SurahText at={at} size={size} onShown={onShown} />
+      {marks.size > 0 && <MarksLegend />}
+      <SurahText at={at} size={size} marks={marks} onShown={onShown} />
     </section>
   )
 }
@@ -166,6 +344,7 @@ export default function Mushaf({
   const [targets, setTargets] = useState<Target[]>([])
   const [at, setAt] = useState<Item | null>(null)
   const [size, resize] = useSize()
+  const [tool, setTool] = useState<Tool | null>('hifz')
   const id = learner?.id
 
   useEffect(() => {
@@ -190,6 +369,8 @@ export default function Mushaf({
   }, [id, first])
 
   const n = at?.s
+  const { marks, ready: marksReady, applyWord } = useSurahMarks(id, n)
+
   /** المشاركة بتمشي مع السورة اللي المدرس يفتحها. المراجعة تسميع من الحفظ، فبتوقف المشاركة */
   const open = (x: Item, kind?: Kind) => {
     setAt(x)
@@ -238,6 +419,7 @@ export default function Mushaf({
             })}
           </div>
         )}
+        {id && <HighlighterBar tool={tool} onTool={setTool} ready={marksReady} />}
         {at && (canShare || shared) && (
           <button
             type="button"
@@ -251,7 +433,16 @@ export default function Mushaf({
         )}
       </header>
 
-      {at ? <SurahText at={at} size={size} /> : <div className="flex-1" />}
+      {at ? (
+        <SurahText
+          at={at}
+          size={size}
+          marks={marks}
+          onWordClick={id && tool && marksReady ? (a, wi) => void applyWord(a, wi, tool) : undefined}
+        />
+      ) : (
+        <div className="flex-1" />
+      )}
       <footer className="flex items-center justify-between gap-2 border-t border-slate-100 px-3 py-1.5 text-[11px] text-slate-500">
         <span>{t('mushafSource')}</span>
         {n && (
@@ -261,6 +452,124 @@ export default function Mushaf({
         )}
       </footer>
     </section>
+  )
+}
+
+/** عرض مصحف الطالب وعلاماته (للمدرس بالتعديل، أو للطالب للمراجعة فقط) */
+export function LearnerMushafMarks({ learnerId, canEdit = false }: { learnerId: string; canEdit?: boolean }) {
+  const { t, lang } = useI18n()
+  const [summaries, setSummaries] = useState<SurahMarkSummary[]>([])
+  const [ready, setReady] = useState(true)
+  const [loading, setLoading] = useState(true)
+  const [at, setAt] = useState<Item | null>(null)
+  const [size, resize] = useSize()
+  const [tool, setTool] = useState<Tool | null>(canEdit ? 'hifz' : null)
+
+  const loadSummary = useCallback(async () => {
+    const res = await fetchAllMarks(learnerId)
+    setReady(res.ready)
+    const grouped = groupMarksBySurah(res.list)
+    setSummaries(grouped)
+    setLoading(false)
+    setAt((cur) => {
+      if (cur) return cur
+      if (grouped.length > 0) {
+        const g = grouped[0]
+        return { s: g.surah, from: g.firstAyah, to: SURAHS[g.surah - 1].ayahs }
+      }
+      return canEdit ? wholeSurah(1) : null
+    })
+  }, [learnerId, canEdit])
+
+  useEffect(() => {
+    setLoading(true)
+    void loadSummary()
+  }, [loadSummary])
+
+  const { marks, ready: surahReady, applyWord } = useSurahMarks(learnerId, at?.s, () => void loadSummary())
+
+  if (loading) return <p className="py-6 text-center text-sm text-slate-400">{t('loading')}</p>
+  if (!ready) return <p className="rounded-2xl bg-amber-50 p-4 text-sm font-semibold text-amber-900">{t('markSetup')}</p>
+
+  return (
+    <div className="space-y-3">
+      {/* ملخص السور اللي فيها كلمات متعلّمة */}
+      {summaries.length > 0 ? (
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {summaries.map((g) => {
+            const active = at?.s === g.surah
+            return (
+              <button
+                key={g.surah}
+                type="button"
+                onClick={() => setAt({ s: g.surah, from: g.firstAyah, to: SURAHS[g.surah - 1].ayahs })}
+                className={`shrink-0 rounded-2xl border px-3 py-2 text-start transition ${
+                  active ? 'border-indigo-500 bg-indigo-50 ring-1 ring-indigo-300' : 'border-slate-200 bg-white hover:bg-slate-50'
+                }`}
+              >
+                <div className="text-sm font-extrabold text-slate-900">{surahName(g.surah, lang)}</div>
+                <div className="mt-1 flex items-center gap-1.5 text-[11px] font-bold">
+                  {MARK_KINDS.map((k) =>
+                    g.counts[k] > 0 ? (
+                      <span key={k} className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 ${MARK_STYLE[k].badge}`}>
+                        <span className="h-2 w-2 rounded-full" style={{ background: MARK_STYLE[k].dot }} />
+                        {g.counts[k]}
+                      </span>
+                    ) : null
+                  )}
+                </div>
+              </button>
+            )
+          })}
+        </div>
+      ) : (
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 text-center text-sm text-slate-500">
+          {t('mushafMarksEmpty')}
+        </div>
+      )}
+
+      {at && (
+        <section aria-label={t('mushaf')} className="flex h-[68vh] min-h-[380px] flex-col overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-200">
+          <header className="space-y-2 border-b border-slate-100 p-3">
+            <div className="flex items-center gap-1.5">
+              <span aria-hidden>📖</span>
+              <select
+                aria-label={t('surahWord')}
+                value={at.s}
+                onChange={(e) => setAt(wholeSurah(Number(e.target.value)))}
+                className="h-10 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-2 text-sm font-bold"
+              >
+                {SURAHS.map((s) => (
+                  <option key={s.n} value={s.n}>
+                    {s.n}. {surahName(s.n, lang)}
+                  </option>
+                ))}
+              </select>
+              <SizeButtons size={size} resize={resize} />
+            </div>
+            {canEdit ? (
+              <>
+                <HighlighterBar tool={tool} onTool={setTool} ready={surahReady} />
+                <p className="text-[11px] text-slate-500">{t('markHint')}</p>
+              </>
+            ) : null}
+          </header>
+          {!canEdit && <MarksLegend />}
+          <SurahText
+            at={at}
+            size={size}
+            marks={marks}
+            onWordClick={canEdit && tool && surahReady ? (a, wi) => void applyWord(a, wi, tool) : undefined}
+          />
+          <footer className="flex items-center justify-between gap-2 border-t border-slate-100 px-3 py-1.5 text-[11px] text-slate-500">
+            <span>{t('mushafSource')}</span>
+            <a href={`https://quran.com/${at.s}`} target="_blank" rel="noopener noreferrer" className="shrink-0 font-bold text-indigo-600">
+              Quran.com ↗
+            </a>
+          </footer>
+        </section>
+      )}
+    </div>
   )
 }
 
