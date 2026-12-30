@@ -400,17 +400,6 @@ export function CertificateView({
       setTimeout(() => URL.revokeObjectURL(a.href), 5000)
     }, 'image/png')
 
-  const printA4 = () => {
-    const dataUrl = canvas.current?.toDataURL('image/png')
-    if (!dataUrl) return
-    const w = window.open('', '_blank')
-    if (!w) return
-    w.document.write(
-      `<!doctype html><html><head><title>${certTitle(cert, lang)}</title><style>@page{size:A4 landscape;margin:0}html,body{margin:0;padding:0;width:100%;height:100%;display:grid;place-items:center;background:#fff}img{width:297mm;height:210mm;max-width:100%;max-height:100%;object-fit:contain;display:block}</style></head><body><img src="${dataUrl}" onload="setTimeout(()=>{window.print();},150)"/></body></html>`
-    )
-    w.document.close()
-  }
-
   return (
     <div className="space-y-3">
       <span ref={holder} className="hidden">
@@ -486,15 +475,12 @@ export function CertificateView({
         </label>
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex gap-2">
         <Btn className="flex-1 !py-3" onClick={() => share(true)}>
           📤 {t('share')}
         </Btn>
         <Btn variant="soft" className="flex-1 !py-3" onClick={() => share(false)}>
           ⬇️ {t('download')}
-        </Btn>
-        <Btn variant="soft" className="!py-3" onClick={printA4}>
-          🖨️ {t('certPrint')}
         </Btn>
       </div>
     </div>
