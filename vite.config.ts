@@ -27,6 +27,8 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: '/index.html',
+        // لعبة رحلة النور صفحة مستقلة، فلا تُستبدل بصفحة التطبيق
+        navigateFallbackDenylist: [/^\/nour(\/|$)/],
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         globIgnores: ['quran/**'],
         runtimeCaching: [

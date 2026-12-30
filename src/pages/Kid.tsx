@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useI18n, nameOf } from '../lib/i18n'
 import { useLearnerData } from '../lib/data'
@@ -22,17 +22,22 @@ import Celebrate from '../components/Celebrate'
 import { clearWorlds, GrownContext, isGrown, useGrown } from '../lib/age'
 import StudentHome from './Student'
 import TajweedJourney from './Tajweed'
+import TafsirTab from '../components/TafsirTab'
 
 const LearnerMushafMarks = lazy(() => import('../components/Mushaf').then((m) => ({ default: m.LearnerMushafMarks })))
 
-type Tab = 'journey' | 'review' | 'tajweed' | 'rewards' | 'me'
+type Tab = 'journey' | 'review' | 'tafsir' | 'tajweed' | 'rewards' | 'me'
 
 export default function KidHome() {
   const { id } = useParams()
+  const [sp] = useSearchParams()
   const { t, lang } = useI18n()
   const nav = useNavigate()
   const d = useLearnerData(id)
-  const [tab, setTab] = useState<Tab>('journey')
+  const initialTab = (['journey', 'review', 'tafsir', 'tajweed', 'rewards', 'me'] as const).includes(sp.get('tab') as Tab)
+    ? (sp.get('tab') as Tab)
+    : 'journey'
+  const [tab, setTab] = useState<Tab>(initialTab)
   const [openSurah, setOpenSurah] = useState<number | null>(null)
   const [worldFor, setWorldFor] = useState<number | null>(null)
 
@@ -57,6 +62,7 @@ export default function KidHome() {
   const tabs: { k: Tab; icon: string; label: string }[] = [
     { k: 'journey', icon: '🗺️', label: t('journey') },
     { k: 'review', icon: '🔁', label: t('review') },
+    { k: 'tafsir', icon: '💡', label: t('tafsir') },
     { k: 'tajweed', icon: '🎧', label: t('tajweed') },
     { k: 'rewards', icon: '🎁', label: t('rewards') },
     { k: 'me', icon: '⭐', label: t('me') }
@@ -134,6 +140,8 @@ export default function KidHome() {
 
         {tab === 'review' && <ReviewTab d={d} onSurah={setOpenSurah} />}
 
+        {tab === 'tafsir' && <TafsirTab d={d} />}
+
         {tab === 'tajweed' && <TajweedJourney learnerId={l.id} />}
 
         {tab === 'rewards' && (
@@ -179,10 +187,10 @@ export default function KidHome() {
 
       {/* التنقل السفلي */}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-100 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
-        <div className="mx-auto grid max-w-3xl grid-cols-5">
+        <div className="mx-auto grid max-w-3xl grid-cols-6">
           {tabs.map((x) => (
-            <button key={x.k} onClick={() => setTab(x.k)} className={`flex flex-col items-center py-2 text-xs font-bold ${tab === x.k ? 'text-indigo-700' : 'text-slate-400'}`}>
-              <span className={`text-2xl transition ${tab === x.k ? 'scale-125' : ''}`}>{x.icon}</span>
+            <button key={x.k} onClick={() => setTab(x.k)} className={`flex flex-col items-center py-2 text-[11px] font-bold sm:text-xs ${tab === x.k ? 'text-indigo-700' : 'text-slate-400'}`}>
+              <span className={`text-xl transition sm:text-2xl ${tab === x.k ? 'scale-125' : ''}`}>{x.icon}</span>
               {x.label}
             </button>
           ))}
