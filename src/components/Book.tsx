@@ -7,6 +7,7 @@ import { memoryStrength, starsFor, type SurahProgress } from '../lib/progress'
 import type { SessionPlan } from '../lib/classroom'
 import type { Learner, Session } from '../lib/types'
 import SurahGrid from './SurahGrid'
+import { PickModeToggle, RubPicker, usePickMode } from './RubPicker'
 import { Btn, Empty, Field, Stars, formatDate } from './ui'
 
 export const KIND_STYLE = {
@@ -19,6 +20,7 @@ export const itemLabel = (i: Item, lang: Lang) => surahName(i.s, lang) + (isWhol
 // ---------------- كتابة الواجب ----------------
 function NewPicker({ learner, items, onChange }: { learner: Learner; items: Item[]; onChange: (x: Item[]) => void }) {
   const { t, lang } = useI18n()
+  const [pickMode, setPickMode] = usePickMode()
   const order = learner.direction === 'desc' ? [...SURAHS].reverse() : SURAHS
   const put = (i: number, x: Item) => onChange(items.map((o, j) => (j === i ? x : o)))
   const addNext = () => {
@@ -29,6 +31,7 @@ function NewPicker({ learner, items, onChange }: { learner: Learner; items: Item
   }
   return (
     <div className="space-y-2">
+      <PickModeToggle mode={pickMode} onChange={setPickMode} />
       {items.map((it, i) => {
         const max = surah(it.s).ayahs
         const num = (k: 'from' | 'to', label: string) => {
@@ -83,10 +86,14 @@ function NewPicker({ learner, items, onChange }: { learner: Learner; items: Item
                 </button>
               )}
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              {num('from', t('from'))}
-              {num('to', t('to'))}
-            </div>
+            {pickMode === 'rubs' ? (
+              <RubPicker surahNum={it.s} from={it.from} to={it.to} onChange={(from, to) => put(i, { ...it, from, to })} />
+            ) : (
+              <div className="grid grid-cols-2 gap-3">
+                {num('from', t('from'))}
+                {num('to', t('to'))}
+              </div>
+            )}
           </div>
         )
       })}

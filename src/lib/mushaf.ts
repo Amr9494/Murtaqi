@@ -47,3 +47,41 @@ export function parseItem(x: unknown): Item | null {
   const { s, from, to } = o as Item
   return s >= 1 && s <= 114 && from >= 1 && to >= from ? { s, from, to } : null
 }
+
+export interface SurahRub {
+  index: number
+  from: number
+  to: number
+  /** أول 4–5 كلمات من الربع مباشرة من نص المصحف */
+  preview: string
+  hasMarker: boolean
+}
+
+const cleanAyah = (text: string) => {
+  const nbsp = text.lastIndexOf('\u00a0')
+  const body = nbsp >= 0 ? text.slice(0, nbsp) : text
+  return body.replace(/^۞\s*/, '').trim()
+}
+
+/** استخراج أرباع السورة من علامات ۞ الموجودة في نص مصحف المدينة */
+export async function loadSurahRubs(n: number): Promise<SurahRub[]> {
+  const rows = await loadSurah(n)
+  const starts: { ayah: number; hasMarker: boolean }[] = []
+  rows.forEach(([, text], idx) => {
+    const a = idx + 1
+    const hasMarker = text.includes('\u06de')
+    if (a === 1 || hasMarker) starts.push({ ayah: a, hasMarker })
+  })
+  return starts.map((st, i) => {
+    const nextStart = starts[i + 1]?.ayah ?? rows.length + 1
+    const from = st.ayah
+    const to = nextStart - 1
+    let words = cleanAyah(rows[from - 1][1]).split(/\s+/).filter(Boolean)
+    // لو أول آية قصيرة جدًا (مثل: الٓمٓ)، نضيف أول كلمات الآية التالية للتوضيح
+    if (words.length <= 2 && from < to) {
+      words = [...words, ...cleanAyah(rows[from][1]).split(/\s+/).filter(Boolean)]
+    }
+    const preview = words.slice(0, 5).join(' ') + (words.length > 5 ? '…' : '')
+    return { index: i + 1, from, to, preview, hasMarker: st.hasMarker }
+  })
+}

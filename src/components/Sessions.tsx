@@ -11,6 +11,7 @@ import { fetchAllSessions, fetchRewards, NO_REWARDS } from '../lib/data'
 import type { SessionPlan } from '../lib/classroom'
 import { isGrown } from '../lib/age'
 import SurahGrid from './SurahGrid'
+import { PickModeToggle, RubPicker, usePickMode } from './RubPicker'
 import { StickerPicker, giveSticker } from './Stickers'
 import { Btn, Stars, Empty, formatDate, ProgressBar, Modal } from './ui'
 
@@ -34,6 +35,7 @@ export function SessionForm({
 }) {
   const { t, lang } = useI18n()
   const { profile } = useAuth()
+  const [pickMode, setPickMode] = usePickMode()
   const today = localDay()
   const [batchTs] = useState(() => new Date().toISOString())
   const [f, setF] = useState({
@@ -281,8 +283,19 @@ export function SessionForm({
                 ))}
               </select>
             </label>
-            {num('from_ayah', 'from', max)}
-            {num('to_ayah', 'to', max)}
+            <div className="col-span-2">
+              <PickModeToggle mode={pickMode} onChange={setPickMode} />
+            </div>
+            {pickMode === 'rubs' ? (
+              <div className="col-span-2">
+                <RubPicker surahNum={f.surah} from={f.from_ayah} to={f.to_ayah} onChange={(from_ayah, to_ayah) => set({ from_ayah, to_ayah })} />
+              </div>
+            ) : (
+              <>
+                {num('from_ayah', 'from', max)}
+                {num('to_ayah', 'to', max)}
+              </>
+            )}
           </>
         )}
       </div>
