@@ -6,6 +6,8 @@ import type { Learner } from '../lib/types'
 import { downloadIcs, fetchAppointments, fetchNextAppointment, isTimeTbd, stripTbd, type Appointment } from '../lib/classroom'
 import type { Help } from '../lib/helpers'
 import { AskHelp, HelpBadges, HelpForAppointment, ShareCalendar, type Mate } from './Helpers'
+import { useProposals } from '../lib/proposals'
+import { TeacherProposals } from './StudentCalendar'
 import { Btn, Card, Empty, Field, Modal, Spinner } from './ui'
 
 type CalView = 'month' | 'week' | 'schedule'
@@ -128,6 +130,7 @@ export function TeacherCalendar({
   )
   const learnerMap = useMemo(() => new Map(learners.map((l) => [l.id, l])), [learners])
   const learnerIds = useMemo(() => visibleLearners.map((l) => l.id), [visibleLearners])
+  const proposals = useProposals(learnerIds)
 
   // نطاق التاريخ اللي هنحمّله حسب العرض الحالي
   const range = useMemo(() => {
@@ -404,6 +407,7 @@ export function TeacherCalendar({
       </Card>
       {sharing && <ShareCalendar meId={meId} mates={mates} onMates={onMates} onClose={() => setSharing(false)} />}
       {asking && <AskHelp help={help} learners={learners} mates={mates} meId={meId} onMates={onMates} onClose={() => setAsking(false)} />}
+      <TeacherProposals proposals={proposals} learnerMap={learnerMap} onApproved={load} />
 
       {learners.length === 0 ? (
         <Empty>{t('noStudents')}</Empty>

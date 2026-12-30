@@ -12,18 +12,20 @@ import { CertificateList } from '../components/Certificates'
 import { DemoBar } from '../components/Explore'
 import { HomeworkCard } from '../components/Homework'
 import { NextSessionCard } from '../components/Calendar'
+import { StudentCalendar } from '../components/StudentCalendar'
 import { SessionList, SurahSheet } from '../components/Sessions'
 import StudentStats from '../components/StudentStats'
 import { LangToggle, ProgressBar } from '../components/ui'
 import TajweedJourney from './Tajweed'
 import { ReviewTab } from './Kid'
 
-type Tab = 'home' | 'surahs' | 'review' | 'tajweed' | 'stats'
+type Tab = 'home' | 'surahs' | 'review' | 'calendar' | 'tajweed' | 'stats'
 
 const ICONS: Record<Tab, ReactNode> = {
   home: <path d="M3 11.5 12 4l9 7.5M5.5 10v9.5h13V10" />,
   surahs: <path d="M12 6.5C10 5 7 4.5 3.5 4.5v13c3.5 0 6.5.5 8.5 2 2-1.5 5-2 8.5-2v-13C17 4.5 14 5 12 6.5Zm0 0v13" />,
   review: <path d="M4 12a8 8 0 0 1 14-5.3L20.5 9M20.5 4v5h-5M20 12a8 8 0 0 1-14 5.3L3.5 15M3.5 20v-5h5" />,
+  calendar: <path d="M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1Z" />,
   tajweed: <path d="M4.5 14v-2a7.5 7.5 0 0 1 15 0v2M4.5 14h3v5.5h-1.5A1.5 1.5 0 0 1 4.5 18Zm15 0h-3v5.5H18a1.5 1.5 0 0 0 1.5-1.5Z" />,
   stats: <path d="M4 4v16h16M7.5 15l4-4.5 3 2.5 5-6" />
 }
@@ -46,6 +48,7 @@ export default function StudentHome({ d }: { d: ReturnType<typeof useLearnerData
     { k: 'home', label: t('home') },
     { k: 'surahs', label: t('surahsTab') },
     { k: 'review', label: t('review') },
+    { k: 'calendar', label: t('calTab') },
     { k: 'tajweed', label: t('tajweed') },
     { k: 'stats', label: t('statistics') }
   ]
@@ -168,6 +171,7 @@ export default function StudentHome({ d }: { d: ReturnType<typeof useLearnerData
         )}
 
         {tab === 'review' && <ReviewTab d={d} onSurah={setOpenSurah} />}
+        {tab === 'calendar' && <StudentCalendar learner={l} />}
         {tab === 'tajweed' && <TajweedJourney learnerId={l.id} />}
         {tab === 'stats' && (
           <>
@@ -187,7 +191,7 @@ export default function StudentHome({ d }: { d: ReturnType<typeof useLearnerData
       </main>
 
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)]">
-        <div className="mx-auto grid max-w-3xl grid-cols-5">
+        <div className="mx-auto grid max-w-3xl grid-cols-6">
           {tabs.map((x) => (
             <button key={x.k} aria-current={tab === x.k} onClick={() => setTab(x.k)} className={`flex flex-col items-center gap-0.5 py-2 text-xs font-bold ${tab === x.k ? 'text-slate-900' : 'text-slate-400'}`}>
               <svg viewBox="0 0 24 24" width={24} height={24} fill="none" stroke="currentColor" strokeWidth={tab === x.k ? 2.2 : 1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
