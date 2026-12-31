@@ -104,9 +104,11 @@ export default function VideoCall({
   compact = false,
   share,
   shareScroll,
+  shareMark,
   onShareSeen,
   onShared,
   onSharedScroll,
+  onSharedMark,
   board,
   boardReady,
   onLeave
@@ -125,14 +127,18 @@ export default function VideoCall({
   compact?: boolean
   /** المدرس: اللي معروض للطالب من المصحف (null = مفيش مشاركة، undefined = الصفحة دي ما بتشاركش) */
   share?: Item | null
-  /** المدرس: رقم الآية الظاهرة في أعلى المصحف حاليًا لمزامنة التمرير مع الطالب */
-  shareScroll?: number | null
+  /** المدرس: موضع التمرير في المصحف حاليًا لمزامنة التمرير مع الطالب */
+  shareScroll?: { ayah: number; ratio: number } | null
+  /** المدرس: آخر كلمة تم تظليلها لإرسالها فورًا للطالب */
+  shareMark?: { surah: number; ayah: number; wordIndex: number; kind: 'hifz' | 'tajweed' | 'tashkeel' | null; ts: number } | null
   /** المدرس: الطالب أكّد إن الآيات ظهرت عنده فعلاً */
   onShareSeen?: (key: string) => void
   /** الطالب: المدرس شارك المصحف أو وقّفه */
   onShared?: (at: Item | null) => void
-  /** الطالب: المدرس مرّر المصحف لآية معينة */
-  onSharedScroll?: (ayah: number) => void
+  /** الطالب: المدرس مرّر المصحف لموضع معين */
+  onSharedScroll?: (pos: { ayah: number; ratio: number }) => void
+  /** الطالب: المدرس ظلّل أو مسح كلمة في المصحف */
+  onSharedMark?: (mark: { surah: number; ayah: number; wordIndex: number; kind: 'hifz' | 'tajweed' | 'tashkeel' | null; ts: number }) => void
   /** الطالب: المصحف اللي بيظهر مكان الفيديو الكبير */
   board?: ReactNode
   /** الطالب: مفتاح اللي ظهر عنده فعلاً، بيرجع للمدرس كتأكيد */
@@ -241,11 +247,16 @@ export default function VideoCall({
 
   useEffect(() => {
     if (!shares || !share || !peerIds || !shareScroll) return
-    send({ type: 'mushaf-scroll', ayah: shareScroll })
+    send({ type: 'mushaf-scroll', ayah: shareScroll.ayah, ratio: shareScroll.ratio })
   }, [shares, shareKey, peerIds, shareScroll])
 
-  const cb = useRef({ onShareSeen, onShared, onSharedScroll, boardReady })
-  cb.current = { onShareSeen, onShared, onSharedScroll, boardReady }
+  useEffect(() => {
+    if (!shares || !share || !peerIds || !shareMark) return
+    send({ type: 'mushaf-mark', ...shareMark })
+  }, [shares, shareKey, peerIds, shareMark])
+
+  const cb = useRef({ onShareSeen, onShared, onSharedScroll, onSharedMark, boardReady })
+  cb.current = { onShareSeen, onShared, onSharedScroll, onSharedMark, boardReady }
   const sharedKey = useRef('')
   useEffect(() => {
     if (boardReady) send({ type: 'mushaf-seen', key: boardReady })
@@ -369,10 +380,27 @@ export default function VideoCall({
               } else if (key && cb.current.boardReady === key) {
                 send({ type: 'mushaf-seen', key })
               }
-              if (at && Number.isInteger(msg.scroll) && msg.scroll >= 1) cb.current.onSharedScroll?.(msg.scroll)
+              if (at && msg.scroll && typeof msg.scroll.ratio === 'number') {
+                cb.current.onSharedScroll?.({ ayah: Number(msg.scroll.ayah) || at.from, ratio: msg.scroll.ratio })
+              }
             }
-            if (msg?.type === 'mushaf-scroll' && from?.identity === `u:${hostId}` && Number.isInteger(msg.ayah) && msg.ayah >= 1) {
-              cb.current.onSharedScroll?.(msg.ayah)
+            if (msg?.type === 'mushaf-scroll' && from?.identity === `u:${hostId}` && typeof msg.ratio === 'number') {
+              cb.current.onSharedScroll?.({ ayah: Number(msg.ayah) || 1, ratio: msg.ratio })
+            }
+            if (
+              msg?.type === 'mushaf-mark' &&
+              from?.identity === `u:${hostId}` &&
+              Number.isInteger(msg.surah) &&
+              Number.isInteger(msg.ayah) &&
+              Number.isInteger(msg.wordIndex)
+            ) {
+              cb.current.onSharedMark?.({
+                surah: msg.surah,
+                ayah: msg.ayah,
+                wordIndex: msg.wordIndex,
+                kind: msg.kind ?? null,
+                ts: Number(msg.ts) || Date.now()
+              })
             }
             if (msg?.type === 'mushaf-seen' && typeof msg.key === 'string') cb.current.onShareSeen?.(msg.key)
             if (msg?.type === 'av' && from && MIC_STATES.includes(msg.mic)) {
