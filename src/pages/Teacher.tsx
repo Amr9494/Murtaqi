@@ -217,7 +217,7 @@ export function TeacherHome() {
                               <>
                                 <div data-last-day className="text-xs leading-5 text-slate-500">
                                   {formatDate(s.date, lang)} · {surahName(s.surah, lang)}
-                                  {s.more > 0 && <bdi dir="ltr"> +{s.more}</bdi>}
+                                  {s.more > 0 && <> <bdi dir="ltr">(+{s.more})</bdi></>}
                                 </div>
                                 {s.score != null && (
                                   <div data-last-score className="flex items-center gap-1.5 text-xs text-slate-500">
