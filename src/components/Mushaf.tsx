@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useI18n } from '../lib/i18n'
 import { SURAHS, surah, surahName } from '../lib/quran'
 import { isWhole, wholeSurah, type Item } from '../lib/book'
-import { itemKey, loadSurah, loadSurahRubs, recitationTargets, type AyahRow, type SurahRub, type Target } from '../lib/mushaf'
+import { itemKey, loadSurah, readPos, topOf, type BoardMsg, type LiveMark, type ScrollPos, loadSurahRubs, recitationTargets, type AyahRow, type SurahRub, type Target } from '../lib/mushaf'
 import {
   clearWordMark,
   fetchAllMarks,
@@ -135,20 +135,12 @@ function SurahJumpBar({ at, onJump }: { at: Item; onJump: (x: Item) => void }) {
   )
 }
 
-export interface LiveMark {
-  surah: number
-  ayah: number
-  wordIndex: number
-  kind: MarkKind | null
-  ts: number
-}
-
 /** تحميل ومزامنة علامات الكلمات لسورة واحدة لحظيًا */
 function useSurahMarks(
   learnerId: string | undefined,
   surah: number | undefined,
   onMutate?: () => void,
-  liveMark?: LiveMark | null
+  live?: LiveMark[]
 ) {
   const [marks, setMarks] = useState<Map<string, MarkKind>>(() => new Map())
   const [ready, setReady] = useState(true)
@@ -167,17 +159,21 @@ function useSurahMarks(
     void reload()
   }, [reload])
 
-  // تطبيق أي تظليل واصل فوريًا عبر LiveKit بدون انتظار قاعدة البيانات
+  // تطبيق أي تظليل واصل فوريًا عبر المكالمة بدون انتظار قاعدة البيانات، بالترتيب ومن غير ما يضيع منه حاجة
+  const applied = useRef(0)
   useEffect(() => {
-    if (!liveMark || liveMark.surah !== surah) return
-    const key = wordKey(liveMark.ayah, liveMark.wordIndex)
+    const fresh = (live ?? []).slice(applied.current).filter((x) => x.surah === surah)
+    applied.current = live?.length ?? 0
+    if (!fresh.length) return
     setMarks((old) => {
       const m = new Map(old)
-      if (liveMark.kind) m.set(key, liveMark.kind)
-      else m.delete(key)
+      for (const x of fresh) {
+        if (x.kind) m.set(wordKey(x.ayah, x.wordIndex), x.kind)
+        else m.delete(wordKey(x.ayah, x.wordIndex))
+      }
       return m
     })
-  }, [liveMark, surah])
+  }, [live, surah])
 
   useEffect(() => {
     if (!learnerId || !surah || isDemo(learnerId)) return
@@ -295,11 +291,6 @@ function MarksLegend() {
   )
 }
 
-export interface ScrollPos {
-  ayah: number
-  ratio: number
-}
-
 /** نص السورة نفسه، واقف على أول آية مطلوبة، مع دعم تلوين كلمة بكلمة وبالسحب (ماوس ولمس) */
 function SurahText({
   at,
@@ -309,6 +300,7 @@ function SurahText({
   onPaintWord,
   onScrollPos,
   followPos,
+  focus,
   onShown
 }: {
   at: Item
@@ -316,10 +308,12 @@ function SurahText({
   marks?: Map<string, MarkKind>
   activeTool?: Tool | null
   onPaintWord?: (ayah: number, wordIndex: number, kind: MarkKind | null) => void
-  /** إبلاغ الأب بموضع التمرير (النسبة + أول آية ظاهرة) لحظيًا */
+  /** إبلاغ الأب بموضع التمرير لحظيًا */
   onScrollPos?: (pos: ScrollPos) => void
   /** عند الطالب: التمرير التلقائي لمتابعة تمرير المدرس */
   followPos?: ScrollPos | null
+  /** عند الطالب: آخر كلمة علّم عليها المدرس، لازم تبقى ظاهرة */
+  focus?: LiveMark | null
   onShown?: (key: string) => void
 }) {
   const { t, lang } = useI18n()
@@ -372,25 +366,54 @@ function SurahText({
     onShown?.(itemKey(at))
   }, [shown, from, at.to])
 
-  const lastFollowAyah = useRef<number>(0)
+  // حركة ناعمة بإيدينا: scrollTo الناعمة بتبدأ من الأول مع كل رسالة، وعلى بعض الموبايلات الشاشة بتفضل واقفة
+  const glide = useRef({ to: 0, raf: 0 })
+  const glideTo = (to: number) => {
+    const el = box.current
+    if (!el) return
+    const g = glide.current
+    g.to = to
+    if (g.raf) return
+    let pos = el.scrollTop
+    let last = performance.now()
+    const step = (now: number) => {
+      const left = g.to - pos
+      if (Math.abs(left) < 1) {
+        el.scrollTop = g.to
+        g.raf = 0
+        return
+      }
+      pos += left * (1 - Math.exp(-Math.max(0, now - last) / 90))
+      last = now
+      el.scrollTop = pos
+      g.raf = requestAnimationFrame(step)
+    }
+    g.raf = requestAnimationFrame(step)
+  }
+  const stopGlide = () => {
+    cancelAnimationFrame(glide.current.raf)
+    glide.current.raf = 0
+  }
+  useEffect(() => stopGlide, [])
+
+  const posKey = followPos ? `${followPos.ayah}:${followPos.part}:${followPos.at}` : ''
+  useEffect(() => {
+    const to = shown && box.current && followPos ? topOf(box.current, followPos) : null
+    if (to !== null) glideTo(to)
+  }, [shown, posKey, size])
+
+  // الكلمة ممكن تكون في آخر شاشة المدرس الكبيرة ومش باينة على موبايل الطالب
   useEffect(() => {
     const el = box.current
-    if (!shown || !el || !followPos) return
-    const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight)
-    if (maxScroll <= 0) return
-    const a = el.querySelector<HTMLElement>(`[data-ayah="${followPos.ayah}"]`)
-    let target: number
-    if (a && followPos.ayah !== lastFollowAyah.current) {
-      lastFollowAyah.current = followPos.ayah
-      target = followPos.ayah > 1 ? a.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 16 : 0
-    } else {
-      target = Math.round(Math.max(0, Math.min(1, followPos.ratio)) * maxScroll)
-    }
-    const clamped = Math.max(0, Math.min(maxScroll, Math.round(target)))
-    if (Math.abs(el.scrollTop - clamped) > 4) {
-      el.scrollTo({ top: clamped, behavior: 'smooth' })
-    }
-  }, [shown, followPos])
+    if (!shown || !el || !focus || focus.surah !== n) return
+    const node = el.querySelector(`[data-w="${wordKey(focus.ayah, focus.wordIndex)}"]`) ?? el.querySelector(`[data-ayah="${focus.ayah}"]`)
+    if (!node) return
+    const r = node.getBoundingClientRect()
+    const b = el.getBoundingClientRect()
+    const off = (glide.current.raf ? glide.current.to : el.scrollTop) - el.scrollTop
+    if (r.top - off >= b.top + 8 && r.bottom - off <= b.bottom - 8) return
+    glideTo(Math.max(0, Math.min(el.scrollHeight - el.clientHeight, el.scrollTop + r.top - b.top - el.clientHeight / 2)))
+  }, [focus])
 
   const pages: { page: number; ayahs: { no: number; text: string }[] }[] = []
   shown?.forEach(([page, text], i) => {
@@ -400,27 +423,42 @@ function SurahText({
 
   const interactive = Boolean(activeTool && onPaintWord)
   const hasAnyMarks = Boolean(marks && marks.size > 0)
+  // عند الطالب الكلمات مفصولة من الأول، عشان أول علامة نعرف مكانها
+  const following = followPos !== undefined
 
   const emitScroll = () => {
-    const el = box.current
-    if (!el || !onScrollPos) return
-    const maxScroll = Math.max(1, el.scrollHeight - el.clientHeight)
-    const ratio = Math.max(0, Math.min(1, Number((el.scrollTop / maxScroll).toFixed(4))))
-    const boxTop = el.getBoundingClientRect().top + 14
-    let ayah = from
-    for (const node of el.querySelectorAll<HTMLElement>('[data-ayah]')) {
-      if (node.getBoundingClientRect().bottom > boxTop) {
-        ayah = Number(node.dataset.ayah) || from
-        break
-      }
-    }
-    onScrollPos({ ayah, ratio })
+    const pos = box.current && readPos(box.current)
+    if (pos) onScrollPos?.(pos)
   }
+  // أول ما المشاركة تبدأ أو الخط يتغيّر: الطالب يروح لنفس المكان من غير ما يستنى المدرس يحرّك
+  const emits = !!onScrollPos
+  useEffect(() => {
+    if (emits && shown) emitScroll()
+  }, [emits, shown, from, at.to, size])
+
+  // لف الموبايل أو ظهور شريط الأقلام بيغيّر مقاس الصفحة، فالمكان لازم يتظبط تاني
+  const onResize = useRef(() => {})
+  onResize.current = () => {
+    if (emits) return emitScroll()
+    const to = box.current && followPos ? topOf(box.current, followPos) : null
+    if (to !== null) glideTo(to)
+  }
+  const live = emits || following
+  useEffect(() => {
+    if (!live || !shown || !box.current) return
+    let first = true // أول نداء بييجي لوحده من غير تغيير
+    const ro = new ResizeObserver(() => {
+      if (!first) onResize.current()
+      first = false
+    })
+    ro.observe(box.current)
+    return () => ro.disconnect()
+  }, [live, shown])
 
   const handleScroll = () => {
     if (!onScrollPos) return
     const now = Date.now()
-    if (now - lastEmitAt.current >= 120) {
+    if (now - lastEmitAt.current >= 100) {
       lastEmitAt.current = now
       emitScroll()
     }
@@ -428,7 +466,7 @@ function SurahText({
     trailTimer.current = setTimeout(() => {
       lastEmitAt.current = Date.now()
       emitScroll()
-    }, 150)
+    }, 120)
   }
 
   const startStroke = (e: React.PointerEvent, ayah: number, wi: number) => {
@@ -458,6 +496,8 @@ function SurahText({
       ref={box}
       data-mushaf={state}
       onScroll={onScrollPos ? handleScroll : undefined}
+      onPointerDown={followPos ? stopGlide : undefined}
+      onWheel={followPos ? stopGlide : undefined}
       onPointerMove={interactive ? moveStroke : undefined}
       className={`min-h-0 flex-1 overflow-y-auto bg-[#fffdf5] px-4 py-3 ${interactive ? 'select-none' : ''}`}
     >
@@ -478,7 +518,7 @@ function SurahText({
               <p className="text-justify">
                 {p.ayahs.map((a) => {
                   const inRange = !isWhole(at) && a.no >= at.from && a.no <= at.to
-                  if (!interactive && !hasAnyMarks) {
+                  if (!interactive && !hasAnyMarks && !following) {
                     return (
                       <span key={a.no}>
                         <span data-ayah={a.no} className={inRange ? 'bg-amber-100' : ''}>
@@ -499,7 +539,7 @@ function SurahText({
                               <span
                                 data-w={key}
                                 onPointerDown={interactive ? (e) => startStroke(e, a.no, wi) : undefined}
-                                className={`rounded-md px-0.5 transition-colors ${mk ? MARK_STYLE[mk].word : ''} ${
+                                className={`-mx-0.5 rounded-md px-0.5 transition-colors ${mk ? MARK_STYLE[mk].word : ''} ${
                                   interactive ? 'cursor-pointer touch-none hover:bg-slate-200/70' : ''
                                 }`}
                               >
@@ -533,26 +573,26 @@ export function SharedMushaf({
   at,
   learnerId,
   followPos,
-  liveMark,
+  live,
   onShown
 }: {
   at: Item
   learnerId?: string
   followPos?: ScrollPos | null
-  liveMark?: LiveMark | null
+  live?: LiveMark[]
   onShown: (key: string) => void
 }) {
   const { t, lang } = useI18n()
   const [size, resize] = useSize()
-  const { marks } = useSurahMarks(learnerId, at.s, undefined, liveMark)
+  const { marks } = useSurahMarks(learnerId, at.s, undefined, live)
   return (
     <section aria-label={t('mushaf')} data-shared={itemKey(at)} className="flex h-full min-h-0 flex-col bg-white">
       <header className="flex items-center gap-1.5 border-b border-slate-100 p-1.5 ps-3">
         <b className="min-w-0 flex-1 truncate text-sm">📖 {itemLabel(at, lang)}</b>
         <SizeButtons size={size} resize={resize} />
       </header>
-      {marks.size > 0 && <MarksLegend />}
-      <SurahText at={at} size={size} marks={marks} followPos={followPos} onShown={onShown} />
+      <MarksLegend />
+      <SurahText at={at} size={size} marks={marks} followPos={followPos} focus={live?.[live.length - 1]} onShown={onShown} />
     </section>
   )
 }
@@ -565,8 +605,7 @@ export default function Mushaf({
   shared,
   seen,
   onShare,
-  onScrollPos,
-  onWordMark,
+  onLive,
   onClose
 }: {
   learner: Learner | null
@@ -578,8 +617,8 @@ export default function Mushaf({
   /** مفتاح آخر حاجة ظهرت عند الطالب */
   seen: string
   onShare: (at: Item | null) => void
-  onScrollPos?: (pos: ScrollPos) => void
-  onWordMark?: (mark: LiveMark) => void
+  /** حركة أو علامة تتبعت للطالب فورًا */
+  onLive?: (m: BoardMsg) => void
   onClose: () => void
 }) {
   const { t, lang } = useI18n()
@@ -686,11 +725,11 @@ export default function Mushaf({
             id && marksReady
               ? (a, wi, k) => {
                   void paintWord(a, wi, k)
-                  if (shared && n) onWordMark?.({ surah: n, ayah: a, wordIndex: wi, kind: k, ts: Date.now() })
+                  if (shared && n) onLive?.({ type: 'mushaf-mark', mark: { surah: n, ayah: a, wordIndex: wi, kind: k } })
                 }
               : undefined
           }
-          onScrollPos={shared ? onScrollPos : undefined}
+          onScrollPos={shared && onLive ? (pos) => onLive({ type: 'mushaf-scroll', pos }) : undefined}
         />
       ) : (
         <div className="flex-1" />

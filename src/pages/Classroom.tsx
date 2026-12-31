@@ -9,7 +9,7 @@ import { canSendTo, useTeam, type Teammate } from '../lib/team'
 import AddMate from '../components/AddMate'
 import TeamChat from '../components/TeamChat'
 import { enterWaitingRoom, fetchLiveRooms, isStale, leaveLiveRoom, moveLearnerToRoom, playChime, type RoomRow } from '../lib/liveRoom'
-import { itemKey, type Item } from '../lib/mushaf'
+import { itemKey, type BoardMsg, type Item, type LiveMark, type ScrollPos } from '../lib/mushaf'
 import { closeNotification, signal, type SignalResult } from '../lib/push'
 import type { Learner } from '../lib/types'
 import { learnerAvatar } from '../lib/age'
@@ -101,8 +101,7 @@ export function TeacherClassroom() {
   const [mushaf, setMushaf] = useState(false)
   /** اللي الطالب شايفه من المصحف، ولمين */
   const [share, setShare] = useState<{ to: string; at: Item } | null>(null)
-  const [shareScroll, setShareScroll] = useState<{ ayah: number; ratio: number } | null>(null)
-  const [shareMark, setShareMark] = useState<{ surah: number; ayah: number; wordIndex: number; kind: 'hifz' | 'tajweed' | 'tashkeel' | null; ts: number } | null>(null)
+  const live = useRef<((m: BoardMsg) => void) | null>(null)
   const [seen, setSeen] = useState('')
   const [roomsReady, setRoomsReady] = useState(true)
   const [allRooms, setRooms] = useState<RoomRow[]>([])
@@ -260,8 +259,7 @@ export function TeacherClassroom() {
               canAlert
               onPeers={onPeers}
               share={shared}
-              shareScroll={shared ? shareScroll : null}
-              shareMark={shared ? shareMark : null}
+              live={live}
               onShareSeen={setSeen}
               emptyLabel={invitedNames ? t('liveInvited', { name: invitedNames }) : waiting.length ? t('liveAdmitPrompt') : t('liveRoomEmpty')}
               banner={
@@ -353,11 +351,9 @@ export function TeacherClassroom() {
                     seen={seen}
                     onShare={(at) => {
                       setSeen('')
-                      setShareScroll(null)
                       setShare(at && currentStudent ? { to: currentStudent.id, at } : null)
                     }}
-                    onScrollPos={setShareScroll}
-                    onWordMark={setShareMark}
+                    onLive={(m) => live.current?.(m)}
                     onClose={closeMushaf}
                   />
                 </Suspense>
@@ -544,13 +540,13 @@ export function StudentClassroom() {
   const enteredRef = useRef(false)
   const [board, setBoard] = useState<Item | null>(null)
   const [boardReady, setBoardReady] = useState<string | null>(null)
-  const [boardScroll, setBoardScroll] = useState<{ ayah: number; ratio: number } | null>(null)
-  const [boardMark, setBoardMark] = useState<{ surah: number; ayah: number; wordIndex: number; kind: 'hifz' | 'tajweed' | 'tashkeel' | null; ts: number } | null>(null)
+  const [boardScroll, setBoardScroll] = useState<ScrollPos | null>(null)
+  const [boardMarks, setBoardMarks] = useState<LiveMark[]>([])
   const inRoomWith = room?.status === 'in_room' ? room.host_id : null
   useEffect(() => {
     setBoard(null)
     setBoardScroll(null)
-    setBoardMark(null)
+    setBoardMarks([])
   }, [inRoomWith])
 
   const l = d.learner
@@ -681,20 +677,17 @@ export function StudentClassroom() {
               onShared={(at) => {
                 setBoardReady(null)
                 setBoardScroll(null)
-                setBoardMark(null)
+                setBoardMarks([])
                 setBoard(at)
               }}
               onSharedScroll={setBoardScroll}
-              onSharedMark={(m) => {
-                setBoardMark(m)
-                setBoardScroll({ ayah: m.ayah, ratio: 0 })
-              }}
+              onSharedMark={(m) => setBoardMarks((o) => [...o, m])}
               boardReady={board ? boardReady : null}
               board={
                 board && (
                   <Guard key={itemKey(board)} onClose={() => setBoard(null)}>
                     <Suspense fallback={<Spinner />}>
-                      <SharedMushaf at={board} learnerId={l.id} followPos={boardScroll} liveMark={boardMark} onShown={setBoardReady} />
+                      <SharedMushaf at={board} learnerId={l.id} followPos={boardScroll} live={boardMarks} onShown={setBoardReady} />
                     </Suspense>
                   </Guard>
                 )

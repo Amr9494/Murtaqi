@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
 import {
   ConnectionState,
   Room,
@@ -9,9 +9,9 @@ import {
   type RemoteTrack
 } from 'livekit-client'
 import { useI18n } from '../lib/i18n'
-import { itemKey, parseItem, type Item } from '../lib/mushaf'
+import { itemKey, parseItem, parseMark, parsePos, type BoardMsg, type Item, type LiveMark, type ScrollPos } from '../lib/mushaf'
 import { playAttentionBell, playSoftAck, requestLiveKitToken } from '../lib/liveRoom'
-import { micProblem, savedMic, type MicProblem } from '../lib/device'
+import { deviceError, micProblem, savedMic, type MicProblem } from '../lib/device'
 import { openSetup } from './Setup'
 import { Btn } from './ui'
 
@@ -103,8 +103,7 @@ export default function VideoCall({
   onReady,
   compact = false,
   share,
-  shareScroll,
-  shareMark,
+  live,
   onShareSeen,
   onShared,
   onSharedScroll,
@@ -127,18 +126,16 @@ export default function VideoCall({
   compact?: boolean
   /** المدرس: اللي معروض للطالب من المصحف (null = مفيش مشاركة، undefined = الصفحة دي ما بتشاركش) */
   share?: Item | null
-  /** المدرس: موضع التمرير في المصحف حاليًا لمزامنة التمرير مع الطالب */
-  shareScroll?: { ayah: number; ratio: number } | null
-  /** المدرس: آخر كلمة تم تظليلها لإرسالها فورًا للطالب */
-  shareMark?: { surah: number; ayah: number; wordIndex: number; kind: 'hifz' | 'tajweed' | 'tashkeel' | null; ts: number } | null
+  /** المدرس: المصحف بيبعت عن طريقه الحركة والعلامات للطالب */
+  live?: MutableRefObject<((m: BoardMsg) => void) | null>
   /** المدرس: الطالب أكّد إن الآيات ظهرت عنده فعلاً */
   onShareSeen?: (key: string) => void
   /** الطالب: المدرس شارك المصحف أو وقّفه */
   onShared?: (at: Item | null) => void
   /** الطالب: المدرس مرّر المصحف لموضع معين */
-  onSharedScroll?: (pos: { ayah: number; ratio: number }) => void
+  onSharedScroll?: (pos: ScrollPos) => void
   /** الطالب: المدرس ظلّل أو مسح كلمة في المصحف */
-  onSharedMark?: (mark: { surah: number; ayah: number; wordIndex: number; kind: 'hifz' | 'tajweed' | 'tashkeel' | null; ts: number }) => void
+  onSharedMark?: (mark: LiveMark) => void
   /** الطالب: المصحف اللي بيظهر مكان الفيديو الكبير */
   board?: ReactNode
   /** الطالب: مفتاح اللي ظهر عنده فعلاً، بيرجع للمدرس كتأكيد */
@@ -232,28 +229,34 @@ export default function VideoCall({
     }
   }
 
+  // المصحف بيبعت حركته وعلاماته من هنا على طول
+  const lastPos = useRef<ScrollPos | null>(null)
+  useEffect(() => {
+    if (!live) return
+    live.current = (m) => {
+      if (m.type === 'mushaf-scroll') lastPos.current = m.pos
+      void send(m)
+    }
+    return () => {
+      live.current = null
+    }
+  }, [live])
+
   // المدرس بيعيد إرسال الحالة كل كام ثانية، عشان اللي دخل متأخر أو النت قطع عنده يلحقها
   const shares = share !== undefined
   const shareKey = share ? itemKey(share) : ''
-  const shareScrollRef = useRef(shareScroll)
-  shareScrollRef.current = shareScroll
+  const sentKey = useRef('')
+  if (sentKey.current !== shareKey) {
+    sentKey.current = shareKey
+    lastPos.current = null // سورة تانية: المكان القديم ملوش معنى
+  }
   useEffect(() => {
     if (!shares || !peerIds) return
-    const push = () => send({ type: 'mushaf', at: share ?? null, scroll: share ? shareScrollRef.current ?? null : null })
+    const push = () => send({ type: 'mushaf', at: share ?? null, pos: share ? lastPos.current : null })
     push()
     const timer = setInterval(push, 3000)
     return () => clearInterval(timer)
   }, [shares, shareKey, peerIds])
-
-  useEffect(() => {
-    if (!shares || !share || !peerIds || !shareScroll) return
-    send({ type: 'mushaf-scroll', ayah: shareScroll.ayah, ratio: shareScroll.ratio })
-  }, [shares, shareKey, peerIds, shareScroll])
-
-  useEffect(() => {
-    if (!shares || !share || !peerIds || !shareMark) return
-    send({ type: 'mushaf-mark', ...shareMark })
-  }, [shares, shareKey, peerIds, shareMark])
 
   const cb = useRef({ onShareSeen, onShared, onSharedScroll, onSharedMark, boardReady })
   cb.current = { onShareSeen, onShared, onSharedScroll, onSharedMark, boardReady }
@@ -286,18 +289,21 @@ export default function VideoCall({
   }, [state, hasPeers, compact])
 
   /** فتح المايك، ولو فشل نعرف السبب ونقوله بدل ما نسكت */
-  const openMic = async (r: Room, again = true) => {
+  const openMic = async (r: Room, tries = 2) => {
     setMic('pending')
     try {
       const pub = await r.localParticipant.setMicrophoneEnabled(true)
       if (roomRef.current === r) setMic(pub ? 'on' : 'busy')
     } catch (e) {
       if (roomRef.current !== r) return
-      // مش من الجهاز نفسه (النت قطع لحظة مثلًا): نجرب مرة تانية لوحدنا
-      if (again && !(e instanceof DOMException)) {
-        await new Promise((ok) => setTimeout(ok, 1500))
-        if (roomRef.current === r) await openMic(r, false)
-      } else setMic(micProblem(e))
+      // العطل مش من الجهاز نفسه (الاتصال بيتجدد مثلًا): نستنى ونجرب تاني لوحدنا
+      if (tries > 0 && !deviceError(e)) {
+        await new Promise((ok) => setTimeout(ok, 2000))
+        if (roomRef.current === r) await openMic(r, tries - 1)
+      } else {
+        console.warn('mic', e)
+        setMic(micProblem(e))
+      }
     }
   }
 
@@ -380,27 +386,16 @@ export default function VideoCall({
               } else if (key && cb.current.boardReady === key) {
                 send({ type: 'mushaf-seen', key })
               }
-              if (at && msg.scroll && typeof msg.scroll.ratio === 'number') {
-                cb.current.onSharedScroll?.({ ayah: Number(msg.scroll.ayah) || at.from, ratio: msg.scroll.ratio })
-              }
+              const pos = at && parsePos(msg.pos)
+              if (pos) cb.current.onSharedScroll?.(pos)
             }
-            if (msg?.type === 'mushaf-scroll' && from?.identity === `u:${hostId}` && typeof msg.ratio === 'number') {
-              cb.current.onSharedScroll?.({ ayah: Number(msg.ayah) || 1, ratio: msg.ratio })
+            if (msg?.type === 'mushaf-scroll' && from?.identity === `u:${hostId}`) {
+              const pos = parsePos(msg.pos)
+              if (pos) cb.current.onSharedScroll?.(pos)
             }
-            if (
-              msg?.type === 'mushaf-mark' &&
-              from?.identity === `u:${hostId}` &&
-              Number.isInteger(msg.surah) &&
-              Number.isInteger(msg.ayah) &&
-              Number.isInteger(msg.wordIndex)
-            ) {
-              cb.current.onSharedMark?.({
-                surah: msg.surah,
-                ayah: msg.ayah,
-                wordIndex: msg.wordIndex,
-                kind: msg.kind ?? null,
-                ts: Number(msg.ts) || Date.now()
-              })
+            if (msg?.type === 'mushaf-mark' && from?.identity === `u:${hostId}`) {
+              const mark = parseMark(msg.mark)
+              if (mark) cb.current.onSharedMark?.(mark)
             }
             if (msg?.type === 'mushaf-seen' && typeof msg.key === 'string') cb.current.onShareSeen?.(msg.key)
             if (msg?.type === 'av' && from && MIC_STATES.includes(msg.mic)) {

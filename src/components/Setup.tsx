@@ -212,7 +212,7 @@ function MicPart() {
       const ctx = new AudioContext()
       void ctx.resume()
       const an = ctx.createAnalyser()
-      an.fftSize = 1024
+      an.fftSize = 4096
       ctx.createMediaStreamSource(new MediaStream([tr.mediaStreamTrack])).connect(an)
       const buf = new Float32Array(an.fftSize)
       const began = Date.now()

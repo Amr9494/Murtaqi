@@ -1,6 +1,7 @@
 import { surah } from './quran'
 import { fetchHomework, type Kind } from './homework'
 import { fetchPlans } from './classroom'
+import { MARK_KINDS, type MarkKind } from './mushafMarks'
 import { localDay, planItems, planOf, wholeSurah, type Item } from './book'
 
 /** [رقم الصفحة في مصحف المدينة، نص الآية وفي آخره رقمها] */
@@ -46,6 +47,67 @@ export function parseItem(x: unknown): Item | null {
   if (!o || ![o.s, o.from, o.to].every(Number.isInteger)) return null
   const { s, from, to } = o as Item
   return s >= 1 && s <= 114 && from >= 1 && to >= from ? { s, from, to } : null
+}
+
+/**
+ * مكان المدرس في المصحف. شاشة الطالب مقاسها مختلف والسطور بتتقسم بشكل تاني، فالمكان بيتحسب بالآية مش بالبكسل:
+ * at = فين على الشاشة (0 فوق، 1 تحت)، وayah + part = الآية اللي عند النقطة دي وقد إيه فات منها
+ */
+export interface ScrollPos {
+  ayah: number
+  part: number
+  at: number
+}
+export interface LiveMark {
+  surah: number
+  ayah: number
+  wordIndex: number
+  kind: MarkKind | null
+}
+/** اللي بيتبعت للطالب لحظيًا وقت المشاركة، من غير ما نعيد رسم الصفحة مع كل حركة */
+export type BoardMsg = { type: 'mushaf-scroll'; pos: ScrollPos } | { type: 'mushaf-mark'; mark: LiveMark }
+
+const unit = (x: unknown) => typeof x === 'number' && x >= 0 && x <= 1
+export function parsePos(x: unknown): ScrollPos | null {
+  const o = x as Partial<ScrollPos> | null
+  return o && Number.isInteger(o.ayah) && unit(o.part) && unit(o.at) ? { ayah: o.ayah!, part: o.part!, at: o.at! } : null
+}
+export function parseMark(x: unknown): LiveMark | null {
+  const o = x as Partial<LiveMark> | null
+  if (!o || ![o.surah, o.ayah, o.wordIndex].every(Number.isInteger)) return null
+  if (o.kind !== null && !MARK_KINDS.includes(o.kind as MarkKind)) return null
+  return { surah: o.surah!, ayah: o.ayah!, wordIndex: o.wordIndex!, kind: o.kind! }
+}
+
+const round = (x: number) => Math.round(Math.max(0, Math.min(1, x)) * 1000) / 1000
+/** مكان التمرير الحالي بدلالة الآيات */
+export function readPos(el: HTMLElement): ScrollPos | null {
+  const max = el.scrollHeight - el.clientHeight
+  const at = max > 0 ? round(el.scrollTop / max) : 0
+  const y = el.getBoundingClientRect().top + at * el.clientHeight
+  const list = el.querySelectorAll<HTMLElement>('[data-ayah]')
+  if (!list.length) return null
+  // آخر آية بدأت عند النقطة دي أو قبلها (السور الطويلة فيها 286 آية، فبحث ثنائي)
+  let lo = 0
+  let hi = list.length - 1
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1
+    if (list[mid].getBoundingClientRect().top <= y) lo = mid
+    else hi = mid - 1
+  }
+  const r = list[lo].getBoundingClientRect()
+  return { ayah: Number(list[lo].dataset.ayah), part: round((y - r.top) / (r.height || 1)), at }
+}
+/** نفس المكان على الشاشة دي */
+export function topOf(el: HTMLElement, p: ScrollPos): number | null {
+  const max = el.scrollHeight - el.clientHeight
+  if (p.at === 0) return 0
+  if (p.at === 1) return max
+  const a = el.querySelector<HTMLElement>(`[data-ayah="${p.ayah}"]`)
+  if (!a) return null
+  const r = a.getBoundingClientRect()
+  const y = r.top - el.getBoundingClientRect().top + el.scrollTop + p.part * r.height
+  return Math.max(0, Math.min(max, y - p.at * el.clientHeight))
 }
 
 export interface SurahRub {

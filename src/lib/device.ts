@@ -111,6 +111,9 @@ export const saveMic = (id: string) => {
   } catch {}
 }
 export type MicProblem = 'denied' | 'busy' | 'none'
+/** العطل من الميكروفون أو إذنه، مش من الاتصال */
+export const deviceError = (e: unknown) =>
+  ['NotAllowedError', 'SecurityError', 'NotFoundError', 'OverconstrainedError', 'NotReadableError', 'AbortError', 'TypeError'].includes((e as { name?: string } | null)?.name ?? '')
 export const micProblem = (e: unknown): MicProblem => {
   const n = (e as { name?: string } | null)?.name
   return n === 'NotAllowedError' || n === 'SecurityError' ? 'denied' : n === 'NotFoundError' || n === 'OverconstrainedError' ? 'none' : 'busy'
