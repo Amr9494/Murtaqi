@@ -270,6 +270,11 @@ function MarksLegend() {
   )
 }
 
+export interface ScrollPos {
+  ayah: number
+  ratio: number
+}
+
 /** نص السورة نفسه، واقف على أول آية مطلوبة، مع دعم تلوين كلمة بكلمة وبالسحب (ماوس ولمس) */
 function SurahText({
   at,
@@ -277,8 +282,8 @@ function SurahText({
   marks,
   activeTool,
   onPaintWord,
-  onTopAyah,
-  followAyah,
+  onScrollPos,
+  followPos,
   onShown
 }: {
   at: Item
@@ -286,10 +291,10 @@ function SurahText({
   marks?: Map<string, MarkKind>
   activeTool?: Tool | null
   onPaintWord?: (ayah: number, wordIndex: number, kind: MarkKind | null) => void
-  /** إبلاغ الأب بأول آية ظاهرة في أعلى الشاشة أثناء التمرير */
-  onTopAyah?: (ayah: number) => void
-  /** عند الطالب: التمرير التلقائي نحو الآية التي يقف عندها المدرس */
-  followAyah?: number | null
+  /** إبلاغ الأب بموضع التمرير (النسبة + أول آية ظاهرة) لحظيًا */
+  onScrollPos?: (pos: ScrollPos) => void
+  /** عند الطالب: التمرير التلقائي لمتابعة تمرير المدرس */
+  followPos?: ScrollPos | null
   onShown?: (key: string) => void
 }) {
   const { t, lang } = useI18n()
@@ -298,8 +303,8 @@ function SurahText({
   const [retry, setRetry] = useState(0)
   const box = useRef<HTMLDivElement | null>(null)
   const drag = useRef<{ kind: MarkKind | null; seen: Set<string> } | null>(null)
-  const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const lastTopAyah = useRef<number>(0)
+  const lastEmitAt = useRef<number>(0)
+  const trailTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const { s: n, from } = at
 
   useEffect(() => {
@@ -311,14 +316,13 @@ function SurahText({
     return () => {
       window.removeEventListener('pointerup', end)
       window.removeEventListener('pointercancel', end)
-      if (scrollTimer.current) clearTimeout(scrollTimer.current)
+      if (trailTimer.current) clearTimeout(trailTimer.current)
     }
   }, [])
 
   useEffect(() => {
     let live = true
     setState('loading')
-    lastTopAyah.current = 0
     // الخط لازم يوصل قبل النص، عشان الآيات ما تظهرش بخط تاني ناقص علامات
     Promise.all([loadSurah(n), document.fonts.load("28px 'KFGQPC Hafs'", 'ٱللَّهِ')])
       .then(([list, faces]) => {
@@ -345,12 +349,14 @@ function SurahText({
 
   useEffect(() => {
     const el = box.current
-    if (!shown || !el || !followAyah) return
-    const a = el.querySelector<HTMLElement>(`[data-ayah="${followAyah}"]`)
-    if (!a) return
-    const top = followAyah > 1 ? a.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 16 : 0
-    el.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
-  }, [shown, followAyah])
+    if (!shown || !el || !followPos) return
+    const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight)
+    if (maxScroll <= 0) return
+    const target = Math.round(Math.max(0, Math.min(1, followPos.ratio)) * maxScroll)
+    if (Math.abs(el.scrollTop - target) > 4) {
+      el.scrollTo({ top: target, behavior: 'smooth' })
+    }
+  }, [shown, followPos])
 
   const pages: { page: number; ayahs: { no: number; text: string }[] }[] = []
   shown?.forEach(([page, text], i) => {
@@ -361,24 +367,33 @@ function SurahText({
   const interactive = Boolean(activeTool && onPaintWord)
   const hasAnyMarks = Boolean(marks && marks.size > 0)
 
-  const handleScroll = () => {
-    if (!onTopAyah) return
-    if (scrollTimer.current) clearTimeout(scrollTimer.current)
-    scrollTimer.current = setTimeout(() => {
-      const el = box.current
-      if (!el) return
-      const boxTop = el.getBoundingClientRect().top + 14
-      const nodes = el.querySelectorAll<HTMLElement>('[data-ayah]')
-      for (const node of nodes) {
-        if (node.getBoundingClientRect().bottom > boxTop) {
-          const ayah = Number(node.dataset.ayah)
-          if (ayah && ayah !== lastTopAyah.current) {
-            lastTopAyah.current = ayah
-            onTopAyah(ayah)
-          }
-          break
-        }
+  const emitScroll = () => {
+    const el = box.current
+    if (!el || !onScrollPos) return
+    const maxScroll = Math.max(1, el.scrollHeight - el.clientHeight)
+    const ratio = Math.max(0, Math.min(1, Number((el.scrollTop / maxScroll).toFixed(4))))
+    const boxTop = el.getBoundingClientRect().top + 14
+    let ayah = from
+    for (const node of el.querySelectorAll<HTMLElement>('[data-ayah]')) {
+      if (node.getBoundingClientRect().bottom > boxTop) {
+        ayah = Number(node.dataset.ayah) || from
+        break
       }
+    }
+    onScrollPos({ ayah, ratio })
+  }
+
+  const handleScroll = () => {
+    if (!onScrollPos) return
+    const now = Date.now()
+    if (now - lastEmitAt.current >= 120) {
+      lastEmitAt.current = now
+      emitScroll()
+    }
+    if (trailTimer.current) clearTimeout(trailTimer.current)
+    trailTimer.current = setTimeout(() => {
+      lastEmitAt.current = Date.now()
+      emitScroll()
     }, 150)
   }
 
@@ -408,9 +423,9 @@ function SurahText({
     <div
       ref={box}
       data-mushaf={state}
-      onScroll={onTopAyah ? handleScroll : undefined}
+      onScroll={onScrollPos ? handleScroll : undefined}
       onPointerMove={interactive ? moveStroke : undefined}
-      className={`flex-1 overflow-y-auto bg-[#fffdf5] px-4 py-3 ${interactive ? 'select-none' : ''}`}
+      className={`min-h-0 flex-1 overflow-y-auto bg-[#fffdf5] px-4 py-3 ${interactive ? 'select-none' : ''}`}
     >
       {state === 'error' && (
         <div className="space-y-3 pt-10 text-center">
@@ -483,25 +498,25 @@ function SurahText({
 export function SharedMushaf({
   at,
   learnerId,
-  followAyah,
+  followPos,
   onShown
 }: {
   at: Item
   learnerId?: string
-  followAyah?: number | null
+  followPos?: ScrollPos | null
   onShown: (key: string) => void
 }) {
   const { t, lang } = useI18n()
   const [size, resize] = useSize()
   const { marks } = useSurahMarks(learnerId, at.s)
   return (
-    <section aria-label={t('mushaf')} data-shared={itemKey(at)} className="flex h-full flex-col bg-white">
+    <section aria-label={t('mushaf')} data-shared={itemKey(at)} className="flex h-full min-h-0 flex-col bg-white">
       <header className="flex items-center gap-1.5 border-b border-slate-100 p-1.5 ps-3">
         <b className="min-w-0 flex-1 truncate text-sm">📖 {itemLabel(at, lang)}</b>
         <SizeButtons size={size} resize={resize} />
       </header>
       {marks.size > 0 && <MarksLegend />}
-      <SurahText at={at} size={size} marks={marks} followAyah={followAyah} onShown={onShown} />
+      <SurahText at={at} size={size} marks={marks} followPos={followPos} onShown={onShown} />
     </section>
   )
 }
@@ -514,7 +529,7 @@ export default function Mushaf({
   shared,
   seen,
   onShare,
-  onTopAyah,
+  onScrollPos,
   onClose
 }: {
   learner: Learner | null
@@ -526,7 +541,7 @@ export default function Mushaf({
   /** مفتاح آخر حاجة ظهرت عند الطالب */
   seen: string
   onShare: (at: Item | null) => void
-  onTopAyah?: (ayah: number) => void
+  onScrollPos?: (pos: ScrollPos) => void
   onClose: () => void
 }) {
   const { t, lang } = useI18n()
@@ -630,7 +645,7 @@ export default function Mushaf({
           marks={marks}
           activeTool={id && marksReady ? tool : null}
           onPaintWord={id && marksReady ? (a, wi, k) => void paintWord(a, wi, k) : undefined}
-          onTopAyah={shared ? onTopAyah : undefined}
+          onScrollPos={shared ? onScrollPos : undefined}
         />
       ) : (
         <div className="flex-1" />

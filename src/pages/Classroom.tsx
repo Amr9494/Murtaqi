@@ -54,7 +54,7 @@ export function TeacherClassroom() {
   const [mushaf, setMushaf] = useState(false)
   /** اللي الطالب شايفه من المصحف، ولمين */
   const [share, setShare] = useState<{ to: string; at: Item } | null>(null)
-  const [shareScroll, setShareScroll] = useState<number | null>(null)
+  const [shareScroll, setShareScroll] = useState<{ ayah: number; ratio: number } | null>(null)
   const [seen, setSeen] = useState('')
   const [roomsReady, setRoomsReady] = useState(true)
   const [allRooms, setRooms] = useState<RoomRow[]>([])
@@ -307,7 +307,7 @@ export function TeacherClassroom() {
                       setShareScroll(null)
                       setShare(at && currentStudent ? { to: currentStudent.id, at } : null)
                     }}
-                    onTopAyah={setShareScroll}
+                    onScrollPos={setShareScroll}
                     onClose={closeMushaf}
                   />
                 </Suspense>
@@ -493,7 +493,7 @@ export function StudentClassroom() {
   const enteredRef = useRef(false)
   const [board, setBoard] = useState<Item | null>(null)
   const [boardReady, setBoardReady] = useState<string | null>(null)
-  const [boardScroll, setBoardScroll] = useState<number | null>(null)
+  const [boardScroll, setBoardScroll] = useState<{ ayah: number; ratio: number } | null>(null)
   const inRoomWith = room?.status === 'in_room' ? room.host_id : null
   useEffect(() => {
     setBoard(null)
@@ -633,7 +633,7 @@ export function StudentClassroom() {
                 board && (
                   <Guard key={itemKey(board)} onClose={() => setBoard(null)}>
                     <Suspense fallback={<Spinner />}>
-                      <SharedMushaf at={board} learnerId={l.id} followAyah={boardScroll} onShown={setBoardReady} />
+                      <SharedMushaf at={board} learnerId={l.id} followPos={boardScroll} onShown={setBoardReady} />
                     </Suspense>
                   </Guard>
                 )

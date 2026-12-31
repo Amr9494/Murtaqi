@@ -119,14 +119,14 @@ export default function VideoCall({
   compact?: boolean
   /** المدرس: اللي معروض للطالب من المصحف (null = مفيش مشاركة، undefined = الصفحة دي ما بتشاركش) */
   share?: Item | null
-  /** المدرس: رقم الآية الظاهرة في أعلى المصحف حاليًا لمزامنة التمرير مع الطالب */
-  shareScroll?: number | null
+  /** المدرس: موضع التمرير في المصحف حاليًا لمزامنة التمرير مع الطالب */
+  shareScroll?: { ayah: number; ratio: number } | null
   /** المدرس: الطالب أكّد إن الآيات ظهرت عنده فعلاً */
   onShareSeen?: (key: string) => void
   /** الطالب: المدرس شارك المصحف أو وقّفه */
   onShared?: (at: Item | null) => void
-  /** الطالب: المدرس مرّر المصحف لآية معينة */
-  onSharedScroll?: (ayah: number) => void
+  /** الطالب: المدرس مرّر المصحف لموضع معين */
+  onSharedScroll?: (pos: { ayah: number; ratio: number }) => void
   /** الطالب: المصحف اللي بيظهر مكان الفيديو الكبير */
   board?: ReactNode
   /** الطالب: مفتاح اللي ظهر عنده فعلاً، بيرجع للمدرس كتأكيد */
@@ -188,7 +188,7 @@ export default function VideoCall({
 
   useEffect(() => {
     if (!shares || !share || !peerIds || !shareScroll) return
-    send({ type: 'mushaf-scroll', ayah: shareScroll })
+    send({ type: 'mushaf-scroll', ayah: shareScroll.ayah, ratio: shareScroll.ratio })
   }, [shares, shareKey, peerIds, shareScroll])
 
   const cb = useRef({ onShareSeen, onShared, onSharedScroll, boardReady })
@@ -280,10 +280,12 @@ export default function VideoCall({
               } else if (key && cb.current.boardReady === key) {
                 send({ type: 'mushaf-seen', key })
               }
-              if (at && Number.isInteger(msg.scroll) && msg.scroll >= 1) cb.current.onSharedScroll?.(msg.scroll)
+              if (at && msg.scroll && typeof msg.scroll.ratio === 'number') {
+                cb.current.onSharedScroll?.({ ayah: Number(msg.scroll.ayah) || at.from, ratio: msg.scroll.ratio })
+              }
             }
-            if (msg?.type === 'mushaf-scroll' && from?.identity === `u:${hostId}` && Number.isInteger(msg.ayah) && msg.ayah >= 1) {
-              cb.current.onSharedScroll?.(msg.ayah)
+            if (msg?.type === 'mushaf-scroll' && from?.identity === `u:${hostId}` && typeof msg.ratio === 'number') {
+              cb.current.onSharedScroll?.({ ayah: Number(msg.ayah) || 1, ratio: msg.ratio })
             }
             if (msg?.type === 'mushaf-seen' && typeof msg.key === 'string') cb.current.onShareSeen?.(msg.key)
             if (msg?.type === 'attention') {
