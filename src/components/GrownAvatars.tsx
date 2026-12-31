@@ -1,4 +1,4 @@
-// صور الكبار (15 وطالع): نفس فكرة الشخصيات، بملامح هادية من غير خدود وعيون كرتون
+// صور الكبار (15 وطالع): طبيعة وحيوانات ورموز بس. من غير أي صور بشر (طلب عبد الله)
 import type { ReactNode } from 'react'
 
 export type Draw = (c: string, skin: string) => ReactNode
@@ -14,56 +14,8 @@ export function shade(hex: string, amt: number) {
 }
 
 const INK = '#1f2937'
-const HAIR = '#2b1f18'
 const GOLD = '#e0b354'
 
-const Shoulders = ({ color }: { color: string }) => <path d="M10 100 C12 84 28 77 42 74 L58 74 C72 77 88 84 90 100Z" fill={color} />
-const Head = ({ skin }: { skin: string }) => (
-  <>
-    <path d="M42 62 L58 62 L59 77 Q50 84 41 77Z" fill={skin} />
-    <path d="M42 66 Q50 74 58 66 L58.5 71 Q50 78 41.5 71Z" fill="#000" opacity={0.12} />
-    <ellipse cx={50} cy={47} rx={17} ry={21} fill={skin} />
-  </>
-)
-const Brows = ({ y = 41 }: { y?: number }) => <path d={`M38.5 ${y + 1} Q42.5 ${y - 1.5} 46.5 ${y + 0.5} M53.5 ${y + 0.5} Q57.5 ${y - 1.5} 61.5 ${y + 1}`} stroke={HAIR} strokeWidth={1.8} fill="none" strokeLinecap="round" />
-const Eyes = ({ y = 46 }: { y?: number }) => (
-  <g fill={INK}>
-    <ellipse cx={42.5} cy={y} rx={1.9} ry={2.1} />
-    <ellipse cx={57.5} cy={y} rx={1.9} ry={2.1} />
-  </g>
-)
-const Nose = () => <path d="M50 47 L48.5 53 Q50 54.2 51.5 53.5" stroke="#000" strokeOpacity={0.28} strokeWidth={1.5} fill="none" strokeLinecap="round" />
-const Mouth = ({ y = 59 }: { y?: number }) => <path d={`M45 ${y} Q50 ${y + 3} 55 ${y}`} stroke="#7a3b2e" strokeWidth={1.8} fill="none" strokeLinecap="round" />
-const Face = () => (
-  <>
-    <Brows />
-    <Eyes />
-    <Nose />
-    <Mouth />
-  </>
-)
-const Beard = ({ color = HAIR }: { color?: string }) => <path d="M33 46 C34 53 38 55 43 54.5 Q50 52.5 57 54.5 C62 55 66 53 67 46 C68.5 62 61 73 50 73 C39 73 31.5 62 33 46Z M44.5 58 Q50 56 55.5 58 Q50 63.5 44.5 58Z" fill={color} fillRule="evenodd" />
-const ShortHair = ({ color = HAIR }: { color?: string }) => <path d="M32.5 46 C29 27 40 21 51 21 C63 21 70 29 67.5 46 C66 40 65 36 61 33.5 C53 36 42 35 38 33 C35 36 34 40 32.5 46Z" fill={color} />
-const Glasses = () => (
-  <g fill="none" stroke={INK} strokeWidth={1.8}>
-    <rect x={36} y={41.5} width={12} height={9.5} rx={3.5} />
-    <rect x={52} y={41.5} width={12} height={9.5} rx={3.5} />
-    <path d="M48 45 Q50 43.5 52 45" />
-  </g>
-)
-// حجاب: قماش حوالين الوش، و inner لون الطبقة اللي تحته
-const Scarf = ({ c }: { c: string }) => (
-  <>
-    <path d="M50 17 C31 17 27 33 28 50 C28.5 62 25 72 18 82 Q50 97 82 82 C75 72 71.5 62 72 50 C73 33 69 17 50 17Z" fill={c} />
-    <path d="M34 68 Q50 86 74 72 M30 77 Q52 93 79 79" stroke={shade(c, -30)} strokeWidth={2} fill="none" strokeLinecap="round" />
-  </>
-)
-const VeilFace = ({ skin }: { skin: string }) => (
-  <>
-    <ellipse cx={50} cy={47.5} rx={15} ry={18.5} fill={skin} />
-    <Face />
-  </>
-)
 // رمز جوه ميدالية بلون الطالب
 const Medal = ({ c, children }: { c: string; children: ReactNode }) => (
   <>
@@ -74,130 +26,6 @@ const Medal = ({ c, children }: { c: string; children: ReactNode }) => (
 )
 
 export const GROWN: Record<string, Arch> = {
-  gBeard: {
-    ar: 'رجل بلحية', en: 'Bearded man', human: true,
-    draw: (c, s) => (
-      <>
-        <Shoulders color={c} />
-        <Head skin={s} />
-        <path d="M41 75 L50 84 L59 75 L63 79 L52 93 L50 88 L48 93 L37 79Z" fill={shade(c, -40)} />
-        <ShortHair />
-        <Beard />
-        <Brows />
-        <Eyes />
-        <Nose />
-      </>
-    )
-  },
-  gKufi: {
-    ar: 'رجل بطاقية', en: 'Man in a kufi', human: true,
-    draw: (c, s) => (
-      <>
-        <Shoulders color="#f1f5f9" />
-        <Head skin={s} />
-        <path d="M41 75 Q50 83 59 75 L60 79 Q50 88 40 79Z" fill={c} />
-        <path d="M50 85 L50 100" stroke={c} strokeWidth={2.4} />
-        <Beard />
-        <Brows />
-        <Eyes />
-        <Nose />
-        <path d="M32.5 38 C31 22 40 17 50 17 C60 17 69 22 67.5 38 Q50 31 32.5 38Z" fill={c} />
-        <path d="M32.5 38 Q50 31 67.5 38 L67.3 33 Q50 26 32.7 33Z" fill={shade(c, -40)} />
-      </>
-    )
-  },
-  gGhutra: {
-    ar: 'رجل بغترة', en: 'Man in a ghutra', human: true,
-    draw: (c, s) => (
-      <>
-        <Shoulders color={shade(c, -40)} />
-        <path d="M50 15 C31 15 28 30 28 46 C28 62 24 76 19 88 L38 92 L42 70 L58 70 L62 92 L81 88 C76 76 72 62 72 46 C72 30 69 15 50 15Z" fill="#f8fafc" />
-        <Head skin={s} />
-        <Beard />
-        <Brows />
-        <Eyes />
-        <Nose />
-        <path d="M30 42 C30 22 38 16 50 16 C62 16 70 22 70 42 Q66 34 50 33 Q34 34 30 42Z" fill="#f8fafc" />
-        <path d="M30 36 Q50 22 70 36 M30.5 32 Q50 18 69.5 32" stroke={INK} strokeWidth={2.8} fill="none" />
-      </>
-    )
-  },
-  gTurban: {
-    ar: 'رجل بعمامة', en: 'Man in a turban', human: true,
-    draw: (c, s) => (
-      <>
-        <Shoulders color={shade(c, -40)} />
-        <path d="M42 74 L50 100 L58 74Z" fill="#f8fafc" />
-        <Head skin={s} />
-        <Beard color="#6b7280" />
-        <Brows />
-        <Eyes />
-        <Nose />
-        <path d="M29 38 C25 20 40 12 50 12 C60 12 75 20 71 38 Q50 27 29 38Z" fill="#f8fafc" />
-        <path d="M30 34 Q46 28 64 16 M34 37 Q56 28 70 25 M29 28 Q40 25 52 13" stroke="#cbd5e1" strokeWidth={2} fill="none" strokeLinecap="round" />
-        <path d="M44 17 Q50 9 56 17Z" fill={c} />
-      </>
-    )
-  },
-  gSuit: {
-    ar: 'رجل بنظارة', en: 'Man with glasses', human: true,
-    draw: (c, s) => (
-      <>
-        <Shoulders color={INK} />
-        <path d="M40 75 L50 100 L60 75Z" fill="#f8fafc" />
-        <Head skin={s} />
-        <path d="M47 81 L53 81 L52 86 L55 100 L45 100 L48 86Z" fill={c} />
-        <ShortHair />
-        <Face />
-        <Glasses />
-      </>
-    )
-  },
-  gHijab: {
-    ar: 'سيدة بحجاب', en: 'Woman in a hijab', human: true,
-    draw: (c, s) => (
-      <>
-        <Shoulders color={shade(c, -50)} />
-        <Scarf c={c} />
-        <VeilFace skin={s} />
-      </>
-    )
-  },
-  gHijabGlasses: {
-    ar: 'سيدة بنظارة', en: 'Woman with glasses', human: true,
-    draw: (c, s) => (
-      <>
-        <Shoulders color="#475569" />
-        <Scarf c={c} />
-        <path d="M34 44 C34 30 41 27 50 27 C59 27 66 30 66 44 Q62 31 50 31 Q38 31 34 44Z" fill={shade(c, -40)} />
-        <VeilFace skin={s} />
-        <Glasses />
-      </>
-    )
-  },
-  gKhimar: {
-    ar: 'سيدة بخمار', en: 'Woman in a khimar', human: true,
-    draw: (c, s) => (
-      <>
-        <path d="M50 15 C28 15 27 36 26 52 C25 70 14 84 10 100 L90 100 C86 84 75 70 74 52 C73 36 72 15 50 15Z" fill={shade(c, -40)} />
-        <path d="M36 72 Q34 88 28 100 M64 72 Q66 88 72 100 M50 78 L50 100" stroke={shade(c, -70)} strokeWidth={2} fill="none" strokeLinecap="round" />
-        <VeilFace skin={s} />
-      </>
-    )
-  },
-  gNiqab: {
-    ar: 'سيدة بنقاب', en: 'Woman in a niqab', human: true,
-    draw: (c, s) => (
-      <>
-        <path d="M50 15 C28 15 27 36 26 52 C25 70 14 84 10 100 L90 100 C86 84 75 70 74 52 C73 36 72 15 50 15Z" fill={INK} />
-        <path d="M34 50 L66 50 L70 88 Q50 96 30 88Z" fill="#374151" />
-        <path d="M34 42 Q50 34 66 42 L66 50 Q50 54 34 50Z" fill={s} />
-        <Eyes />
-        <path d="M38.5 41.5 Q42.5 39.5 46.5 41 M53.5 41 Q57.5 39.5 61.5 41.5" stroke={HAIR} strokeWidth={1.6} fill="none" strokeLinecap="round" />
-        <path d="M30 34 Q50 22 70 34" stroke={c} strokeWidth={2.4} fill="none" />
-      </>
-    )
-  },
   gFalcon: {
     ar: 'الصقر', en: 'Falcon',
     draw: (c) => (
@@ -283,6 +111,128 @@ export const GROWN: Record<string, Arch> = {
           <rect x={36} y={36} width={28} height={28} transform="rotate(45 50 50)" />
         </g>
         <circle cx={50} cy={50} r={7} fill={GOLD} />
+      </Medal>
+    )
+  },
+  gSun: {
+    ar: 'الشمس', en: 'Sun',
+    draw: (c) => (
+      <Medal c={c}>
+        {Array.from({ length: 12 }, (_, i) => (
+          <path key={i} d={i % 2 ? 'M46 27 L50 17 L54 27Z' : 'M45 28 L50 12 L55 28Z'} fill="#f59e0b" transform={`rotate(${i * 30} 50 50)`} />
+        ))}
+        <circle cx={50} cy={50} r={20} fill="#fcd34d" />
+        <circle cx={50} cy={50} r={14.5} fill="#fde68a" />
+      </Medal>
+    )
+  },
+  gMoon: {
+    ar: 'القمر', en: 'Moon',
+    draw: (c) => (
+      <Medal c={c}>
+        <path d="M59 20 A31 31 0 1 0 78 65 A26 26 0 1 1 59 20Z" fill="#fde68a" />
+        <path d="M68 33 L70.4 39.6 L77 42 L70.4 44.4 L68 51 L65.6 44.4 L59 42 L65.6 39.6Z" fill="#fff" />
+        <circle cx={80} cy={56} r={1.8} fill="#fff" />
+        <circle cx={60} cy={57} r={1.6} fill="#fff" />
+        <circle cx={74} cy={25} r={1.6} fill="#fff" />
+      </Medal>
+    )
+  },
+  gSea: {
+    ar: 'البحر', en: 'Sea',
+    draw: (c) => (
+      <Medal c={c}>
+        <circle cx={50} cy={43} r={15} fill="#fcd34d" />
+        <path d="M9.5 52 Q17 45 24 52 T38 52 T52 52 T66 52 T80 52 T90.5 52 Q88 91 50 91 Q12 91 9.5 52Z" fill="#7dd3fc" />
+        <path d="M11 64 Q18 57 25 64 T39 64 T53 64 T67 64 T81 64 L88.5 64 Q82 91 50 91 Q18 91 11 64Z" fill="#38bdf8" />
+        <path d="M17 76 Q24 69 31 76 T45 76 T59 76 T73 76 L82 76 Q70 91 50 91 Q30 91 17 76Z" fill="#0284c7" />
+      </Medal>
+    )
+  },
+  gShip: {
+    ar: 'السفينة', en: 'Ship',
+    draw: (c) => (
+      <Medal c={c}>
+        <path d="M49 17 L49 64" stroke="#8a6442" strokeWidth={3} strokeLinecap="round" />
+        <path d="M46 22 Q43 44 23 57 L46 57Z" fill="#fff7e6" />
+        <path d="M53 22 Q76 36 76 57 L53 57Z" fill="#f3e3c7" />
+        <path d="M20 62 L80 62 Q76 76 66 78 L34 78 Q24 76 20 62Z" fill="#8a6442" />
+        <path d="M20 62 L80 62 L79 66 L21 66Z" fill={GOLD} />
+        <path d="M15 75 Q22 69 29 75 T43 75 T57 75 T71 75 T85 75 Q72 91 50 91 Q28 91 15 75Z" fill="#38bdf8" />
+      </Medal>
+    )
+  },
+  gTree: {
+    ar: 'الشجرة', en: 'Tree',
+    draw: (c) => (
+      <Medal c={c}>
+        <path d="M20 80 Q50 70 80 80 Q68 91 50 91 Q32 91 20 80Z" fill="#65a30d" />
+        <path d="M45 80 Q48 66 46 52 L54 52 Q52 66 56 80Z" fill="#8a6442" />
+        <path d="M49 62 L36 50 M51 60 L63 48" stroke="#8a6442" strokeWidth={3} strokeLinecap="round" />
+        <g fill="#16a34a">
+          <circle cx={33} cy={46} r={12} />
+          <circle cx={67} cy={45} r={12} />
+          <circle cx={50} cy={48} r={12} />
+        </g>
+        <g fill="#4ade80">
+          <circle cx={41} cy={33} r={12} />
+          <circle cx={59} cy={33} r={12} />
+          <circle cx={50} cy={26} r={10} />
+        </g>
+      </Medal>
+    )
+  },
+  gRose: {
+    ar: 'الوردة', en: 'Rose',
+    draw: (c) => (
+      <Medal c={c}>
+        <path d="M50 54 Q52 72 48 88" stroke="#16a34a" strokeWidth={3.4} fill="none" strokeLinecap="round" />
+        <path d="M50 74 C58 60 70 62 74 65 C70 76 60 80 50 74Z M50 80 C42 68 32 69 27 72 C31 82 41 86 50 80Z" fill="#4ade80" />
+        <path d="M28 34 C28 52 38 60 50 60 C62 60 72 52 72 34 C66 32 62 34 60 37 C58 28 54 22 50 18 C46 22 42 28 40 37 C38 34 34 32 28 34Z" fill="#fb7185" />
+        <path d="M40 37 C40 48 45 54 50 60 C55 54 60 48 60 37 C56 32 53 30 50 27 C47 30 44 32 40 37Z" fill="#e11d48" />
+        <path d="M45 40 Q50 34 55 40 Q54 47 50 50 Q46 47 45 40Z" fill="#fda4af" />
+      </Medal>
+    )
+  },
+  gFall: {
+    ar: 'الشلال', en: 'Waterfall',
+    draw: (c) => (
+      <Medal c={c}>
+        <path d="M11 38 Q18 28 38 30 L38 78 L16 74 Q8 56 11 38Z M89 38 Q82 28 62 30 L62 78 L84 74 Q92 56 89 38Z" fill="#64748b" />
+        <path d="M11 38 Q18 28 38 30 L38 38 Q22 36 10 46Z M89 38 Q82 28 62 30 L62 38 Q78 36 90 46Z" fill="#4ade80" />
+        <path d="M38 31 Q50 26 62 31 L62 78 L38 78Z" fill="#7dd3fc" />
+        <path d="M44 34 L44 70 M50 38 L50 76 M56 33 L56 68" stroke="#fff" strokeWidth={2.4} strokeLinecap="round" />
+        <path d="M15 74 Q30 68 50 74 T85 74 Q72 91 50 91 Q28 91 15 74Z" fill="#0284c7" />
+        <g fill="#fff">
+          <circle cx={38} cy={76} r={4.5} />
+          <circle cx={46} cy={78} r={5} />
+          <circle cx={55} cy={78} r={5} />
+          <circle cx={62} cy={76} r={4.5} />
+        </g>
+      </Medal>
+    )
+  },
+  gDesert: {
+    ar: 'الصحراء', en: 'Desert',
+    draw: (c) => (
+      <Medal c={c}>
+        <circle cx={35} cy={35} r={9} fill="#fcd34d" />
+        <path d="M9 60 Q32 40 56 58 Q74 46 91 58 Q88 91 50 91 Q12 91 9 60Z" fill="#e8b96a" />
+        <path d="M9 60 Q32 40 56 58 Q40 60 30 74 Q18 72 9 60Z" fill="#d19a48" />
+        <path d="M13 72 Q40 60 60 74 Q76 64 88 70 Q78 91 50 91 Q24 91 13 72Z" fill="#f3d08f" />
+        <path d="M71 62 L71 44 M71 55 Q64 55 64 48 M71 52 Q78 52 78 45" stroke="#15803d" strokeWidth={4.4} fill="none" strokeLinecap="round" />
+      </Medal>
+    )
+  },
+  gCompass: {
+    ar: 'البوصلة', en: 'Compass',
+    draw: (c) => (
+      <Medal c={c}>
+        <circle cx={50} cy={50} r={32} fill="#fff7e6" stroke={GOLD} strokeWidth={4} />
+        <path d="M50 22 L50 27 M50 73 L50 78 M22 50 L27 50 M73 50 L78 50" stroke={INK} strokeWidth={2.4} strokeLinecap="round" />
+        <path d="M66 32 L55 55 L45 45Z" fill="#dc2626" />
+        <path d="M34 68 L45 45 L55 55Z" fill="#475569" />
+        <circle cx={50} cy={50} r={3.4} fill={GOLD} />
       </Medal>
     )
   }

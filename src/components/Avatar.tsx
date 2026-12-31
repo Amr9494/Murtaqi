@@ -501,6 +501,9 @@ const KIDS: Record<string, Arch> = {
 const ARCH: Record<string, Arch> = { ...KIDS, ...GROWN }
 export const ARCHETYPES = Object.keys(KIDS)
 export const GROWN_ARCHETYPES = Object.keys(GROWN)
+/** الكبار من غير صور بشر خالص: رموزهم، والحيوانات والمخلوقات من شخصيات الصغيرين */
+export const OTHER_ARCHETYPES = ARCHETYPES.filter((a) => !ARCH[a].human)
+export const isHumanless = (a: string) => !!ARCH[a] && !ARCH[a].human
 export const archInfo = (k: string) => ARCH[k] ?? ARCH.hero
 
 export function parseAvatar(id: string) {

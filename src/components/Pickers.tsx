@@ -1,4 +1,4 @@
-import Avatar, { ARCHETYPES, GROWN_ARCHETYPES, COLORS, SKINS, archInfo, parseAvatar } from './Avatar'
+import Avatar, { ARCHETYPES, GROWN_ARCHETYPES, OTHER_ARCHETYPES, COLORS, SKINS, archInfo, parseAvatar } from './Avatar'
 import { WORLDS } from '../lib/worlds'
 import { useI18n, nameOf } from '../lib/i18n'
 import { initialAvatar, isChosen, markChosen } from '../lib/age'
@@ -72,7 +72,7 @@ export function AvatarPicker({ value, onChange, grownName }: { value: string; on
         {grown && (
           <details className="mt-3">
             <summary className="cursor-pointer py-1 text-sm font-bold text-slate-600">{t('avMore')}</summary>
-            <div className={`mt-2 ${GRID}`}>{ARCHETYPES.map(tile)}</div>
+            <div className={`mt-2 ${GRID}`}>{OTHER_ARCHETYPES.map(tile)}</div>
           </details>
         )}
       </div>

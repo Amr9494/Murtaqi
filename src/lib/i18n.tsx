@@ -303,7 +303,7 @@ const DICT = {
   lookKidHint: ['صفحة الأطفال: خريطة وشخصيات وملصقات.', 'Kids page: map, characters and stickers.'],
   lookGrownHint: ['صفحة الكبار: تصميم هادئ مع النجوم ولعبة التفسير، دون ملصقات.', 'Grown-up page: calm design with stars and the Tafsir game, no stickers.'],
   avInitial: ['الحرف الأول من الاسم', 'First letter of the name'],
-  avMore: ['شخصيات أخرى', 'More characters'],
+  avMore: ['صور أخرى', 'More pictures'],
   avChange: ['تغيير الصورة', 'Change picture'],
   avTitle: ['اختر صورتك', 'Choose your picture'],
   home: ['الرئيسية', 'Home'],

@@ -102,7 +102,7 @@ export default function LearnerEditor({ learner, onDone }: { learner?: Learner; 
       </details>
     </div>,
     <div key="1">
-      <h4 className="mb-2 font-bold">{t('chooseAvatar')}</h4>
+      <h4 className="mb-2 font-bold">{t(grown ? 'avTitle' : 'chooseAvatar')}</h4>
       <AvatarPicker value={f.avatar} onChange={(avatar) => setF({ ...f, avatar })} grownName={grown ? f.name : undefined} />
     </div>,
     <div key="2">

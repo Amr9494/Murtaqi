@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import { isHumanless } from '../components/Avatar'
 import type { Learner } from './types'
 
 /** من السن ده وطالع: نجوم وصورة يختارها ولعبة التفسير زي الصغيرين، بس بتصميم هادي ومن غير ملصقات */
@@ -35,8 +36,9 @@ export const clearWorlds = (l: HasMeta) => Object.fromEntries(Object.entries(l.j
 
 // الكبير اللي اختار صورته بنفسه بيتحط في آخر الـ id علامة، عشان الشخصية العشوائية القديمة ما تظهرش له
 const CHOSEN = '-g'
-export const isChosen = (avatar: string) => avatar.endsWith(CHOSEN)
-export const markChosen = (avatar: string, on = true) => (isChosen(avatar) ? avatar.slice(0, -CHOSEN.length) : avatar) + (on ? CHOSEN : '')
+/** صورة بشر أو صورة اتشالت = كأنه ما اختارش */
+export const isChosen = (avatar: string) => avatar.endsWith(CHOSEN) && isHumanless(avatar.split('-')[0])
+export const markChosen = (avatar: string, on = true) => (avatar.endsWith(CHOSEN) ? avatar.slice(0, -CHOSEN.length) : avatar) + (on ? CHOSEN : '')
 export const initialAvatar = (name: string) => `ini:${[...name.trim()][0] ?? '•'}`
 
 /** الكبار: الصورة اللي اختاروها، ولو لسه ما اختاروش يبقى أول حرف من الاسم */
