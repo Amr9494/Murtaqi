@@ -28,6 +28,8 @@ import LiveSession from '../components/LiveSession'
 import TeamChat from '../components/TeamChat'
 import { useTeam } from '../lib/team'
 import { Book, EditHomework } from '../components/Book'
+import { GuidedTour } from '../components/Tour'
+import { TEACHER_HOME_STEPS, TEACHER_STUDENT_STEPS } from '../lib/tourSteps'
 
 const LearnerMushafMarks = lazy(() => import('../components/Mushaf').then((m) => ({ default: m.LearnerMushafMarks })))
 import { TeacherCalendar } from '../components/Calendar'
@@ -97,13 +99,19 @@ export function TeacherHome() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <TopBar title={t('teaching')} />
+      <TopBar title={t('teaching')} extra={<GuidedTour tourId="teacher-home" steps={TEACHER_HOME_STEPS} />} />
       <main className="mx-auto max-w-5xl space-y-5 px-4 py-5">
-        {profile && <TeacherCode teacherId={profile.id} />}
         {profile && (
-          <Btn className="w-full !py-3 text-base" onClick={() => nav('/teacher/live')}>
-            {t('liveOpenBtn')}
-          </Btn>
+          <div data-tour="t-code">
+            <TeacherCode teacherId={profile.id} />
+          </div>
+        )}
+        {profile && (
+          <div data-tour="t-live">
+            <Btn className="w-full !py-3 text-base" onClick={() => nav('/teacher/live')}>
+              {t('liveOpenBtn')}
+            </Btn>
+          </div>
         )}
         {assisting.length > 0 && (
           <div className="rounded-2xl bg-teal-50 px-4 py-2 text-sm font-bold text-teal-900">
@@ -118,6 +126,7 @@ export function TeacherHome() {
             <button
               key={k}
               type="button"
+              data-tour={k === 'students' ? 't-students' : 't-cal'}
               onClick={() => setView(k)}
               className={`rounded-xl py-2.5 text-sm font-extrabold transition ${view === k ? 'bg-indigo-600 text-white shadow' : 'text-slate-600'}`}
             >
@@ -301,10 +310,24 @@ export function TeacherStudent() {
   const grown = isGrown(l)
   const rewards = grown ? { ...d.rewards, ready: false } : d.rewards
 
+  const studentTourSteps = TEACHER_STUDENT_STEPS.map((s) => ({
+    ...s,
+    before:
+      s.id === 'bulk'
+        ? () => setTab('journey')
+        : s.id === 'mushaf'
+          ? () => setTab('mushaf')
+          : s.id === 'book'
+            ? () => setTab('sessions')
+            : s.id === 'rewards'
+              ? () => setTab('rewards')
+              : undefined
+  }))
+
   return (
     <GrownContext.Provider value={grown}>
     <div className="min-h-screen bg-slate-50">
-      <TopBar title={l.name} />
+      <TopBar title={l.name} extra={<GuidedTour tourId="teacher-student" steps={studentTourSteps} autoPrompt={false} />} />
       <main className="mx-auto max-w-4xl space-y-4 px-4 py-5">
         <button onClick={() => nav('/teacher')} className="text-sm text-indigo-600">
           ← {t('myStudents')}
@@ -329,10 +352,10 @@ export function TeacherStudent() {
             )}
           </div>
           <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-            <Btn onClick={() => setLive('new')} className="flex-1 !py-3">
+            <Btn data-tour="ts-start" onClick={() => setLive('new')} className="flex-1 !py-3">
               ▶️ {t('lsStart')}
             </Btn>
-            <Btn variant="soft" onClick={() => nav('/teacher/live')} className="!py-3 text-sm">
+            <Btn data-tour="ts-live" variant="soft" onClick={() => nav('/teacher/live')} className="!py-3 text-sm">
               🎥 {t('liveRoomTitle')}
             </Btn>
             <Btn variant="soft" onClick={() => setForm({})} className="!py-3 text-sm">
@@ -365,6 +388,7 @@ export function TeacherStudent() {
           {(['journey', 'mushaf', 'stats', 'sessions', 'tajweed', 'rewards', 'notes'] as const).map((k) => (
             <button
               key={k}
+              data-tour={`ts-tab-${k}`}
               onClick={() => setTab(k)}
               className={`shrink-0 rounded-full px-4 py-1.5 text-sm font-bold ${tab === k ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600'}`}
             >
@@ -375,7 +399,7 @@ export function TeacherStudent() {
 
         {tab === 'journey' && (
           <>
-            <Btn variant="success" className="w-full !py-3" onClick={() => setBulk(true)}>
+            <Btn data-tour="ts-bulk" variant="success" className="w-full !py-3" onClick={() => setBulk(true)}>
               🏆 {t('bulkButton')}
             </Btn>
             <JourneyMap learner={l} progress={d.progress} onSurah={setOpenSurah} />

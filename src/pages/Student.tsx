@@ -17,6 +17,8 @@ import { SessionList, SurahSheet, TeacherMessage } from '../components/Sessions'
 import StudentStats from '../components/StudentStats'
 import { AvatarPicker } from '../components/Pickers'
 import TafsirTab from '../components/TafsirTab'
+import { GuidedTour } from '../components/Tour'
+import { STUDENT_STEPS } from '../lib/tourSteps'
 import { Btn, LangToggle, Modal, ProgressBar } from '../components/ui'
 import { supabase } from '../lib/supabase'
 import TajweedJourney from './Tajweed'
@@ -79,11 +81,14 @@ export default function StudentHome({ d }: { d: ReturnType<typeof useLearnerData
     <div className="min-h-screen bg-slate-50 pb-24">
       <header className="bg-slate-900 px-4 pb-5 pt-4 text-white">
         <div className="mx-auto max-w-3xl">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <button onClick={() => nav(isDemo(l.id) ? '/' : '/family')} className="rounded-lg bg-white/10 px-3 py-1 text-sm font-semibold">
               ↩ {t('back')}
             </button>
-            <LangToggle light />
+            <div className="flex items-center gap-2">
+              <GuidedTour tourId={`student-${l.id}`} steps={STUDENT_STEPS} light />
+              <LangToggle light />
+            </div>
           </div>
           <div className="mt-4 flex items-center gap-3">
             <button type="button" data-change-avatar onClick={() => setPicking(l.avatar)} aria-label={t('avChange')} className="relative shrink-0">
@@ -125,7 +130,9 @@ export default function StudentHome({ d }: { d: ReturnType<typeof useLearnerData
 
         {tab === 'home' && (
           <>
-            <NextSessionCard learnerId={l.id} teacherId={l.teacher_id} />
+            <div data-tour="s-next">
+              <NextSessionCard learnerId={l.id} teacherId={l.teacher_id} />
+            </div>
             <TeacherMessage notes={d.notes} to="student" />
             <MushafButton learnerId={l.id} onOpen={() => setTab('review')} />
             {d.homework.list.map((h) => (
@@ -228,7 +235,7 @@ export default function StudentHome({ d }: { d: ReturnType<typeof useLearnerData
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)]">
         <div className="mx-auto grid max-w-3xl grid-cols-7">
           {tabs.map((x) => (
-            <button key={x.k} aria-current={tab === x.k} onClick={() => setTab(x.k)} className={`flex min-w-0 flex-col items-center gap-0.5 py-2 text-[10px] font-bold min-[400px]:text-[11px] sm:text-xs ${tab === x.k ? 'text-slate-900' : 'text-slate-400'}`}>
+            <button key={x.k} data-tour={`s-tab-${x.k}`} aria-current={tab === x.k} onClick={() => setTab(x.k)} className={`flex min-w-0 flex-col items-center gap-0.5 py-2 text-[10px] font-bold min-[400px]:text-[11px] sm:text-xs ${tab === x.k ? 'text-slate-900' : 'text-slate-400'}`}>
               <svg viewBox="0 0 24 24" width={24} height={24} fill="none" stroke="currentColor" strokeWidth={tab === x.k ? 2.2 : 1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                 {ICONS[x.k]}
               </svg>

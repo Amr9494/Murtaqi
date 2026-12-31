@@ -18,6 +18,8 @@ import VideoCall from '../components/VideoCall'
 import LiveSession from '../components/LiveSession'
 import { HomeworkCard } from '../components/Homework'
 import { Btn, Card, Empty, Modal, Spinner, TopBar } from '../components/ui'
+import { GuidedTour } from '../components/Tour'
+import { CLASSROOM_STEPS } from '../lib/tourSteps'
 
 const Mushaf = lazy(() => import('../components/Mushaf'))
 const SharedMushaf = lazy(() => import('../components/Mushaf').then((m) => ({ default: m.SharedMushaf })))
@@ -299,7 +301,7 @@ export function TeacherClassroom({ mini = false, onClose, onExpand }: { mini?: b
 
   return (
     <div className={mini ? '' : 'min-h-screen bg-slate-50 pb-24'}>
-      {!mini && <TopBar title={t('liveRoomTitle')} />}
+      {!mini && <TopBar title={t('liveRoomTitle')} extra={<GuidedTour tourId="teacher-classroom" steps={CLASSROOM_STEPS} autoPrompt={false} />} />}
       <main className={mini ? '' : 'mx-auto max-w-6xl space-y-4 px-4 py-4'}>
         <div className={mini ? 'hidden' : 'flex flex-wrap items-center justify-between gap-2'}>
           <button onClick={() => nav('/teacher')} className="text-start text-sm font-bold text-indigo-600">
@@ -318,7 +320,7 @@ export function TeacherClassroom({ mini = false, onClose, onExpand }: { mini?: b
           {/* العمود الرئيسي: المكالمة */}
           <div className={mini ? '' : 'min-w-0 space-y-3'}>
             {/* المكالمة بتفتح بس لما يكون فيه طالب في الغرفة، عشان ما تستهلكش دقايق في الانتظار */}
-            <div className={mushaf && !mini ? 'grid items-start gap-3 lg:grid-cols-2' : ''}>
+            <div data-tour="tl-call" className={mushaf && !mini ? 'grid items-start gap-3 lg:grid-cols-2' : ''}>
             {inMyRoom.length > 0 ? (
             <VideoCall
               compact={mushaf}
@@ -470,6 +472,7 @@ export function TeacherClassroom({ mini = false, onClose, onExpand }: { mini?: b
 
           {/* العمود الجانبي: قاعة الانتظار + غرفة المساعد + باقي الطلاب */}
           {!mini && <div className="space-y-3">
+            <div data-tour="tl-team">
             <Card className="space-y-2 !p-3">
                 <h2 className="font-extrabold text-slate-800">👥 {t('teamTitle')}</h2>
                 {!team.members.length && <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">{t('mateEmpty')}</p>}
@@ -502,6 +505,8 @@ export function TeacherClassroom({ mini = false, onClose, onExpand }: { mini?: b
                 ))}
                 <AddMate meId={profile.id} have={team.members.filter((m) => m.my_assistant).map((m) => m.id)} onAdded={team.refresh} />
             </Card>
+            </div>
+            <div data-tour="tl-wait">
             <Card className="space-y-2.5 !p-3">
               <div className="flex items-center justify-between">
                 <h2 className="font-extrabold text-amber-900">⏳ {t('liveWaiting')} ({waiting.length})</h2>
@@ -541,6 +546,7 @@ export function TeacherClassroom({ mini = false, onClose, onExpand }: { mini?: b
                 </div>
               )}
             </Card>
+            </div>
 
             {withAssistants.length > 0 && (
               <Card className="space-y-2 !p-3">

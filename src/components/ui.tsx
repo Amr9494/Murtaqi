@@ -108,7 +108,7 @@ export function LangToggle({ light = false }: { light?: boolean }) {
 }
 
 /** الشريط العلوي لصفحات الكبار (ولي الأمر/المدرس/الإدارة) */
-export function TopBar({ title }: { title?: string }) {
+export function TopBar({ title, extra }: { title?: string; extra?: ReactNode }) {
   const { t, lang } = useI18n()
   const { profile, signOut } = useAuth()
   const nav = useNavigate()
@@ -127,6 +127,7 @@ export function TopBar({ title }: { title?: string }) {
         </button>
         {title && <span className="hidden text-slate-400 sm:inline">/ {title}</span>}
         <div className="flex-1" />
+        {extra}
         <SetupButton />
         <LangToggle />
         <button onClick={signOut} className="rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100">

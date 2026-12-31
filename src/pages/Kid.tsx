@@ -24,6 +24,8 @@ import { clearWorlds, GrownContext, isGrown, StarsOnlyContext, useGrown } from '
 import StudentHome from './Student'
 import TajweedJourney from './Tajweed'
 import TafsirTab from '../components/TafsirTab'
+import { GuidedTour } from '../components/Tour'
+import { KID_STEPS } from '../lib/tourSteps'
 
 const LearnerMushafMarks = lazy(() => import('../components/Mushaf').then((m) => ({ default: m.LearnerMushafMarks })))
 
@@ -79,11 +81,14 @@ export default function KidHome() {
           {w.decor(220)}
         </svg>
         <div className="relative mx-auto max-w-3xl">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <button onClick={() => nav(isDemo(l.id) ? '/' : '/family')} className="rounded-full bg-black/15 px-3 py-1 text-sm font-bold backdrop-blur">
               ↩ {t(isDemo(l.id) ? 'back' : 'exitKid')}
             </button>
-            <LangToggle light={w.dark} />
+            <div className="flex items-center gap-2">
+              <GuidedTour tourId={`kid-${l.id}`} steps={KID_STEPS} light={w.dark} />
+              <LangToggle light={w.dark} />
+            </div>
           </div>
           <div className="mt-3 flex items-center gap-3">
             <button onClick={() => setTab('me')} className="rounded-full bg-white p-1 shadow-xl">
@@ -121,7 +126,9 @@ export default function KidHome() {
               <Stat label={t('avgScore')} value={d.stats.avg == null ? '—' : d.stats.avg.toFixed(1)} />
               <Stat label={t('sessionsCount')} value={`${d.stats.sessions}`} />
             </div>
-            <NextSessionCard learnerId={l.id} teacherId={l.teacher_id} />
+            <div data-tour="k-next">
+              <NextSessionCard learnerId={l.id} teacherId={l.teacher_id} />
+            </div>
             <TeacherMessage notes={d.notes} to="student" />
             <MushafButton learnerId={l.id} onOpen={() => setTab('review')} />
             {d.homework.list.map((h) => (
@@ -184,7 +191,7 @@ export default function KidHome() {
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-100 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <div className="mx-auto grid max-w-3xl grid-cols-6">
           {tabs.map((x) => (
-            <button key={x.k} onClick={() => setTab(x.k)} className={`flex flex-col items-center py-2 text-[11px] font-bold sm:text-xs ${tab === x.k ? 'text-indigo-700' : 'text-slate-400'}`}>
+            <button key={x.k} data-tour={`k-tab-${x.k}`} onClick={() => setTab(x.k)} className={`flex flex-col items-center py-2 text-[11px] font-bold sm:text-xs ${tab === x.k ? 'text-indigo-700' : 'text-slate-400'}`}>
               <span className={`text-xl transition sm:text-2xl ${tab === x.k ? 'scale-125' : ''}`}>{x.icon}</span>
               {x.label}
             </button>
