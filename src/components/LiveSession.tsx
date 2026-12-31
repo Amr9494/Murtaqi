@@ -372,6 +372,8 @@ function Live({ learner, initialTab, d, onDone }: { learner: Learner; initialTab
     const extra: Item[] = [...now.map((s) => ({ s: s.surah, from: s.from_ayah, to: s.to_ayah })), ...others[kind].filter((i) => !now.some((s) => s.surah === i.s))]
     const waiting = [...mine, ...others[kind]].filter((i) => !(mine.includes(i) ? resultOf(w!, kind, i, sess) : now.some((s) => s.surah === i.s)))
     const setToday = !!cur.assigned[kind]?.length && !editing[kind]
+    /** كان عليه ومفيش درجة: لو سمّعه فعلاً، المدرس نسي يدوس «تأكيد» */
+    const missed = mine.filter((i) => !resultOf(w!, kind, i, sess))
     const weak = mine.filter((i) => {
       const r = resultOf(w!, kind, i, sess)
       return !r || (r.score ?? 10) < PASS
@@ -443,6 +445,21 @@ function Live({ learner, initialTab, d, onDone }: { learner: Learner; initialTab
 
         <section className="space-y-2 rounded-2xl border-2 border-indigo-200 p-3" data-next={kind}>
           <h4 className="font-extrabold text-indigo-900">📌 {t('bkNext')}</h4>
+          {setToday && missed.length > 0 && (
+            <div data-missed className="space-y-2 rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">
+              <p>{t('bkMissedScore', { s: missed.map((i) => itemLabel(i, lang)).join(listSep(lang)) })}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setExpanded(`${kind}:${missed[0].s}`)
+                  document.querySelector(`[data-hear="${missed[0].s}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+                }}
+                className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white"
+              >
+                {t('bkRecord')}
+              </button>
+            </div>
+          )}
           {setToday ? (
             <div className="flex items-start gap-2 rounded-xl bg-indigo-50 p-3">
               <div className="min-w-0 flex-1">

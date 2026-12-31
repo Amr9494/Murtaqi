@@ -57,6 +57,8 @@ export interface BookEntry {
   extra: Record<Kind, Session[]>
   /** الواجب ده لسه هو اللي عليه (مفيش واجب بعده من نفس النوع) */
   open: Record<Kind, boolean>
+  /** وقت الحلقة اللي كان المفروض يتسمّع فيها (الحلقة اللي بعدها) */
+  heardAt: Record<Kind, string | null>
 }
 
 /** نتيجة كل واجب = تسميع نفس السورة بعد الحلقة دي ولحد الحلقة اللي اتكتب فيها الواجب اللي بعده */
@@ -69,16 +71,18 @@ export function buildBook(plans: SessionPlan[], sessions: Session[]): BookEntry[
   }
   const used = new Set<string>()
   const entries = new Map<number, BookEntry>()
-  const blank = (at: string, day: string, plan: SessionPlan | null): BookEntry => ({ at, day, plan, lines: { new: [], review: [] }, extra: { new: [], review: [] }, open: { new: false, review: false } })
+  const blank = (at: string, day: string, plan: SessionPlan | null): BookEntry => ({ at, day, plan, lines: { new: [], review: [] }, extra: { new: [], review: [] }, open: { new: false, review: false }, heardAt: { new: null, review: null } })
   for (const p of sorted) entries.set(ms(p.started_at), blank(p.started_at, localDay(p.started_at), p))
   for (const kind of KINDS) {
     let nextAt = Infinity
+    let nextIso: string | null = null
     for (const p of sorted) {
       const items = planItems(p, kind)
       if (!items.length) continue
       const at = ms(p.started_at)
       const e = entries.get(at)!
       e.open[kind] = nextAt === Infinity
+      e.heardAt[kind] = nextIso
       e.lines[kind] = items.map((i) => {
         const found = (idx.get(`${kind}:${i.s}`) ?? []).filter((s) => ms(s.created_at) > at && ms(s.created_at) <= nextAt && s.from_ayah <= i.to && s.to_ayah >= i.from)
         const result = found.sort((a, b) => ms(b.created_at) - ms(a.created_at))[0] ?? null
@@ -86,6 +90,7 @@ export function buildBook(plans: SessionPlan[], sessions: Session[]): BookEntry[
         return { ...i, result }
       })
       nextAt = at
+      nextIso = p.started_at
     }
   }
   for (const s of sessions) {

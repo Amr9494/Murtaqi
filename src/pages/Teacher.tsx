@@ -388,7 +388,7 @@ export function TeacherStudent() {
           </button>
         )}
         {tab === 'sessions' && !fullLog && <CallHistory calls={d.calls} />}
-        {tab === 'sessions' && !fullLog && <Book plans={d.plans} sessions={d.sessions} calls={d.calls} />}
+        {tab === 'sessions' && !fullLog && <Book plans={d.plans} sessions={d.sessions} calls={d.calls} edit={{ learnerId: l.id, onSaved: d.reload }} />}
         {tab === 'sessions' && fullLog && (
           <SessionList
             sessions={d.sessions}

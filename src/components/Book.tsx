@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react'
 import { useI18n, type Lang } from '../lib/i18n'
 import { SURAHS, surah, surahName } from '../lib/quran'
 import { buildBook, isWhole, KINDS, localDay, planItems, planNote, planOf, wholeSurah, type BookEntry, type BookLine, type Item } from '../lib/book'
-import { assign, type Homework, type Kind } from '../lib/homework'
+import { supabase } from '../lib/supabase'
+import { assign, settleHomework, type Homework, type Kind } from '../lib/homework'
 import { memoryStrength, starsFor, type SurahProgress } from '../lib/progress'
 import { callMinutes, minutesKey, type CallRow } from '../lib/liveRoom'
 import type { SessionPlan } from '../lib/classroom'
@@ -237,8 +238,81 @@ export function EditHomework({
 }
 
 // ---------------- الدفتر ----------------
-function Line({ i, open, day }: { i: BookLine; open: boolean; day: string }) {
+/** المدرس يكتب درجة نسي يسجلها، أو يصلّح درجة متسجلة، من الدفتر نفسه */
+function LineEditor({ i, kind, open, heardAt, edit, onClose }: { i: BookLine; kind: Kind; open: boolean; heardAt: string | null; edit: Edit; onClose: () => void }) {
+  const { t } = useI18n()
+  const r = i.result
+  const max = surah(i.s).ayahs
+  const [f, setF] = useState({ score: r?.score ?? 9, mistakes: r?.mistakes ?? 0, tajweed_mistakes: r?.tajweed_mistakes ?? 0, from: r?.from_ayah ?? i.from, to: r?.to_ayah ?? i.to, note: r?.teacher_note ?? '' })
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState(false)
+  const run = async (job: () => PromiseLike<{ error: unknown }>) => {
+    setBusy(true)
+    setErr(false)
+    const { error } = await job()
+    setBusy(false)
+    if (error) return setErr(true)
+    onClose()
+    edit.onSaved()
+  }
+  const save = () =>
+    run(async () => {
+      const row = { from_ayah: f.from, to_ayah: f.to, score: f.score, mistakes: f.mistakes, tajweed_mistakes: f.tajweed_mistakes, teacher_note: f.note.trim() || null }
+      if (r) return supabase.from('sessions').update(row).eq('id', r.id)
+      const at = heardAt ?? new Date().toISOString()
+      const res = await supabase.from('sessions').insert({ ...row, learner_id: edit.learnerId, kind, surah: i.s, session_date: localDay(at), created_at: at })
+      // الواجب الحالي بس هو اللي يتشال من اللي عليه. القديم واجبه اتبدّل خلاص
+      return res.error || !open ? res : settleHomework(edit.learnerId, [{ kind, surah: i.s, to_ayah: f.to }])
+    })
+  const counter = (label: string, k: 'score' | 'mistakes' | 'tajweed_mistakes' | 'from' | 'to', lo: number, top: number) => (
+    <div className="flex items-center gap-2">
+      <span className="flex-1 text-sm font-semibold text-slate-700">{label}</span>
+      <button type="button" aria-label={`− ${label}`} disabled={f[k] <= lo} onClick={() => setF({ ...f, [k]: f[k] - 1 })} className="h-9 w-9 rounded-lg bg-slate-100 font-bold disabled:opacity-30">
+        −
+      </button>
+      <b className="w-11 text-center" dir="ltr">
+        {k === 'score' ? `${f[k]}/10` : f[k]}
+      </b>
+      <button type="button" aria-label={`+ ${label}`} disabled={f[k] >= top} onClick={() => setF({ ...f, [k]: f[k] + 1 })} className="h-9 w-9 rounded-lg bg-slate-100 font-bold disabled:opacity-30">
+        +
+      </button>
+    </div>
+  )
+  return (
+    <div data-line-editor className="mt-2 space-y-2 rounded-xl bg-white p-3">
+      {counter(t('score'), 'score', 0, 10)}
+      {counter(t('mistakes'), 'mistakes', 0, 99)}
+      {counter(t('tajweedMistakes'), 'tajweed_mistakes', 0, 99)}
+      {counter(t('from'), 'from', 1, f.to)}
+      {counter(t('to'), 'to', f.from, max)}
+      <textarea value={f.note} maxLength={500} rows={2} aria-label={t('teacherNote')} placeholder={t('teacherNote')} onChange={(e) => setF({ ...f, note: e.target.value })} className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+      {err && <p className="text-sm font-semibold text-rose-600">{t('notSaved')}</p>}
+      <div className="flex gap-2">
+        <Btn type="button" variant="success" className="flex-1" disabled={busy} onClick={save}>
+          {t('save')}
+        </Btn>
+        {r && !open && (
+          <Btn type="button" variant="danger" disabled={busy} onClick={() => confirm(t('confirmDelete')) && run(() => supabase.from('sessions').delete().eq('id', r.id))}>
+            {t('delete')}
+          </Btn>
+        )}
+        <Btn type="button" variant="soft" disabled={busy} onClick={onClose}>
+          {t('cancel')}
+        </Btn>
+      </div>
+    </div>
+  )
+}
+
+/** موجودة عند المدرس بس */
+interface Edit {
+  learnerId: string
+  onSaved: () => void
+}
+
+function Line({ i, kind, open, heardAt = null, day, edit }: { i: BookLine; kind: Kind; open: boolean; heardAt?: string | null; day: string; edit?: Edit }) {
   const { t, lang } = useI18n()
+  const [editing, setEditing] = useState(false)
   const r = i.result
   const slips = r ? r.mistakes + r.tajweed_mistakes : 0
   return (
@@ -262,16 +336,22 @@ function Line({ i, open, day }: { i: BookLine; open: boolean; day: string }) {
         ) : (
           <span className={`text-xs font-semibold ${open ? 'text-slate-500' : 'text-amber-700'}`}>{t(open ? 'bkWaiting' : 'bkNotHeard')}</span>
         )}
+        {edit && !editing && (
+          <button type="button" data-edit-line onClick={() => setEditing(true)} className={`shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-bold ${r ? 'bg-white text-slate-600 ring-1 ring-slate-200' : 'bg-emerald-600 text-white'}`}>
+            {t(r ? 'edit' : 'bkRecord')}
+          </button>
+        )}
       </div>
       {r?.teacher_note && <p className="mt-1 text-xs leading-5 text-amber-900">💬 {r.teacher_note}</p>}
       {r && r.session_date !== day && <div className="text-[11px] text-slate-500">{t('bkHeardOn', { d: formatDate(r.session_date, lang) })}</div>}
+      {edit && editing && <LineEditor i={i} kind={kind} open={open} heardAt={heardAt} edit={edit} onClose={() => setEditing(false)} />}
     </li>
   )
 }
 
 const asLine = (s: Session): BookLine => ({ s: s.surah, from: s.from_ayah, to: s.to_ayah, result: s })
 
-function EntryPart({ e, kind }: { e: BookEntry; kind: Kind }) {
+function EntryPart({ e, kind, edit }: { e: BookEntry; kind: Kind; edit?: Edit }) {
   const { t } = useI18n()
   const st = KIND_STYLE[kind]
   const note = e.plan && e.lines[kind].length ? planNote(e.plan, kind) : null
@@ -284,7 +364,7 @@ function EntryPart({ e, kind }: { e: BookEntry; kind: Kind }) {
       {e.lines[kind].length > 0 && (
         <ul className="divide-y divide-black/5">
           {e.lines[kind].map((i) => (
-            <Line key={i.s} i={i} open={e.open[kind]} day={e.day} />
+            <Line key={i.s} i={i} kind={kind} open={e.open[kind]} heardAt={e.heardAt[kind]} day={e.day} edit={edit} />
           ))}
         </ul>
       )}
@@ -294,7 +374,7 @@ function EntryPart({ e, kind }: { e: BookEntry; kind: Kind }) {
           {e.plan && <div className="mt-2 text-xs font-bold text-slate-500">{t('bkExtra')}</div>}
           <ul className="divide-y divide-black/5">
             {e.extra[kind].map((s) => (
-              <Line key={s.id} i={asLine(s)} open={false} day={e.day} />
+              <Line key={s.id} i={asLine(s)} kind={kind} open={false} day={e.day} edit={edit} />
             ))}
           </ul>
         </>
@@ -304,7 +384,7 @@ function EntryPart({ e, kind }: { e: BookEntry; kind: Kind }) {
 }
 
 /** كل حلقة بتاريخها: الجديد لوحده والمراجعة لوحدها، ودرجة كل واجب عند تاريخه */
-export function Book({ plans, sessions, calls = [], only, limit = 8 }: { calls?: CallRow[]; plans: SessionPlan[]; sessions: Session[]; only?: Kind; limit?: number }) {
+export function Book({ plans, sessions, calls = [], only, limit = 8, edit }: { edit?: Edit; calls?: CallRow[]; plans: SessionPlan[]; sessions: Session[]; only?: Kind; limit?: number }) {
   const { t, lang } = useI18n()
   const [filter, setFilter] = useState<Kind | null>(null)
   const [max, setMax] = useState(limit)
@@ -340,7 +420,7 @@ export function Book({ plans, sessions, calls = [], only, limit = 8 }: { calls?:
             {day === localDay() && <span className="ms-2 text-xs font-bold text-indigo-600">{t('today')}</span>}
             {spent(day) > 0 && <span className="ms-2 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-bold text-indigo-700">{t(minutesKey(spent(day)), { n: spent(day) })}</span>}
           </h3>
-          {kinds.flatMap((k) => entries.map((e) => <EntryPart key={k + e.at} e={e} kind={k} />))}
+          {kinds.flatMap((k) => entries.map((e) => <EntryPart key={k + e.at} e={e} kind={k} edit={edit} />))}
         </section>
       ))}
       {list.length > max && (

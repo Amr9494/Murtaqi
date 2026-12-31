@@ -451,6 +451,8 @@ export const FI: Record<TKey, string> = {
   bkSameAsLast: 'Sama kuin viimeksi',
   bkWaiting: 'Ei vielä kuunneltu',
   bkNotHeard: 'Ei kuunneltu',
+  bkRecord: 'Lisää arvosana',
+  bkMissedScore: 'Edellisestä läksystä ei ole arvosanaa: {s}. Jos oppilas luki sen, lisää arvosana.',
   bkHeardOn: 'Kuunneltu {d}',
   bkExtra: 'Kuunneltu tällä tunnilla',
   bkFinishTab: 'Muistiinpanot',

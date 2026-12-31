@@ -433,6 +433,8 @@ const DICT = {
   bkSameAsLast: ['مثل السابق', 'Same as last'],
   bkWaiting: ['لم يُسمَّع بعد', 'Not heard yet'],
   bkNotHeard: ['لم يُسمَّع', 'Not heard'],
+  bkRecord: ['تسجيل الدرجة', 'Add score'],
+  bkMissedScore: ['لم تُسجَّل درجة الواجب السابق: {s}. إن كان الطالب قد سمّعه، فسجّل درجته.', 'No score saved for the previous homework: {s}. If the student recited it, add the score.'],
   bkHeardOn: ['سُمِّع في {d}', 'Heard {d}'],
   bkExtra: ['سُمِّع في هذه الحلقة', 'Heard in this session'],
   bkFinishTab: ['ملاحظات', 'Notes'],
