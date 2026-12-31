@@ -135,8 +135,21 @@ function SurahJumpBar({ at, onJump }: { at: Item; onJump: (x: Item) => void }) {
   )
 }
 
+export interface LiveMark {
+  surah: number
+  ayah: number
+  wordIndex: number
+  kind: MarkKind | null
+  ts: number
+}
+
 /** تحميل ومزامنة علامات الكلمات لسورة واحدة لحظيًا */
-function useSurahMarks(learnerId: string | undefined, surah: number | undefined, onMutate?: () => void) {
+function useSurahMarks(
+  learnerId: string | undefined,
+  surah: number | undefined,
+  onMutate?: () => void,
+  liveMark?: LiveMark | null
+) {
   const [marks, setMarks] = useState<Map<string, MarkKind>>(() => new Map())
   const [ready, setReady] = useState(true)
 
@@ -153,6 +166,18 @@ function useSurahMarks(learnerId: string | undefined, surah: number | undefined,
   useEffect(() => {
     void reload()
   }, [reload])
+
+  // تطبيق أي تظليل واصل فوريًا عبر LiveKit بدون انتظار قاعدة البيانات
+  useEffect(() => {
+    if (!liveMark || liveMark.surah !== surah) return
+    const key = wordKey(liveMark.ayah, liveMark.wordIndex)
+    setMarks((old) => {
+      const m = new Map(old)
+      if (liveMark.kind) m.set(key, liveMark.kind)
+      else m.delete(key)
+      return m
+    })
+  }, [liveMark, surah])
 
   useEffect(() => {
     if (!learnerId || !surah || isDemo(learnerId)) return
@@ -347,14 +372,23 @@ function SurahText({
     onShown?.(itemKey(at))
   }, [shown, from, at.to])
 
+  const lastFollowAyah = useRef<number>(0)
   useEffect(() => {
     const el = box.current
     if (!shown || !el || !followPos) return
     const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight)
     if (maxScroll <= 0) return
-    const target = Math.round(Math.max(0, Math.min(1, followPos.ratio)) * maxScroll)
-    if (Math.abs(el.scrollTop - target) > 4) {
-      el.scrollTo({ top: target, behavior: 'smooth' })
+    const a = el.querySelector<HTMLElement>(`[data-ayah="${followPos.ayah}"]`)
+    let target: number
+    if (a && followPos.ayah !== lastFollowAyah.current) {
+      lastFollowAyah.current = followPos.ayah
+      target = followPos.ayah > 1 ? a.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 16 : 0
+    } else {
+      target = Math.round(Math.max(0, Math.min(1, followPos.ratio)) * maxScroll)
+    }
+    const clamped = Math.max(0, Math.min(maxScroll, Math.round(target)))
+    if (Math.abs(el.scrollTop - clamped) > 4) {
+      el.scrollTo({ top: clamped, behavior: 'smooth' })
     }
   }, [shown, followPos])
 
@@ -499,16 +533,18 @@ export function SharedMushaf({
   at,
   learnerId,
   followPos,
+  liveMark,
   onShown
 }: {
   at: Item
   learnerId?: string
   followPos?: ScrollPos | null
+  liveMark?: LiveMark | null
   onShown: (key: string) => void
 }) {
   const { t, lang } = useI18n()
   const [size, resize] = useSize()
-  const { marks } = useSurahMarks(learnerId, at.s)
+  const { marks } = useSurahMarks(learnerId, at.s, undefined, liveMark)
   return (
     <section aria-label={t('mushaf')} data-shared={itemKey(at)} className="flex h-full min-h-0 flex-col bg-white">
       <header className="flex items-center gap-1.5 border-b border-slate-100 p-1.5 ps-3">
@@ -530,6 +566,7 @@ export default function Mushaf({
   seen,
   onShare,
   onScrollPos,
+  onWordMark,
   onClose
 }: {
   learner: Learner | null
@@ -542,6 +579,7 @@ export default function Mushaf({
   seen: string
   onShare: (at: Item | null) => void
   onScrollPos?: (pos: ScrollPos) => void
+  onWordMark?: (mark: LiveMark) => void
   onClose: () => void
 }) {
   const { t, lang } = useI18n()
@@ -644,7 +682,14 @@ export default function Mushaf({
           size={size}
           marks={marks}
           activeTool={id && marksReady ? tool : null}
-          onPaintWord={id && marksReady ? (a, wi, k) => void paintWord(a, wi, k) : undefined}
+          onPaintWord={
+            id && marksReady
+              ? (a, wi, k) => {
+                  void paintWord(a, wi, k)
+                  if (shared && n) onWordMark?.({ surah: n, ayah: a, wordIndex: wi, kind: k, ts: Date.now() })
+                }
+              : undefined
+          }
           onScrollPos={shared ? onScrollPos : undefined}
         />
       ) : (
