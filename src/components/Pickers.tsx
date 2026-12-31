@@ -1,11 +1,11 @@
-import Avatar, { ARCHETYPES, GROWN_ARCHETYPES, OTHER_ARCHETYPES, COLORS, SKINS, archInfo, parseAvatar } from './Avatar'
+import Avatar, { ARCHETYPES, GROWN_ARCHETYPES, COLORS, SKINS, archInfo, parseAvatar } from './Avatar'
 import { WORLDS } from '../lib/worlds'
 import { useI18n, nameOf } from '../lib/i18n'
 import { initialAvatar, isChosen, markChosen } from '../lib/age'
 
 const GRID = 'grid grid-cols-5 gap-2 sm:grid-cols-6'
 
-/** grownName: اسم الطالب الكبير، فتظهر له صور الكبار وأول حرف من اسمه، والشخصيات العادية تحتها */
+/** grownName: اسم الطالب الكبير، فتظهر له شخصيات الكبار وأول حرف من اسمه */
 export function AvatarPicker({ value, onChange, grownName }: { value: string; onChange: (v: string) => void; grownName?: string }) {
   const { t, lang } = useI18n()
   const grown = grownName !== undefined
@@ -69,12 +69,6 @@ export function AvatarPicker({ value, onChange, grownName }: { value: string; on
           )}
           {(grown ? GROWN_ARCHETYPES : ARCHETYPES).map(tile)}
         </div>
-        {grown && (
-          <details className="mt-3">
-            <summary className="cursor-pointer py-1 text-sm font-bold text-slate-600">{t('avMore')}</summary>
-            <div className={`mt-2 ${GRID}`}>{OTHER_ARCHETYPES.map(tile)}</div>
-          </details>
-        )}
       </div>
     </div>
   )

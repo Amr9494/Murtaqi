@@ -4,6 +4,8 @@ import { GROWN, shade, type Arch } from './GrownAvatars'
 
 export const COLORS = ['#ef4444', '#3b82f6', '#22c55e', '#a855f7', '#f59e0b', '#ec4899', '#14b8a6', '#f97316']
 const BGS = ['#fee2e2', '#dbeafe', '#dcfce7', '#f3e8ff', '#fef3c7', '#fce7f3', '#ccfbf1', '#ffedd5']
+// خلفية غامقة لشخصيات الكبار، بنفس ترتيب COLORS
+const DEEP = ['#3b1420', '#14274f', '#0f3a2a', '#2b1b4d', '#40290c', '#43143a', '#0f3a3a', '#42200e']
 export const SKINS = ['#ffdbb4', '#f1c27d', '#e0ac69', '#c68642', '#8d5524']
 const DARK = '#1f2937'
 const HAIR = '#3b2a20'
@@ -501,8 +503,7 @@ const KIDS: Record<string, Arch> = {
 const ARCH: Record<string, Arch> = { ...KIDS, ...GROWN }
 export const ARCHETYPES = Object.keys(KIDS)
 export const GROWN_ARCHETYPES = Object.keys(GROWN)
-/** الكبار من غير صور بشر خالص: رموزهم، والحيوانات والمخلوقات من شخصيات الصغيرين */
-export const OTHER_ARCHETYPES = ARCHETYPES.filter((a) => !ARCH[a].human)
+/** الكبار من غير صور بشر خالص */
 export const isHumanless = (a: string) => !!ARCH[a] && !ARCH[a].human
 export const archInfo = (k: string) => ARCH[k] ?? ARCH.hero
 
@@ -544,7 +545,7 @@ export default function Avatar({ id, size = 64, ring, className = '' }: { id: st
         </clipPath>
       </defs>
       <g clipPath={`url(#${clipId})`}>
-        <rect width={100} height={100} fill={BGS[color]} />
+        <rect width={100} height={100} fill={(GROWN[arch] ? DEEP : BGS)[color]} />
         {def.draw(COLORS[color], SKINS[skin])}
       </g>
     </svg>
