@@ -7,7 +7,8 @@ import { computeProgress, starsFor } from '../lib/progress'
 import { assign, type Kind } from '../lib/homework'
 import { KINDS, PASS, localDay, ms, nextNew, planItems, planNote, wholeSurah, type Item } from '../lib/book'
 import { useLearnerData } from '../lib/data'
-import type { Learner, Session, TajweedLesson } from '../lib/types'
+import type { Learner, Note, Session, TajweedLesson } from '../lib/types'
+import { TO_STUDENT } from '../lib/data'
 import { fetchTajweedExtras, freshAssigned, NO_TAJWEED_EXTRAS, savePlan, setTajweedCheck, setTajweedHomework, type SessionPlan, type TajweedExtras } from '../lib/classroom'
 import { isGrown } from '../lib/age'
 import { AssignForm, Book, KIND_STYLE, itemLabel } from './Book'
@@ -234,9 +235,13 @@ function Live({ learner, initialTab, d, onDone }: { learner: Learner; initialTab
     loadTj()
   }
 
-  // ---------------- الختام ----------------
+  // ---------------- ملاحظات ----------------
   const [sticker, setSticker] = useState<string | null>(null)
-  const [parentNote, setParentNote] = useState('')
+  // اللي اتكتب ولسه ما اتحفظش يفضل موجود لو الشاشة اتقفلت
+  const [parentNote, setParentNote] = useDraft(`parent.${learner.id}`)
+  const [kidNote, setKidNote] = useDraft(`kid.${learner.id}`)
+  const [sent, setSent] = useState<Note[]>(() => d.notes.filter((n) => n.author_role !== 'parent' && localDay(n.created_at) === today))
+  const [saved, setSaved] = useState(false)
   const [apptDate, setApptDate] = useState('')
   const [apptTime, setApptTime] = useState('16:00')
   const [apptMin, setApptMin] = useState(30)
@@ -247,17 +252,34 @@ function Live({ learner, initialTab, d, onDone }: { learner: Learner; initialTab
     if (error) throw error
     doneSteps.current.add(key)
   }
-  const finish = async () => {
+  const write = async (body: string, author_role: string) => {
+    const { data, error } = await supabase.from('notes').insert({ learner_id: learner.id, body, author_id: profile!.id, author_name: profile!.display_name, author_role }).select('*').single()
+    if (data) setSent((o) => [data as Note, ...o])
+    return error
+  }
+  const unsend = async (n: Note) => {
+    if (!confirm(t('confirmDelete'))) return
+    const { error } = await supabase.from('notes').delete().eq('id', n.id)
+    if (error) return setErr(t('notSaved'))
+    setSent((o) => o.filter((x) => x.id !== n.id))
+  }
+  const filled = Boolean(parentNote.trim() || kidNote.trim() || sticker || apptDate)
+  const saveNotes = async () => {
     setBusy(true)
     setErr(null)
     try {
-      if (parentNote.trim() && profile)
-        await once('note', async () => (await supabase.from('notes').insert({ learner_id: learner.id, body: parentNote.trim(), author_id: profile.id, author_name: profile.display_name, author_role: 'teacher' })).error)
+      if (parentNote.trim() && profile) await once('note', () => write(parentNote.trim(), 'teacher'))
+      if (kidNote.trim() && profile) await once('kid', () => write(kidNote.trim(), TO_STUDENT))
       if (sticker) await once('sticker', () => giveSticker(learner.id, sticker, d.rewards.wish))
       if (tj.ready && apptDate && apptTime)
         await once('appt', async () => (await supabase.from('appointments').insert({ learner_id: learner.id, starts_at: new Date(`${apptDate}T${apptTime}:00`).toISOString(), minutes: apptMin, kind: 'mixed', note: null })).error)
       if (ready && plans.some((p) => isNow(p.started_at))) await once('done', async () => savePlan(learner.id, startedAt, { ...(await freshAssigned(learner.id, startedAt, cur.assigned)), done: true }))
-      onDone()
+      doneSteps.current.clear()
+      setParentNote('')
+      setKidNote('')
+      setSticker(null)
+      setApptDate('')
+      setSaved(true)
     } catch {
       setErr(t('notSaved'))
     }
@@ -586,8 +608,11 @@ function Live({ learner, initialTab, d, onDone }: { learner: Learner; initialTab
               <StickerPicker rewards={d.rewards} value={sticker} onChange={setSticker} />
             </div>
           )}
-          <Field label={t('lsNoteParent')}>
-            <textarea value={parentNote} onChange={(e) => setParentNote(e.target.value)} rows={2} className="w-full rounded-xl border border-slate-200 p-2" />
+          <Field label={t('lsNoteParent')} hint={t('lsNoteParentHint')}>
+            <textarea value={parentNote} maxLength={1000} onChange={(e) => setParentNote(e.target.value)} rows={2} className="w-full rounded-xl border border-slate-200 p-2" />
+          </Field>
+          <Field label={t('lsNoteKid')} hint={t('lsNoteKidHint')}>
+            <textarea value={kidNote} maxLength={1000} onChange={(e) => setKidNote(e.target.value)} rows={2} className="w-full rounded-xl border border-slate-200 p-2" />
           </Field>
           {tj.ready && (
             <div className="space-y-2 rounded-2xl border border-slate-100 p-3">
@@ -599,14 +624,55 @@ function Live({ learner, initialTab, d, onDone }: { learner: Learner; initialTab
               </div>
             </div>
           )}
-          <Btn type="button" variant="success" className="w-full !py-3" disabled={busy} onClick={finish}>
-            {t('lsFinish')}
+          <Btn type="button" variant="success" className="w-full !py-3" disabled={busy || !filled} onClick={saveNotes}>
+            {saved && !filled ? `✓ ${t('lsNotesSaved')}` : t('lsSaveNotes')}
           </Btn>
+          {sent.length > 0 && (
+            <section data-sent className="space-y-2 rounded-2xl bg-slate-50 p-3">
+              <h4 className="text-sm font-extrabold text-slate-700">{t('lsSentToday')}</h4>
+              {sent.map((n) => (
+                <div key={n.id} className="flex items-start gap-2 rounded-xl bg-white p-2.5">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-bold text-slate-500">{t(n.author_role === TO_STUDENT ? 'noteToKid' : 'noteToParent')}</div>
+                    <p className="whitespace-pre-wrap text-sm">{n.body}</p>
+                  </div>
+                  {n.author_id === profile?.id && (
+                    <button type="button" onClick={() => unsend(n)} aria-label={t('delete')} className="px-1 text-rose-500">
+                      ✕
+                    </button>
+                  )}
+                </div>
+              ))}
+            </section>
+          )}
+          {saved && !filled && (
+            <Btn type="button" variant="soft" className="w-full" onClick={onDone}>
+              {t('close')}
+            </Btn>
+          )}
         </div>
       )}
       {err && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-700">{err}</p>}
     </div>
   )
+}
+
+function useDraft(key: string) {
+  const k = `murtaqi.draft.${key}`
+  const [v, setV] = useState(() => {
+    try {
+      return sessionStorage.getItem(k) ?? ''
+    } catch {
+      return ''
+    }
+  })
+  const set = (x: string) => {
+    setV(x)
+    try {
+      x ? sessionStorage.setItem(k, x) : sessionStorage.removeItem(k)
+    } catch {}
+  }
+  return [v, set] as const
 }
 
 /** تسميع السورة دي بعد ما الواجب اتكتب */

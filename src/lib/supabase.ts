@@ -11,3 +11,7 @@ export const supabase = createClient(url || 'https://placeholder.supabase.co', k
   // طلبات الطالب التجريبي بتترد من الذاكرة وما بتوصلش للسيرفر
   global: { fetch: async (input, init) => demoFetch(input, init) ?? fetch(input, init) }
 })
+
+/** القناة لازم اسمها ما يتكررش: المكالمة ممكن تكون شغالة في مربع صغير وصفحة تانية بتسمع لنفس الجدول */
+let channels = 0
+export const channelId = () => ++channels

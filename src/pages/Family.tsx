@@ -14,7 +14,7 @@ import { currentRank } from '../lib/progress'
 import { surahName } from '../lib/quran'
 import Avatar from '../components/Avatar'
 import LearnerEditor from '../components/LearnerEditor'
-import { NotesThread } from '../components/Sessions'
+import { CallHistory, NotesThread, TeacherMessage } from '../components/Sessions'
 import { Book } from '../components/Book'
 import { SetupButton } from '../components/Setup'
 import { Btn, Card, Empty, Field, LangToggle, Logo, Modal, ProgressBar, Spinner, TopBar } from '../components/ui'
@@ -268,6 +268,7 @@ function ChildPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
         <Stat label={t('avgScore')} value={d.stats.avg == null ? '—' : d.stats.avg.toFixed(1)} />
       </div>
       <div className="space-y-3 px-4 pb-4">
+        <TeacherMessage notes={d.notes} to="parent" />
         <NextSessionCard learnerId={l.id} teacherId={l.teacher_id} />
         {d.homework.list.map((h) => (
           <HomeworkCard key={h.kind + h.surahs.join()} hw={h} data={d.homework} canTick onChange={d.reload} />
@@ -286,7 +287,10 @@ function ChildPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
       </div>
       <div className="p-4">
         {tab === 'sessions' ? (
-          <Book plans={d.plans} sessions={d.sessions} limit={4} />
+          <div className="space-y-3">
+            <Book plans={d.plans} sessions={d.sessions} calls={d.calls} limit={4} />
+            <CallHistory calls={d.calls} />
+          </div>
         ) : tab === 'stats' ? (
           <StudentStats sessions={d.sessions} certs={d.certs} />
         ) : tab === 'certs' ? (

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { supabase } from './supabase'
+import { channelId, supabase } from './supabase'
 import { fetchAssistants, fetchMyTeachers } from './classroom'
 import { playSoftAck } from './liveRoom'
 import type { Learner } from './types'
@@ -31,13 +31,15 @@ export const canSendTo = (l: Learner, m: Teammate, meId: string) => l.teacher_id
  * الزملاء وحالتهم والشات.
  * ready=false: ملف supabase/add-team-room.sql لسه ما اتشغّلش، فالأسماء بتظهر من غير حالة ولا شات.
  */
-export function useTeam(meId: string | undefined, room?: { open: boolean; learners: string[] }) {
+export function useTeam(meId: string | undefined, room?: { open: boolean; learners: string[]; /** المكالمة على جهاز تاني، وهو اللي بيبلّغ عن الغرفة */ away?: boolean }) {
   const [ready, setReady] = useState(true)
   const [members, setMembers] = useState<Teammate[]>([])
   const [messages, setMessages] = useState<StaffMessage[]>([])
   const [toast, setToast] = useState<StaffMessage | null>(null)
   const known = useRef<Set<string> | null>(null)
   const open = !!room?.open
+  const away = useRef(false)
+  away.current = !!room?.away
   const inside = room?.learners.join() ?? ''
 
   const refresh = useCallback(async () => {
@@ -72,7 +74,7 @@ export function useTeam(meId: string | undefined, room?: { open: boolean; learne
     if (!meId) return
     refresh()
     const ch = supabase
-      .channel(`murtaqi-staff-${meId}`)
+      .channel(`murtaqi-staff-${meId}-${channelId()}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'staff_messages', filter: `recipient_id=eq.${meId}` }, () => refresh())
       .subscribe()
     const timer = setInterval(refresh, open ? 5000 : 15000)
@@ -93,7 +95,7 @@ export function useTeam(meId: string | undefined, room?: { open: boolean; learne
   useEffect(() => {
     if (!open || !ready) return
     return () => {
-      supabase.rpc('live_ping', { p_open: false, p_learners: [] }).then(() => {})
+      if (!away.current) supabase.rpc('live_ping', { p_open: false, p_learners: [] }).then(() => {})
     }
   }, [open, ready])
 

@@ -1,6 +1,6 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { supabase } from '../lib/supabase'
+import { channelId, supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
 import { useLearnerData } from '../lib/data'
@@ -8,7 +8,7 @@ import { fetchMyTeachers } from '../lib/classroom'
 import { canSendTo, useTeam, type Teammate } from '../lib/team'
 import AddMate from '../components/AddMate'
 import TeamChat from '../components/TeamChat'
-import { enterWaitingRoom, fetchLiveRooms, isStale, leaveLiveRoom, moveLearnerToRoom, playChime, type RoomRow } from '../lib/liveRoom'
+import { enterWaitingRoom, fetchLiveRooms, isStale, leaveLiveRoom, moveLearnerToRoom, pingWaiting, playChime, sweepWaiting, tickCall, type RoomRow } from '../lib/liveRoom'
 import { itemKey, type BoardMsg, type Item, type LiveMark, type ScrollPos } from '../lib/mushaf'
 import { closeNotification, signal, type SignalResult } from '../lib/push'
 import type { Learner } from '../lib/types'
@@ -67,6 +67,45 @@ function Ringer({ learnerId }: { learnerId: string }) {
   )
 }
 
+/** من إمتى كل طالب متصل بالمكالمة، وتسجيل المدة في السجل كل نص دقيقة */
+function useCallTime(ids: string) {
+  const [since, setSince] = useState<Record<string, number>>({})
+  const seen = useRef<Record<string, { from: number; last: number }>>({})
+  useEffect(() => {
+    if (!ids) return
+    const list = ids.split(',')
+    let live = true
+    const beat = () => {
+      for (const id of list) {
+        const now = Date.now()
+        const o = seen.current[id]
+        // نفس مهلة قاعدة البيانات: قطع أقل من 3 دقايق ما يبدأش العد من الأول
+        const mine = o && now - o.last < 180_000 ? { from: o.from, last: now } : { from: now, last: now }
+        seen.current[id] = mine
+        setSince((x) => (x[id] === mine.from ? x : { ...x, [id]: mine.from }))
+        tickCall(id).then((secs) => {
+          if (secs === null || !live) return
+          const from = Date.now() - secs * 1000
+          if (Math.abs(from - mine.from) < 2500) return
+          seen.current[id] = { from, last: Date.now() }
+          setSince((x) => ({ ...x, [id]: from }))
+        })
+      }
+    }
+    beat()
+    const timer = setInterval(beat, 30_000)
+    return () => {
+      live = false
+      clearInterval(timer)
+      for (const id of list) {
+        if (seen.current[id]) seen.current[id].last = Date.now()
+        void tickCall(id)
+      }
+    }
+  }, [ids])
+  return since
+}
+
 /** الطالب في قاعة الانتظار: إشعار للمدرس حتى لو التطبيق مقفول عنده */
 function NudgeButton({ learnerId }: { learnerId: string }) {
   const { t } = useI18n()
@@ -91,7 +130,8 @@ function NudgeButton({ learnerId }: { learnerId: string }) {
 }
 
 // ================= غرفة الحلقة للمدرس والمساعد (/teacher/live) =================
-export function TeacherClassroom() {
+/** mini: المدرس في صفحة تانية، فمفيش ظاهر غير مربع المكالمة. الصفحة كلها فاضلة في مكانها عشان المكالمة ما تتقطعش */
+export function TeacherClassroom({ mini = false, onClose, onExpand }: { mini?: boolean; onClose: () => void; onExpand: () => void }) {
   const { t } = useI18n()
   const { profile } = useAuth()
   const nav = useNavigate()
@@ -105,6 +145,7 @@ export function TeacherClassroom() {
   const [seen, setSeen] = useState('')
   const [roomsReady, setRoomsReady] = useState(true)
   const [allRooms, setRooms] = useState<RoomRow[]>([])
+  const [loaded, setLoaded] = useState(false)
   const [grading, setGrading] = useState<Learner | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const prevWaitingIds = useRef<Set<string> | null>(null)
@@ -125,10 +166,14 @@ export function TeacherClassroom() {
     loadBase()
   }, [loadBase])
 
+  /** نفس الحساب بيكلّم الطالب من جهاز تاني */
+  const [moved, setMoved] = useState(false)
+
   const learnerIds = useMemo(() => (learners ?? []).map((l) => l.id), [learners])
   const learnerMap = useMemo(() => new Map((learners ?? []).map((l) => [l.id, l])), [learners])
   const inside = useMemo(() => [...online].sort(), [online])
-  const team = useTeam(profile?.id, { open: Boolean(profile), learners: inside })
+  const since = useCallTime(inside.join())
+  const team = useTeam(profile?.id, { open: Boolean(profile) && !moved, away: moved, learners: inside })
   const teamMap = useMemo(() => new Map(team.members.map((m) => [m.id, m])), [team.members])
 
   const refreshRooms = useCallback(async () => {
@@ -136,6 +181,7 @@ export function TeacherClassroom() {
     const res = await fetchLiveRooms(learnerIds)
     setRoomsReady(res.ready)
     setRooms(res.rows)
+    setLoaded(true)
     // نغمة لطيفة لو طالب جديد دخل قاعة الانتظار
     const waitingNow = new Set(res.rows.filter((r) => r.status === 'waiting').map((r) => r.learner_id))
     if (prevWaitingIds.current !== null) {
@@ -153,12 +199,15 @@ export function TeacherClassroom() {
     if (!learnerIds.length) return
     refreshRooms()
     const ch = supabase
-      .channel('murtaqi-teacher-rooms')
+      .channel(`murtaqi-teacher-rooms-${channelId()}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'learner_rooms' }, () => refreshRooms())
       .subscribe()
     const timer = setInterval(refreshRooms, 5000)
+    sweepWaiting()
+    const sweep = setInterval(sweepWaiting, 20_000)
     return () => {
       clearInterval(timer)
+      clearInterval(sweep)
       supabase.removeChannel(ch)
     }
   }, [learnerIds, refreshRooms])
@@ -174,8 +223,25 @@ export function TeacherClassroom() {
     if (!hasAdmitted && online.size > 0) setOnline(new Set())
   }, [hasAdmitted, online.size])
 
-  if (!profile || !learners) return <Spinner />
+  const callOn = hasAdmitted || online.size > 0
+  const alone = online.size === 0
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
+  // المربع الصغير بيختفي لما الحلقة تخلص، أو لو المدرس لوحده 5 دقايق (عشان دقايق المكالمات)
+  useEffect(() => {
+    if (!mini || (!loaded && learnerIds.length)) return
+    if (!callOn) return closeRef.current()
+    if (!alone) return
+    const timer = setTimeout(() => closeRef.current(), 5 * 60_000)
+    return () => clearTimeout(timer)
+  }, [mini, loaded, learnerIds.length, callOn, alone])
 
+  if (!profile || !learners) return mini ? null : <Spinner />
+
+  const leave = () => {
+    onClose()
+    nav('/teacher')
+  }
   const rooms = allRooms.filter((r) => online.has(r.learner_id) || !isStale(r))
   // اللي مستنيني أنا الأول، وبعدين اللي مستنيين المدرس اللي بساعده
   const waiting = rooms
@@ -232,12 +298,13 @@ export function TeacherClassroom() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-24">
-      <TopBar title={t('liveRoomTitle')} />
-      <main className="mx-auto max-w-6xl space-y-4 px-4 py-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <button onClick={() => nav('/teacher')} className="text-sm font-bold text-indigo-600">
+    <div className={mini ? '' : 'min-h-screen bg-slate-50 pb-24'}>
+      {!mini && <TopBar title={t('liveRoomTitle')} />}
+      <main className={mini ? '' : 'mx-auto max-w-6xl space-y-4 px-4 py-4'}>
+        <div className={mini ? 'hidden' : 'flex flex-wrap items-center justify-between gap-2'}>
+          <button onClick={() => nav('/teacher')} className="text-start text-sm font-bold text-indigo-600">
             ← {t('myStudents')}
+            {inMyRoom.length > 0 && !moved && <span className="ms-1 font-semibold text-emerald-700">({t('callStaysOn')})</span>}
           </button>
           <div className="flex items-center gap-2 text-xs font-bold text-slate-600">
             <span className="rounded-full bg-amber-100 px-2.5 py-1 text-amber-900">⏳ {t('liveWaiting')}: {waiting.length}</span>
@@ -245,19 +312,23 @@ export function TeacherClassroom() {
           </div>
         </div>
 
-        {!roomsReady && <p className="rounded-2xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">{t('liveSqlSetup')}</p>}
+        {!roomsReady && !mini && <p className="rounded-2xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">{t('liveSqlSetup')}</p>}
 
-        <div className={`grid gap-4 ${mushaf ? '' : 'lg:grid-cols-[1fr_340px]'}`}>
+        <div className={mini ? '' : `grid gap-4 ${mushaf ? '' : 'lg:grid-cols-[1fr_340px]'}`}>
           {/* العمود الرئيسي: المكالمة */}
-          <div className="min-w-0 space-y-3">
+          <div className={mini ? '' : 'min-w-0 space-y-3'}>
             {/* المكالمة بتفتح بس لما يكون فيه طالب في الغرفة، عشان ما تستهلكش دقايق في الانتظار */}
-            <div className={mushaf ? 'grid items-start gap-3 lg:grid-cols-2' : ''}>
+            <div className={mushaf && !mini ? 'grid items-start gap-3 lg:grid-cols-2' : ''}>
             {inMyRoom.length > 0 ? (
             <VideoCall
               compact={mushaf}
               hostId={profile.id}
               canAlert
               onPeers={onPeers}
+              onMoved={setMoved}
+              since={(currentStudent && inCall.length && since[currentStudent.id]) || null}
+              mini={mini}
+              onExpand={onExpand}
               share={shared}
               live={live}
               onShareSeen={setSeen}
@@ -307,9 +378,9 @@ export function TeacherClassroom() {
                 )}
                 </>
               }
-              onLeave={() => nav('/teacher')}
+              onLeave={leave}
             />
-            ) : (
+            ) : mini ? null : (
               <div className={`relative flex flex-col overflow-hidden rounded-3xl bg-slate-900 text-white shadow-lg ${mushaf ? 'lg:h-[78vh] lg:min-h-[340px]' : 'min-h-[320px] sm:min-h-[380px]'}`}>
                 <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950/60 px-4 py-2.5 text-xs">
                   <div className="flex items-center gap-2">
@@ -334,7 +405,7 @@ export function TeacherClassroom() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => nav('/teacher')}
+                    onClick={leave}
                     className="flex h-11 items-center gap-1.5 rounded-2xl bg-rose-600 px-4 text-sm font-extrabold text-white hover:bg-rose-700 active:scale-95"
                   >
                     <span>🚪</span>
@@ -344,6 +415,7 @@ export function TeacherClassroom() {
               </div>
             )}
             {mushaf && (
+              <div className={mini ? 'hidden' : 'min-w-0'}>
               <Guard onClose={closeMushaf}>
                 <Suspense fallback={<Spinner />}>
                   <Mushaf learner={currentStudent} first={currentStudent && currentStudent.teacher_id !== profile.id ? 'review' : 'new'} canShare={inCall.length > 0}
@@ -358,11 +430,12 @@ export function TeacherClassroom() {
                   />
                 </Suspense>
               </Guard>
+              </div>
             )}
             </div>
 
             {/* طلاب في غرفتك حالياً مع أزرار تحكم سريعة */}
-            {inMyRoom.length > 0 && (
+            {inMyRoom.length > 0 && !mini && !moved && (
               <Card className="space-y-2 !p-3">
                 {inCall.length > 0 && <div className="text-xs font-extrabold text-emerald-700">🎙️ {t('liveInMyRoom')}</div>}
                 {inMyRoom.map((r) => {
@@ -396,7 +469,7 @@ export function TeacherClassroom() {
           </div>
 
           {/* العمود الجانبي: قاعة الانتظار + غرفة المساعد + باقي الطلاب */}
-          <div className="space-y-3">
+          {!mini && <div className="space-y-3">
             <Card className="space-y-2 !p-3">
                 <h2 className="font-extrabold text-slate-800">👥 {t('teamTitle')}</h2>
                 {!team.members.length && <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">{t('mateEmpty')}</p>}
@@ -458,6 +531,9 @@ export function TeacherClassroom() {
                               🔄 {a.display_name}
                             </Btn>
                           ))}
+                          <Btn variant="danger" className="!px-2.5 !py-1.5 text-xs" disabled={busyId === l.id} onClick={() => endWith(l.id)}>
+                            {t('waitNotNow')}
+                          </Btn>
                         </div>
                       </div>
                     )
@@ -512,15 +588,15 @@ export function TeacherClassroom() {
                 </div>
               </details>
             )}
-          </div>
+          </div>}
         </div>
       </main>
 
       {/* التسميع وتسجيل الدرجات من غير ما تقفل المكالمة */}
-      <Modal open={!!grading} onClose={() => setGrading(null)} title={`📝 ${t('lsStart')} · ${grading?.name ?? ''}`}>
+      <Modal open={!!grading && !mini} onClose={() => setGrading(null)} title={`📝 ${t('lsStart')} · ${grading?.name ?? ''}`}>
         {grading && <LiveSession learner={grading} initialTab={grading.teacher_id === profile.id ? 'new' : 'review'} onDone={() => setGrading(null)} />}
       </Modal>
-      <TeamChat team={team} meId={profile.id} openWith={chatWith} onOpen={setChatWith} />
+      {!mini && <TeamChat team={team} meId={profile.id} openWith={chatWith} onOpen={setChatWith} />}
     </div>
   )
 }
@@ -537,6 +613,10 @@ export function StudentClassroom() {
   const [joinedOnce, setJoinedOnce] = useState(false)
   const [ended, setEnded] = useState(false)
   const [setupErr, setSetupErr] = useState(false)
+  /** المدرس قال «ليس الآن» */
+  const [declined, setDeclined] = useState(false)
+  /** كان ليا طلب دخول، وآخر مرة الصفحة كانت صاحية */
+  const wait = useRef({ had: false, awake: Date.now(), pinged: 0, leaving: false })
   const enteredRef = useRef(false)
   const [board, setBoard] = useState<Item | null>(null)
   const [boardReady, setBoardReady] = useState<string | null>(null)
@@ -562,6 +642,24 @@ export function StudentClassroom() {
       return
     }
     const row = res.rows[0] ?? null
+    const w = wait.current
+    if (w.leaving) return
+    const asleep = Date.now() - w.awake > 60_000
+    w.awake = Date.now()
+    if (!row && !joinedOnce && w.had) {
+      w.had = false
+      // الموبايل كان مقفول فالطلب اتشال لوحده: نرجّعه. غير كده يبقى المدرس هو اللي شاله
+      if (asleep) return void askRef.current()
+      setDeclined(true)
+    }
+    if (row?.status === 'waiting') {
+      w.had = true
+      setDeclined(false)
+      if (Date.now() - w.pinged > 20_000) {
+        w.pinged = Date.now()
+        void pingWaiting(id)
+      }
+    }
     setRoom(row)
     if (row?.status === 'in_room') {
       setJoinedOnce(true)
@@ -570,6 +668,15 @@ export function StudentClassroom() {
       setEnded(true)
     }
   }, [id, joinedOnce])
+
+  const askRef = useRef(async () => {})
+  const askIn = async () => {
+    if (!l?.teacher_id) return
+    setDeclined(false)
+    if (await enterWaitingRoom(l.id, l.teacher_id)) setSetupErr(true)
+    else await fetchMyRoom()
+  }
+  askRef.current = askIn
 
   // الدخول التلقائي لقاعة الانتظار أول ما الطالب يفتح الصفحة
   useEffect(() => {
@@ -620,6 +727,7 @@ export function StudentClassroom() {
   }, [room?.host_id, d.teacher])
 
   const exit = async () => {
+    wait.current.leaving = true
     if (l) await leaveLiveRoom(l.id)
     nav(`/kid/${id}`)
   }
@@ -660,7 +768,23 @@ export function StudentClassroom() {
             <div className="text-5xl">🎉</div>
             <h2 className="text-xl font-extrabold text-emerald-800">{t('liveEndedTitle')}</h2>
             <p className="text-sm text-slate-600">{t('liveEndedDesc')}</p>
-            <Btn onClick={() => nav(`/kid/${id}`)}>↩ {t('back')}</Btn>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Btn onClick={() => nav(`/kid/${id}?tab=review`)}>{t('mushafReview')}</Btn>
+              <Btn variant="soft" onClick={() => nav(`/kid/${id}`)}>
+                ↩ {t('back')}
+              </Btn>
+            </div>
+          </Card>
+        ) : declined ? (
+          <Card className="space-y-3 py-8 text-center">
+            <h2 className="text-xl font-extrabold text-indigo-950">{t('waitBusyTitle')}</h2>
+            <p className="mx-auto max-w-md text-sm leading-6 text-slate-600">{t('waitBusyDesc')}</p>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Btn onClick={askIn}>{t('waitAskAgain')}</Btn>
+              <Btn variant="soft" onClick={exit}>
+                ↩ {t('back')}
+              </Btn>
+            </div>
           </Card>
         ) : room?.status === 'in_room' ? (
           <div className="space-y-3">
@@ -709,6 +833,9 @@ export function StudentClassroom() {
               <h2 className="text-xl font-extrabold text-indigo-950">{t('liveWaitingTitle', { name: l.name })}</h2>
               <p className="mx-auto max-w-md text-sm leading-6 text-slate-600">{withAssistant ? t('teamKidQueue', { name: hostName || t('withAssistant') }) : t('liveWaitingDesc')}</p>
               <NudgeButton learnerId={l.id} />
+              <Btn variant="danger" onClick={exit}>
+                {t('waitCancel')}
+              </Btn>
             </Card>
             {d.homework.list.map((h) => (
               <HomeworkCard key={h.kind + h.surahs.join()} hw={h} data={d.homework} canTick onChange={d.reload} />

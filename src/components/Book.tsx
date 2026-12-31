@@ -4,6 +4,7 @@ import { SURAHS, surah, surahName } from '../lib/quran'
 import { buildBook, isWhole, KINDS, localDay, planItems, planNote, planOf, wholeSurah, type BookEntry, type BookLine, type Item } from '../lib/book'
 import { assign, type Homework, type Kind } from '../lib/homework'
 import { memoryStrength, starsFor, type SurahProgress } from '../lib/progress'
+import { callMinutes, minutesKey, type CallRow } from '../lib/liveRoom'
 import type { SessionPlan } from '../lib/classroom'
 import type { Learner, Session } from '../lib/types'
 import SurahGrid from './SurahGrid'
@@ -303,7 +304,7 @@ function EntryPart({ e, kind }: { e: BookEntry; kind: Kind }) {
 }
 
 /** كل حلقة بتاريخها: الجديد لوحده والمراجعة لوحدها، ودرجة كل واجب عند تاريخه */
-export function Book({ plans, sessions, only, limit = 8 }: { plans: SessionPlan[]; sessions: Session[]; only?: Kind; limit?: number }) {
+export function Book({ plans, sessions, calls = [], only, limit = 8 }: { calls?: CallRow[]; plans: SessionPlan[]; sessions: Session[]; only?: Kind; limit?: number }) {
   const { t, lang } = useI18n()
   const [filter, setFilter] = useState<Kind | null>(null)
   const [max, setMax] = useState(limit)
@@ -312,6 +313,8 @@ export function Book({ plans, sessions, only, limit = 8 }: { plans: SessionPlan[
   const days = new Map<string, BookEntry[]>()
   for (const e of book) if (kinds.some((k) => e.lines[k].length || e.extra[k].length)) days.set(e.day, [...(days.get(e.day) ?? []), e])
   const list = [...days]
+  /** مدة المكالمة في اليوم ده */
+  const spent = (day: string) => calls.filter((c) => localDay(c.started_at) === day).reduce((a, c) => a + callMinutes(c), 0)
   return (
     <div className="space-y-3">
       {!only && (
@@ -335,6 +338,7 @@ export function Book({ plans, sessions, only, limit = 8 }: { plans: SessionPlan[
           <h3 className="font-extrabold text-slate-800">
             📅 {formatDate(day, lang)}
             {day === localDay() && <span className="ms-2 text-xs font-bold text-indigo-600">{t('today')}</span>}
+            {spent(day) > 0 && <span className="ms-2 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-bold text-indigo-700">{t(minutesKey(spent(day)), { n: spent(day) })}</span>}
           </h3>
           {kinds.flatMap((k) => entries.map((e) => <EntryPart key={k + e.at} e={e} kind={k} />))}
         </section>

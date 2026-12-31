@@ -17,7 +17,7 @@ export async function fetchLiveRooms(learnerIds: string[]): Promise<{ ready: boo
   if (!learnerIds.length) return { ready: true, rows: [] }
   const { data, error } = await supabase
     .from('learner_rooms')
-    .select('learner_id, host_id, status, updated_at')
+    .select('*')
     .in('learner_id', learnerIds)
     .order('updated_at')
   if (error) {
@@ -51,8 +51,58 @@ export async function moveLearnerToRoom(learnerId: string, hostId: string, statu
   return error
 }
 
-/** طلب توكن LiveKit من سيرفر Vercel */
-export async function requestLiveKitToken(hostId: string, learnerId?: string): Promise<{ url?: string; token?: string; error?: string }> {
+/** الطالب لسه قاعد في قاعة الانتظار. لو الملف add-call-log.sql لسه ما اتشغّلش، مفيش حاجة بتحصل */
+export const pingWaiting = (learnerId: string) => supabase.rpc('wait_ping', { p_learner: learnerId }).then(() => {})
+
+/** شيل طلبات الدخول اللي أصحابها قفلوا الصفحة ومشيوا */
+export const sweepWaiting = () => supabase.rpc('wait_sweep').then(() => {})
+
+/** المدرس والطالب مع بعض في المكالمة دلوقتي. بترجع الثواني من أولها، أو null لو السجل لسه ما اتفعّلش */
+export async function tickCall(learnerId: string): Promise<number | null> {
+  const { data, error } = await supabase.rpc('call_tick', { p_learner: learnerId })
+  return error || typeof data !== 'number' ? null : data
+}
+
+export interface CallRow {
+  id: string
+  started_at: string
+  last_at: string
+}
+export const callSeconds = (c: CallRow) => Math.round((new Date(c.last_at).getTime() - new Date(c.started_at).getTime()) / 1000)
+
+export const callMinutes = (c: CallRow) => Math.max(1, Math.round(callSeconds(c) / 60))
+
+/** العربية: 5 دقائق، 15 دقيقة */
+export const minutesKey = (n: number) => (n >= 3 && n <= 10 ? 'callMinutesFew' : 'callMinutes')
+
+/** مدد المكالمات اللي فاتت. أقل من دقيقة = دخول وخروج، مش حلقة */
+export async function fetchCalls(learnerId: string): Promise<CallRow[]> {
+  const { data } = await supabase.from('call_log').select('id, started_at, last_at').eq('learner_id', learnerId).order('started_at', { ascending: false }).limit(500)
+  return ((data as CallRow[]) ?? []).filter((c) => callSeconds(c) >= 60)
+}
+
+/** رقم عشوائي ثابت للجهاز، عشان نعرف المكالمة شغالة على أنهي جهاز */
+function deviceId() {
+  try {
+    const k = 'murtaqi.device'
+    let x = localStorage.getItem(k)
+    if (!x) localStorage.setItem(k, (x = crypto.randomUUID()))
+    return x
+  } catch {
+    return ''
+  }
+}
+
+interface TokenReply {
+  url?: string
+  token?: string
+  error?: string
+  /** نفس الحساب في المكالمة دي من جهاز تاني */
+  elsewhere?: boolean
+  present?: boolean
+}
+/** طلب توكن LiveKit من سيرفر Vercel. take = انقل المكالمة هنا، check = هي لسه شغالة على الجهاز التاني؟ */
+export async function requestLiveKitToken(hostId: string, learnerId?: string, opt: { take?: boolean; check?: boolean } = {}): Promise<TokenReply> {
   const { data } = await supabase.auth.getSession()
   const accessToken = data.session?.access_token
   if (!accessToken) return { error: 'unauthorized' }
@@ -60,11 +110,11 @@ export async function requestLiveKitToken(hostId: string, learnerId?: string): P
     const res = await fetch('/api/livekit-token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-      body: JSON.stringify({ host_id: hostId, learner_id: learnerId })
+      body: JSON.stringify({ host_id: hostId, learner_id: learnerId, device: deviceId(), ...opt })
     })
     const json = await res.json().catch(() => ({}))
     if (!res.ok) return { error: json.error || 'server_error' }
-    return { url: json.url, token: json.token }
+    return json as TokenReply
   } catch {
     return { error: 'network_error' }
   }

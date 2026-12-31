@@ -1,14 +1,15 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useI18n, nameOf } from '../lib/i18n'
 import { useLearnerData } from '../lib/data'
 import { currentRank, memoryStrength, daysSince } from '../lib/progress'
+import { fetchAllMarks } from '../lib/mushafMarks'
 import { surah, surahName } from '../lib/quran'
 import { world as getWorld } from '../lib/worlds'
 import Avatar from '../components/Avatar'
 import JourneyMap from '../components/JourneyMap'
-import { SessionList, SurahSheet } from '../components/Sessions'
+import { SessionList, SurahSheet, TeacherMessage } from '../components/Sessions'
 import { AvatarPicker, WorldPicker } from '../components/Pickers'
 import { Btn, Empty, Modal, ProgressBar, Spinner, LangToggle } from '../components/ui'
 import { StickerAlbum } from '../components/Stickers'
@@ -119,6 +120,8 @@ export default function KidHome() {
               <Stat label={t('sessionsCount')} value={`${d.stats.sessions}`} />
             </div>
             <NextSessionCard learnerId={l.id} teacherId={l.teacher_id} />
+            <TeacherMessage notes={d.notes} to="student" />
+            <MushafButton learnerId={l.id} onOpen={() => setTab('review')} />
             {d.homework.list.map((h) => (
               <HomeworkCard key={h.kind + h.surahs.join()} hw={h} data={d.homework} canTick onChange={d.reload} />
             ))}
@@ -212,6 +215,28 @@ export default function KidHome() {
   )
 }
 
+/** باب المصحف من أول صفحة، وعليه عدد الكلمات اللي المدرس ظللها */
+export function MushafButton({ learnerId, onOpen }: { learnerId: string; onOpen: () => void }) {
+  const { t } = useI18n()
+  const grown = useGrown()
+  const [n, setN] = useState(0)
+  useEffect(() => {
+    fetchAllMarks(learnerId).then((r) => setN(r.list.length))
+  }, [learnerId])
+  return (
+    <button type="button" data-open-mushaf onClick={onOpen} className="flex w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-start">
+      {!grown && <span className="text-3xl">📖</span>}
+      <span className="min-w-0 flex-1">
+        <span className="block font-extrabold">{t('mushafMine')}</span>
+        <span className="block text-sm text-slate-500">{n ? t('mushafMineMarks', { n }) : t('mushafMineEmpty')}</span>
+      </span>
+      <span aria-hidden className="text-xl text-slate-400 ltr:rotate-180">
+        ‹
+      </span>
+    </button>
+  )
+}
+
 export function ReviewTab({ d, onSurah }: { d: ReturnType<typeof useLearnerData>; onSurah: (n: number) => void }) {
   const { t, lang } = useI18n()
   const grown = useGrown()
@@ -224,9 +249,9 @@ export function ReviewTab({ d, onSurah }: { d: ReturnType<typeof useLearnerData>
     <div className="space-y-4">
       {d.learner && (
         <section className="space-y-2">
-          <h2 className="text-lg font-extrabold">📖 {t('mushafMarksTitle')}</h2>
+          <h2 className="text-lg font-extrabold">{!grown && '📖 '}{t('mushafMine')}</h2>
           <Suspense fallback={<Spinner />}>
-            <LearnerMushafMarks learnerId={d.learner.id} />
+            <LearnerMushafMarks learnerId={d.learner.id} start={currentRank(d.sessions, d.homework.list)?.surah.n} />
           </Suspense>
         </section>
       )}

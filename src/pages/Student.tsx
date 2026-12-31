@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { learnerAvatar } from '../lib/age'
 import type { useLearnerData } from '../lib/data'
 import { isDemo } from '../lib/demo'
@@ -13,11 +13,11 @@ import { DemoBar } from '../components/Explore'
 import { HomeworkCard } from '../components/Homework'
 import { NextSessionCard } from '../components/Calendar'
 import { StudentCalendar } from '../components/StudentCalendar'
-import { SessionList, SurahSheet } from '../components/Sessions'
+import { SessionList, SurahSheet, TeacherMessage } from '../components/Sessions'
 import StudentStats from '../components/StudentStats'
 import { LangToggle, ProgressBar } from '../components/ui'
 import TajweedJourney from './Tajweed'
-import { ReviewTab } from './Kid'
+import { MushafButton, ReviewTab } from './Kid'
 
 type Tab = 'home' | 'surahs' | 'review' | 'calendar' | 'tajweed' | 'stats'
 
@@ -35,7 +35,7 @@ export default function StudentHome({ d }: { d: ReturnType<typeof useLearnerData
   const { t, lang } = useI18n()
   const nav = useNavigate()
   const l = d.learner!
-  const [tab, setTab] = useState<Tab>('home')
+  const [tab, setTab] = useState<Tab>(useSearchParams()[0].get('tab') === 'review' ? 'review' : 'home')
   const [openSurah, setOpenSurah] = useState<number | null>(null)
   const groups = surahsByJuz(l.direction)
   const [juz, setJuz] = useState(() => (groups.find((g) => g.surahs.some((s) => !d.progress.get(s.n)?.memorized)) ?? groups[0]).juz)
@@ -95,6 +95,8 @@ export default function StudentHome({ d }: { d: ReturnType<typeof useLearnerData
         {tab === 'home' && (
           <>
             <NextSessionCard learnerId={l.id} teacherId={l.teacher_id} />
+            <TeacherMessage notes={d.notes} to="student" />
+            <MushafButton learnerId={l.id} onOpen={() => setTab('review')} />
             {d.homework.list.map((h) => (
               <HomeworkCard key={h.kind + h.surahs.join()} hw={h} data={d.homework} canTick onChange={d.reload} />
             ))}

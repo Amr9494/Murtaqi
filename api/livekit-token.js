@@ -32,6 +32,33 @@ function signLiveKitJwt(apiKey, apiSecret, { identity, name, room, metadata }) {
   return `${body}.${sig}`
 }
 
+/** نفس الشخص متصل بالغرفة دلوقتي؟ وعلى أنهي جهاز؟ أي عطل هنا ما يمنعش الدخول (undefined) */
+async function whoIsIn(lkUrl, apiKey, apiSecret, room, identity) {
+  const now = Math.floor(Date.now() / 1000)
+  const head = `${b64url({ alg: 'HS256', typ: 'JWT' })}.${b64url({ iss: apiKey, nbf: now - 10, exp: now + 60, video: { room, roomAdmin: true } })}`
+  const jwt = `${head}.${crypto.createHmac('sha256', apiSecret).update(head).digest('base64url')}`
+  try {
+    const r = await fetch(`${lkUrl.replace(/^ws/, 'http').replace(/\/$/, '')}/twirp/livekit.RoomService/GetParticipant`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jwt}` },
+      body: JSON.stringify({ room, identity }),
+      signal: AbortSignal.timeout(2500)
+    })
+    if (r.status === 404) return null
+    if (!r.ok) return undefined
+    const p = await r.json()
+    // خرج خلاص بس الخادم لسه ما شالوش
+    if (p.state === 'DISCONNECTED' || p.state === 3) return null
+    let device = ''
+    try {
+      device = JSON.parse(p.metadata || '{}').device || ''
+    } catch {}
+    return { device }
+  } catch {
+    return undefined
+  }
+}
+
 export default async function handler(req, res) {
   const fail = (status, error) => res.status(status).json({ error })
   if (req.method !== 'POST') return fail(405, 'method_not_allowed')
@@ -89,11 +116,22 @@ export default async function handler(req, res) {
   }
 
   const room = `murtaqi-${hostId}`
+  const device = typeof body.device === 'string' ? body.device.slice(0, 40) : ''
+  // جهاز اتنقلت منه المكالمة بيسأل: لسه شغالة على الجهاز التاني؟
+  if (body.check) {
+    const p = await whoIsIn(lkUrl, lkKey, lkSecret, room, identity)
+    return res.status(200).json({ present: p !== null })
+  }
+  // المكالمة شغالة من جهاز تاني: ما نخطفهاش إلا لو هو طلب
+  if (device && !body.take) {
+    const p = await whoIsIn(lkUrl, lkKey, lkSecret, room, identity)
+    if (p && p.device !== device) return res.status(200).json({ elsewhere: true })
+  }
   const jwt = signLiveKitJwt(lkKey, lkSecret, {
     identity,
     name: displayName,
     room,
-    metadata: JSON.stringify({ role: roleTag, learnerId })
+    metadata: JSON.stringify({ role: roleTag, learnerId, device })
   })
 
   return res.status(200).json({ url: lkUrl, token: jwt, room })

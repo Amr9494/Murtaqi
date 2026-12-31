@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import {
   ConnectionState,
+  DisconnectReason,
   Room,
   RoomEvent,
   Track,
@@ -87,6 +88,25 @@ function MediaTile({
   )
 }
 
+export const clock = (secs: number) => {
+  const s = Math.max(0, Math.floor(secs))
+  const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0')
+  return `${s >= 3600 ? `${Math.floor(s / 3600)}:` : ''}${mm}:${String(s % 60).padStart(2, '0')}`
+}
+/** عدّاد المكالمة */
+function CallClock({ since }: { since: number }) {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const timer = setInterval(() => tick((x) => x + 1), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  return (
+    <span data-clock dir="ltr" className="font-bold tabular-nums">
+      {clock((Date.now() - since) / 1000)}
+    </span>
+  )
+}
+
 /** pending = مستنيين المستخدم يسمح، silent = شغال بس مفيش صوت طالع منه */
 type MicState = 'pending' | 'on' | 'off' | 'silent' | MicProblem
 const MIC_STATES: MicState[] = ['pending', 'on', 'off', 'silent', 'denied', 'busy', 'none']
@@ -110,6 +130,10 @@ export default function VideoCall({
   onSharedMark,
   board,
   boardReady,
+  since,
+  onMoved,
+  mini = false,
+  onExpand,
   onLeave
 }: {
   hostId: string
@@ -140,6 +164,13 @@ export default function VideoCall({
   board?: ReactNode
   /** الطالب: مفتاح اللي ظهر عنده فعلاً، بيرجع للمدرس كتأكيد */
   boardReady?: string | null
+  /** المدرس: المكالمة مع الطالب بدأت إمتى. الطالب بياخدها من المدرس */
+  since?: number | null
+  /** المكالمة شغالة من جهاز تاني بنفس الحساب */
+  onMoved?: (moved: boolean) => void
+  /** المدرس بيتفرج على صفحة تانية: المكالمة مربع صغير عايم */
+  mini?: boolean
+  onExpand?: () => void
   onLeave?: () => void
 }) {
   const { t } = useI18n()
@@ -147,7 +178,7 @@ export default function VideoCall({
   const localVideoRef = useRef<HTMLVideoElement | null>(null)
   const alertTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const [state, setState] = useState<'connecting' | 'connected' | 'not_configured' | 'error'>('connecting')
+  const [state, setState] = useState<'connecting' | 'connected' | 'not_configured' | 'error' | 'moved'>('connecting')
   const [errMsg, setErrMsg] = useState<string | null>(null)
   const [mic, setMic] = useState<MicState>('pending')
   const micOn = mic === 'on' || mic === 'silent'
@@ -159,6 +190,12 @@ export default function VideoCall({
   const [localVideo, setLocalVideo] = useState<LocalVideoTrack | null>(null)
   const [peers, setPeers] = useState<PeerView[]>([])
   const [retryKey, setRetryKey] = useState(0)
+  const take = useRef(false)
+  /** عند الطالب: بداية المكالمة زي ما المدرس بعتها */
+  const [heardSince, setHeardSince] = useState<number | null>(null)
+  const sinceRef = useRef(since)
+  sinceRef.current = since
+  const startedAt = since ?? heardSince
   const [alertFlash, setAlertFlash] = useState(false)
   const [alertSent, setAlertSent] = useState(false)
 
@@ -210,6 +247,29 @@ export default function VideoCall({
   onPeersRef.current = onPeers
   const onReadyRef = useRef(onReady)
   onReadyRef.current = onReady
+  const onMovedRef = useRef(onMoved)
+  onMovedRef.current = onMoved
+  const moved = state === 'moved'
+  useEffect(() => {
+    if (!moved) return
+    onMovedRef.current?.(true)
+    // أول ما الجهاز التاني يخرج أو يتقفل، المكالمة ترجع هنا لوحدها
+    let live = true
+    let timer: ReturnType<typeof setTimeout>
+    const look = async () => {
+      const res = await requestLiveKitToken(hostId, learnerId, { check: true })
+      if (!live) return
+      if (res.present === false) setRetryKey((k) => k + 1)
+      else timer = setTimeout(look, 4000)
+    }
+    timer = setTimeout(look, 4000)
+    return () => {
+      live = false
+      clearTimeout(timer)
+      onMovedRef.current?.(false)
+    }
+  }, [moved, hostId, learnerId])
+
   const connected = state === 'connected'
   useEffect(() => {
     onReadyRef.current?.(connected)
@@ -270,23 +330,23 @@ export default function VideoCall({
     if (!peerIds) return
     const push = () => {
       checkSound()
-      send({ type: 'av', mic, hears: !audioBlocked })
+      send({ type: 'av', mic, hears: !audioBlocked, secs: sinceRef.current ? Math.round((Date.now() - sinceRef.current) / 1000) : undefined })
     }
     push()
     const timer = setInterval(push, 3000)
     return () => clearInterval(timer)
-  }, [peerIds, mic, audioBlocked])
+  }, [peerIds, mic, audioBlocked, !since])
 
   // ارتفاع المكالمة = اللي فاضل من الشاشة تحتها، عشان الزراير تفضل باينة مهما كان مقاس الكاميرا
   const card = useRef<HTMLDivElement | null>(null)
   const [top, setTop] = useState(140)
   const hasPeers = peers.length > 0
   useLayoutEffect(() => {
-    const measure = () => card.current && setTop(Math.round(card.current.getBoundingClientRect().top + window.scrollY))
+    const measure = () => card.current && !mini && setTop(Math.round(card.current.getBoundingClientRect().top + window.scrollY))
     measure()
     window.addEventListener('resize', measure)
     return () => window.removeEventListener('resize', measure)
-  }, [state, hasPeers, compact])
+  }, [state, hasPeers, compact, mini])
 
   /** فتح المايك، ولو فشل نعرف السبب ونقوله بدل ما نسكت */
   const openMic = async (r: Room, tries = 2) => {
@@ -347,10 +407,14 @@ export default function VideoCall({
     setAudioBlocked(false)
     setMic('pending')
     setPeerAv({})
+    let again: ReturnType<typeof setTimeout> | undefined
+    let joined = false
 
     ;(async () => {
-      const res = await requestLiveKitToken(hostId, learnerId)
+      const res = await requestLiveKitToken(hostId, learnerId, { take: take.current })
       if (cancelled) return
+      take.current = false
+      if (res.elsewhere) return setState('moved')
       if (res.error || !res.url || !res.token) {
         if (res.error === 'livekit_not_configured') {
           setState('not_configured')
@@ -399,6 +463,10 @@ export default function VideoCall({
             }
             if (msg?.type === 'mushaf-seen' && typeof msg.key === 'string') cb.current.onShareSeen?.(msg.key)
             if (msg?.type === 'av' && from && MIC_STATES.includes(msg.mic)) {
+              if (Number.isInteger(msg.secs) && from.identity === `u:${hostId}`) {
+                const at = Date.now() - msg.secs * 1000
+                setHeardSince((o) => (o && Math.abs(o - at) < 2500 ? o : at))
+              }
               const id = from.identity
               const next = { mic: msg.mic as MicState, hears: msg.hears !== false }
               setPeerAv((o) => (o[id]?.mic === next.mic && o[id]?.hears === next.hears ? o : { ...o, [id]: next }))
@@ -417,6 +485,15 @@ export default function VideoCall({
         .on(RoomEvent.AudioPlaybackStatusChanged, () => {
           if (!cancelled && room) setAudioBlocked(!room.canPlaybackAudio)
         })
+        .on(RoomEvent.Disconnected, (reason) => {
+          if (cancelled || !joined) return
+          setLocalVideo(null)
+          setPeers([])
+          if (reason === DisconnectReason.DUPLICATE_IDENTITY) return setState('moved')
+          // النت قطع خالص أو الخادم قفل: ندخل تاني لوحدنا
+          setState('connecting')
+          again = setTimeout(() => setRetryKey((k) => k + 1), 2500)
+        })
         .on(RoomEvent.ConnectionStateChanged, (s) => {
           if (cancelled) return
           if (s === ConnectionState.Connected) setState('connected')
@@ -429,6 +506,7 @@ export default function VideoCall({
           room.disconnect()
           return
         }
+        joined = true
         setState('connected')
         setAudioBlocked(!room.canPlaybackAudio)
         syncPeers(room)
@@ -454,6 +532,7 @@ export default function VideoCall({
 
     return () => {
       cancelled = true
+      clearTimeout(again)
       if (alertTimer.current) clearTimeout(alertTimer.current)
       if (room) {
         room.disconnect()
@@ -540,29 +619,61 @@ export default function VideoCall({
     if (played.every(Boolean) && roomRef.current?.canPlaybackAudio !== false) setAudioBlocked(false)
   }
 
+  // المربع الصغير بيتسحب بالصباع لو مغطي حاجة، والضغطة العادية بترجّع للمكالمة
+  const [drag, setDrag] = useState({ x: 0, y: 0 })
+  const grab = useRef<{ x: number; y: number; far: boolean } | null>(null)
+  const dragProps = {
+    onPointerDown: (e: ReactPointerEvent) => {
+      grab.current = { x: e.clientX - drag.x, y: e.clientY - drag.y, far: false }
+      e.currentTarget.setPointerCapture(e.pointerId)
+    },
+    onPointerMove: (e: ReactPointerEvent) => {
+      const g = grab.current
+      const box = card.current
+      if (!g || !box) return
+      let x = e.clientX - g.x
+      let y = e.clientY - g.y
+      if (!g.far && Math.hypot(x - drag.x, y - drag.y) < 6) return
+      g.far = true
+      // يفضل كله جوه الشاشة
+      const left = box.offsetLeft
+      const topEdge = box.offsetTop
+      x = Math.max(4 - left, Math.min(window.innerWidth - box.offsetWidth - 4 - left, x))
+      y = Math.max(4 - topEdge, Math.min(window.innerHeight - box.offsetHeight - 4 - topEdge, y))
+      setDrag({ x, y })
+    },
+    onPointerUp: () => {
+      if (grab.current && !grab.current.far) onExpand?.()
+      grab.current = null
+    }
+  }
+
   return (
     <div
       ref={card}
-      data-call
+      data-call={mini ? 'mini' : 'full'}
       onClickCapture={() => {
         if (audioBlocked) void unlockAudio()
       }}
-      style={!compact && (hasPeers || board) ? { height: `calc(100dvh - ${top + 12}px)` } : undefined}
-      className={`relative flex flex-col overflow-hidden rounded-3xl bg-slate-900 text-white shadow-lg transition ${
-        compact ? 'lg:h-[78vh] lg:min-h-[340px]' : hasPeers || board ? `min-h-[250px] ${board ? '' : 'max-h-[720px]'}` : 'min-h-[360px] sm:min-h-[440px]'
+      style={mini ? { transform: `translate(${drag.x}px, ${drag.y}px)` } : !compact && (hasPeers || board) ? { height: `calc(100dvh - ${top + 12}px)` } : undefined}
+      className={`flex flex-col overflow-hidden bg-slate-900 text-white ${
+        mini ? 'fixed bottom-4 start-3 z-[55] w-44 rounded-2xl shadow-2xl ring-2 ring-emerald-400 sm:w-56' : 'relative rounded-3xl shadow-lg transition'
+      } ${
+        mini ? '' : compact ? 'lg:h-[78vh] lg:min-h-[340px]' : hasPeers || board ? `min-h-[250px] ${board ? '' : 'max-h-[720px]'}` : 'min-h-[360px] sm:min-h-[440px]'
       } ${
         alertFlash ? 'ring-4 ring-amber-400' : ''
       }`}
     >
       {/* الشريط العلوي */}
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950/60 px-4 py-2.5 text-xs">
+      <div className={mini ? 'hidden' : 'flex flex-wrap items-center justify-between gap-2 bg-slate-950/60 px-4 py-2.5 text-xs'}>
         <div className="flex items-center gap-2">
           <span className={`h-2.5 w-2.5 rounded-full ${state === 'connected' ? 'bg-emerald-400' : state === 'connecting' ? 'animate-pulse bg-amber-400' : 'bg-rose-500'}`} />
           <span className="font-bold">
-            {state === 'connected' ? t('liveConnected') : state === 'connecting' ? t('liveConnecting') : t('error')}
+            {state === 'connected' ? t('liveConnected') : state === 'connecting' ? t('liveConnecting') : moved ? t('callMovedShort') : t('error')}
           </span>
+          {connected && hasPeers && startedAt && <CallClock since={startedAt} />}
         </div>
-        {banner}
+        {!moved && banner}
       </div>
 
       {/* تنبيه تفعيل الصوت في Safari/الموبايل لو المتصفح وقفه */}
@@ -576,7 +687,7 @@ export default function VideoCall({
       )}
 
       {/* المايك بتاعي مش شغال: السبب وخطوات الحل */}
-      {state === 'connected' && (mic === 'denied' || mic === 'busy' || mic === 'none' || mic === 'silent' || slowMic) && (
+      {state === 'connected' && !mini && (mic === 'denied' || mic === 'busy' || mic === 'none' || mic === 'silent' || slowMic) && (
         <div data-mic-problem={mic} className="flex flex-wrap items-center justify-center gap-2 bg-rose-600 px-4 py-2 text-sm font-extrabold text-white">
           <span>🎤 {t(mic === 'pending' ? 'micPending' : mic === 'silent' ? 'micSilent' : mic === 'busy' ? 'micBusy' : mic === 'none' ? 'micNone' : 'micDenied')}</span>
           {mic !== 'pending' && mic !== 'silent' && (
@@ -591,7 +702,7 @@ export default function VideoCall({
       )}
 
       {/* مشكلة صوت عند الطرف التاني */}
-      {peers.map((p) => {
+      {!mini && peers.map((p) => {
         const av = peerAv[p.identity]
         if (!av || (av.hears && av.mic === 'on')) return null
         return (
@@ -603,7 +714,7 @@ export default function VideoCall({
       })}
 
       {/* مساحة الفيديو */}
-      <div className={`relative flex min-h-0 justify-center ${board ? 'flex-1 flex-col gap-2 p-2' : `items-center p-3 ${compact ? 'h-48 md:h-64 lg:h-auto lg:flex-1' : 'flex-1'}`}`}>
+      <div className={`relative flex min-h-0 justify-center ${board ? 'flex-1 flex-col gap-2 p-2' : `items-center ${mini ? 'h-24 p-1.5 sm:h-32' : 'p-3'} ${mini ? '' : compact ? 'h-48 md:h-64 lg:h-auto lg:flex-1' : 'flex-1'}`}`}>
         {/* تنبيه مرئي قوي للطالب لما المدرس يدوس «نبّه الطالب» */}
         {alertFlash && (
           <button
@@ -615,7 +726,26 @@ export default function VideoCall({
           </button>
         )}
 
-        {state === 'error' ? (
+        {moved ? (
+          <div data-moved className={`text-center ${mini ? '' : 'max-w-sm space-y-3'}`}>
+            <div className="text-3xl">📱</div>
+            {!mini && (
+              <>
+                <p className="text-base font-extrabold">{t('callMoved')}</p>
+                <p className="text-sm text-slate-300">{t('callMovedHint')}</p>
+                <Btn
+                  variant="success"
+                  onClick={() => {
+                    take.current = true
+                    setRetryKey((k) => k + 1)
+                  }}
+                >
+                  ↩ {t('callTakeHere')}
+                </Btn>
+              </>
+            )}
+          </div>
+        ) : state === 'error' ? (
           <div className="space-y-3 text-center">
             <div className="text-3xl">⚠️</div>
             <p className="text-sm text-rose-300">{errMsg === 'not_admitted' ? t('liveNotAdmitted') : t('liveConnectError')}</p>
@@ -624,16 +754,16 @@ export default function VideoCall({
             </Btn>
           </div>
         ) : peers.length === 0 ? (
-          <div className="space-y-2 self-start px-3 pt-1 text-center text-slate-300 sm:self-center sm:py-12">
-            <div className="text-4xl">🎥</div>
-            <div className="text-sm font-bold">{state === 'connecting' ? t('liveConnecting') : emptyLabel}</div>
+          <div className={mini ? 'text-center text-slate-300' : 'space-y-2 self-start px-3 pt-1 text-center text-slate-300 sm:self-center sm:py-12'}>
+            <div className={mini ? 'text-xl' : 'text-4xl'}>🎥</div>
+            <div className={mini ? 'line-clamp-3 text-xs font-bold' : 'text-sm font-bold'}>{state === 'connecting' ? t('liveConnecting') : emptyLabel}</div>
           </div>
         ) : (
           <div className={`grid min-h-0 gap-2 ${board ? 'h-14 w-24 shrink-0 sm:h-20 sm:w-36' : 'h-full w-full'} ${peers.length > 1 && !board ? 'auto-rows-fr grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'}`}>
             {peers.map((p) => (
               // وقت المصحف: صورة المدرس بس، والباقي صوتهم شغال
               <div key={p.sid} className={board && p.identity !== `u:${hostId}` ? 'hidden' : 'h-full min-h-0'}>
-                <MediaTile peer={p} full={peers.length === 1 && !board} small={!!board} onAudioBlocked={() => setAudioBlocked(true)} />
+                <MediaTile peer={p} full={peers.length === 1 && !board} small={!!board || mini} onAudioBlocked={() => setAudioBlocked(true)} />
               </div>
             ))}
           </div>
@@ -641,16 +771,38 @@ export default function VideoCall({
 
         {/* صورتك الصغيرة (PiP) */}
         {camOn && localVideo && (
-          <div className={`absolute end-3 z-20 overflow-hidden rounded-2xl border-2 border-white/30 bg-slate-800 shadow-lg ${board ? 'top-2 h-14 w-24 sm:h-20 sm:w-36' : `bottom-3 ${compact ? 'h-16 w-20 lg:h-28 lg:w-40' : 'h-24 w-32 sm:h-28 sm:w-40'}`}`}>
+          <div className={mini ? 'hidden' : `absolute end-3 z-20 overflow-hidden rounded-2xl border-2 border-white/30 bg-slate-800 shadow-lg ${board ? 'top-2 h-14 w-24 sm:h-20 sm:w-36' : `bottom-3 ${compact ? 'h-16 w-20 lg:h-28 lg:w-40' : 'h-24 w-32 sm:h-28 sm:w-40'}`}`}>
             <video ref={localVideoRef} autoPlay playsInline muted className={`h-full w-full object-cover ${facing === 'user' ? 'scale-x-[-1]' : ''}`} />
           </div>
         )}
         {board && <div className="min-h-0 flex-1 overflow-hidden rounded-2xl text-slate-900">{board}</div>}
+        {mini && (
+          <button type="button" aria-label={t('callBack')} {...dragProps} onClick={(e) => e.detail === 0 && onExpand?.()} className="absolute inset-0 z-30 cursor-grab touch-none">
+            {connected && hasPeers && startedAt && (
+              <span className="absolute start-1.5 top-1.5 rounded-full bg-black/60 px-2 py-0.5 text-xs">
+                <CallClock since={startedAt} />
+              </span>
+            )}
+          </button>
+        )}
       </div>
 
+      {mini && (
+        <div className="flex gap-1.5 bg-slate-950/75 p-1.5">
+          {!moved && (
+            <button type="button" onClick={toggleMic} aria-label={t(micOn ? 'liveMicOn' : 'liveMicOff')} className={`h-9 w-10 shrink-0 rounded-xl ${micOn ? 'bg-slate-700' : 'bg-rose-600'}`}>
+              {micOn ? '🎤' : '🔇'}
+            </button>
+          )}
+          <button type="button" onClick={onExpand} className="h-9 min-w-0 flex-1 truncate rounded-xl bg-emerald-600 px-2 text-xs font-extrabold">
+            ↩ {t('callBack')}
+          </button>
+        </div>
+      )}
+
       {/* أزرار التحكم */}
-      <div className="flex flex-wrap items-center justify-center gap-2 bg-slate-950/75 px-3 py-3">
-        <button
+      <div className={mini ? 'hidden' : 'flex flex-wrap items-center justify-center gap-2 bg-slate-950/75 px-3 py-3'}>
+        {!moved && <><button
           type="button"
           onClick={toggleMic}
           className={`flex h-11 items-center gap-1.5 rounded-2xl px-4 text-sm font-bold transition active:scale-95 ${
@@ -695,9 +847,9 @@ export default function VideoCall({
             <span>🔔</span>
             <span>{t(alertSent ? 'liveAlertSent' : 'liveAlertBtn')}</span>
           </button>
-        )}
+        )}</>}
 
-        {extraControls}
+        {!moved && extraControls}
 
         {onLeave && (
           <button

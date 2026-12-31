@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { supabase } from '../lib/supabase'
 import { SURAHS, surah, surahName } from '../lib/quran'
-import { useI18n, type TKey, listSep } from '../lib/i18n'
+import { localeOf, useI18n, type TKey, listSep } from '../lib/i18n'
 import { useAuth } from '../lib/auth'
 import type { Learner, Note, Session, SurahStatus } from '../lib/types'
 import { localDay } from '../lib/book'
 import { fetchHomework, restoreHomework, settleHomework, NO_HOMEWORK, type Homework } from '../lib/homework'
 import { computeProgress, groupScore, groupSessions, starsFor, daysSince, type SurahProgress } from '../lib/progress'
-import { fetchAllSessions, fetchRewards, NO_REWARDS } from '../lib/data'
+import { TO_STUDENT, fetchAllSessions, fetchRewards, NO_REWARDS } from '../lib/data'
 import type { SessionPlan } from '../lib/classroom'
-import { isGrown } from '../lib/age'
+import { isGrown, useGrown } from '../lib/age'
+import { callMinutes, minutesKey, type CallRow } from '../lib/liveRoom'
 import SurahGrid from './SurahGrid'
 import { PickModeToggle, RubPicker, usePickMode } from './RubPicker'
 import { StickerPicker, giveSticker } from './Stickers'
@@ -661,10 +662,11 @@ export function NotesThread({ learnerId, notes, onChange }: { learnerId: string;
         {notes.map((n) => {
           const mine = n.author_id === profile?.id
           return (
-            <li key={n.id} className={`rounded-2xl p-3 ${n.author_role === 'teacher' ? 'bg-indigo-50' : 'bg-emerald-50'}`}>
+            <li key={n.id} className={`rounded-2xl p-3 ${n.author_role === 'parent' ? 'bg-emerald-50' : 'bg-indigo-50'}`}>
               <div className="mb-1 flex items-center justify-between text-xs text-slate-500">
                 <span className="font-bold text-slate-700">
-                  {n.author_role === 'teacher' ? '👨‍🏫' : '👪'} {n.author_name}
+                  {n.author_role === 'parent' ? '👪' : '👨‍🏫'} {n.author_name}
+                  {n.author_role === TO_STUDENT && <span className="ms-1 font-semibold text-indigo-700">· {t('noteToKid')}</span>}
                 </span>
                 <span className="flex items-center gap-2">
                   {formatDate(n.created_at.slice(0, 10), lang)}
@@ -681,6 +683,70 @@ export function NotesThread({ learnerId, notes, onChange }: { learnerId: string;
         })}
       </ul>
     </div>
+  )
+}
+
+/** رسالة المدرس في أول الصفحة: للطالب في صفحته، أو لولي الأمر عند ابنه */
+export function TeacherMessage({ notes, to }: { notes: Note[]; to: 'student' | 'parent' }) {
+  const { t, lang } = useI18n()
+  const grown = useGrown()
+  const list = notes.filter((n) => (to === 'student' ? n.author_role === TO_STUDENT : n.author_role === 'teacher'))
+  // ولي الأمر عنده صفحة الملاحظات كاملة، فهنا الجديد بس
+  const top = list[0]
+  if (!top || (to === 'parent' && Date.now() - new Date(top.created_at).getTime() > 14 * 86400_000)) return null
+  const old = to === 'student' ? list.slice(1, 11) : []
+  const kid = to === 'student' && !grown
+  return (
+    <section data-message={to} className={`rounded-2xl border p-4 ${kid ? 'border-amber-200 bg-amber-50' : 'border-slate-200 bg-white'}`}>
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="font-extrabold">
+          {kid && '💌 '}
+          {t('msgFrom', { name: top.author_name ?? t('teacherLabel') })}
+        </h2>
+        <span className="shrink-0 text-xs text-slate-500">{formatDate(top.created_at.slice(0, 10), lang)}</span>
+      </div>
+      <p className="mt-1 whitespace-pre-wrap leading-7">{top.body}</p>
+      {old.length > 0 && (
+        <details className="mt-2">
+          <summary className="cursor-pointer text-sm font-bold text-slate-600">
+            {t('msgOlder')} ({old.length})
+          </summary>
+          <ul className="mt-2 space-y-2">
+            {old.map((n) => (
+              <li key={n.id} className="border-t border-black/5 pt-2 text-sm">
+                <span className="text-xs text-slate-500">{formatDate(n.created_at.slice(0, 10), lang)}</span>
+                <p className="whitespace-pre-wrap">{n.body}</p>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  )
+}
+
+/** مدة كل مكالمة بتاريخها */
+export function CallHistory({ calls }: { calls: CallRow[] }) {
+  const { t, lang } = useI18n()
+  const [max, setMax] = useState(6)
+  if (!calls.length) return null
+  return (
+    <section data-calls className="rounded-2xl border border-slate-100 bg-white p-3">
+      <h3 className="font-extrabold text-slate-800">{t('callHistory')}</h3>
+      <ul className="divide-y divide-slate-100">
+        {calls.slice(0, max).map((c) => (
+          <li key={c.id} className="flex items-center gap-2 py-2 text-sm">
+            <span className="flex-1">{new Date(c.started_at).toLocaleString(localeOf(lang), { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })}</span>
+            <b className="shrink-0 text-indigo-700">{t(minutesKey(callMinutes(c)), { n: callMinutes(c) })}</b>
+          </li>
+        ))}
+      </ul>
+      {calls.length > max && (
+        <button type="button" onClick={() => setMax(max + 20)} className="w-full pt-2 text-sm font-bold text-indigo-600">
+          {t('calMore', { n: calls.length - max })}
+        </button>
+      )}
+    </section>
   )
 }
 

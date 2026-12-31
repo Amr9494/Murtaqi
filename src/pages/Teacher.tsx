@@ -10,7 +10,7 @@ import { surahName } from '../lib/quran'
 import { GrownContext, isGrown, learnerAge, learnerAvatar } from '../lib/age'
 import Avatar from '../components/Avatar'
 import JourneyMap from '../components/JourneyMap'
-import { NotesThread, SessionForm, SessionList, SurahSheet } from '../components/Sessions'
+import { CallHistory, NotesThread, SessionForm, SessionList, SurahSheet } from '../components/Sessions'
 import { Btn, Card, Empty, Modal, Spinner, Stars, TopBar, formatDate } from '../components/ui'
 import { Stat } from './Family'
 import { StickerAlbum, StickerPicker, giveSticker } from '../components/Stickers'
@@ -387,7 +387,8 @@ export function TeacherStudent() {
             {fullLog ? `← ${t('bkBook')}` : `${t('bkAllLog')} (${t('edit')}) ‹`}
           </button>
         )}
-        {tab === 'sessions' && !fullLog && <Book plans={d.plans} sessions={d.sessions} />}
+        {tab === 'sessions' && !fullLog && <CallHistory calls={d.calls} />}
+        {tab === 'sessions' && !fullLog && <Book plans={d.plans} sessions={d.sessions} calls={d.calls} />}
         {tab === 'sessions' && fullLog && (
           <SessionList
             sessions={d.sessions}

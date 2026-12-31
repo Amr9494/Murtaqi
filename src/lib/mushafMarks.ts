@@ -117,26 +117,3 @@ export async function clearWordMark(learnerId: string, surah: number, ayah: numb
     .eq('word_index', wordIndex)
   return error
 }
-
-/** تجميع العلامات حسب السورة عشان الطالب والمدرس يشوفوا السور اللي فيها ملاحظات بسرعة */
-export interface SurahMarkSummary {
-  surah: number
-  firstAyah: number
-  total: number
-  counts: Record<MarkKind, number>
-}
-
-export function groupMarksBySurah(list: MushafMark[]): SurahMarkSummary[] {
-  const map = new Map<number, SurahMarkSummary>()
-  for (const m of list) {
-    let g = map.get(m.surah)
-    if (!g) {
-      g = { surah: m.surah, firstAyah: m.ayah, total: 0, counts: { hifz: 0, tajweed: 0, tashkeel: 0 } }
-      map.set(m.surah, g)
-    }
-    if (m.ayah < g.firstAyah) g.firstAyah = m.ayah
-    g.total++
-    g.counts[m.kind]++
-  }
-  return [...map.values()]
-}

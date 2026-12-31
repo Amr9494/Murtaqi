@@ -60,6 +60,7 @@ function seed(): Record<string, Row[]> {
       { learner_id: DEMO_ID, started_at: ago(1), assigned: { new: [104], ranges: { 104: [1, 5] }, review: [110, 109, 108, 107], notes: { review: 'ركّز على مخارج الحروف' }, done: true } },
       { learner_id: DEMO_ID, started_at: ago(8), assigned: { new: [105], review: [114, 113, 112, 111], notes: {}, done: true } }
     ],
+    call_log: [1, 3, 8].map((days, i) => ({ id: `${PREFIX}c${i}`, learner_id: DEMO_ID, started_at: ago(days), last_at: new Date(Date.now() - days * 86400000 + [15, 22, 9][i] * 60000).toISOString() })),
     homework_ticks: [110, 109].map((surah) => ({ learner_id: DEMO_ID, kind: 'review', surah })),
     tajweed_progress: []
   }

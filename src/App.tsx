@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
-import { Navigate, Route, Routes, useParams } from 'react-router-dom'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useAuth, isTeacherish } from './lib/auth'
 import { Spinner } from './components/ui'
 import AuthPage, { PendingPage } from './pages/Auth'
@@ -19,6 +19,18 @@ import { isDemo } from './lib/demo'
 function DemoOnly({ children }: { children: ReactNode }) {
   const { id } = useParams()
   return isDemo(id) ? children : <PendingPage />
+}
+
+/** غرفة المدرس بره الصفحات: المكالمة تفضل شغالة في مربع صغير وهو بيتنقل في الموقع */
+function TeacherLive() {
+  const nav = useNavigate()
+  const here = useLocation().pathname === '/teacher/live'
+  const [open, setOpen] = useState(here)
+  useEffect(() => {
+    if (here) setOpen(true)
+  }, [here])
+  if (!here && !open) return null
+  return <TeacherClassroom mini={!here} onClose={() => setOpen(false)} onExpand={() => nav('/teacher/live')} />
 }
 
 export default function App() {
@@ -58,6 +70,7 @@ export default function App() {
       <IncomingCall />
       <SetupGuide />
       <SetupBanner />
+      {isTeacherish(profile) && <TeacherLive />}
       <Routes>
         <Route path="/" element={<Navigate to={home} replace />} />
         <Route path="/family" element={<WhoIsReading />} />
@@ -66,7 +79,7 @@ export default function App() {
         <Route path="/kid/:id/live" element={<StudentClassroom />} />
         <Route path="/kid/:id/tajweed/:lessonId" element={<LessonPage />} />
         {isTeacherish(profile) && <Route path="/teacher/tuhfa" element={<TuhfaLibrary />} />}
-        {isTeacherish(profile) && <Route path="/teacher/live" element={<TeacherClassroom />} />}
+        {isTeacherish(profile) && <Route path="/teacher/live" element={null} />}
         {isTeacherish(profile) && <Route path="/teacher" element={<TeacherHome />} />}
         {isTeacherish(profile) && <Route path="/teacher/s/:id" element={<TeacherStudent />} />}
         {profile.role === 'owner' && <Route path="/admin" element={<AdminHome />} />}

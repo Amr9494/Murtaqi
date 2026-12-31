@@ -4,6 +4,7 @@ import type { Learner, LearnerSticker, Note, Profile, Session, SurahStatus } fro
 import { computeProgress, computeStats } from './progress'
 import { fetchHomework, NO_HOMEWORK } from './homework'
 import { fetchPlans, type SessionPlan } from './classroom'
+import { fetchCalls, type CallRow } from './liveRoom'
 import { withRanges } from './book'
 import { earnedCerts } from './certificates'
 
@@ -45,6 +46,9 @@ export async function fetchAllSessions(learnerId: string): Promise<Session[]> {
   return all
 }
 
+/** author_role للرسالة اللي المدرس كاتبها للطالب نفسه. الباقي لولي الأمر */
+export const TO_STUDENT = 'teacher_to_student'
+
 export function useLearnerData(learnerId: string | undefined) {
   const [learner, setLearner] = useState<Learner | null>(null)
   const [sessions, setSessions] = useState<Session[]>([])
@@ -54,21 +58,24 @@ export function useLearnerData(learnerId: string | undefined) {
   const [rewards, setRewards] = useState<Rewards>(NO_REWARDS)
   const [homework, setHomework] = useState(NO_HOMEWORK)
   const [plans, setPlans] = useState<SessionPlan[]>([])
+  const [calls, setCalls] = useState<CallRow[]>([])
   const [plansReady, setPlansReady] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   const reload = useCallback(async () => {
     if (!learnerId) return
-    const [l, s, st, n, r, hw, pl] = await Promise.all([
+    const [l, s, st, n, r, hw, pl, cl] = await Promise.all([
       supabase.from('learners').select('*').eq('id', learnerId).maybeSingle(),
       fetchAllSessions(learnerId),
       supabase.from('surah_status').select('*').eq('learner_id', learnerId),
       supabase.from('notes').select('*').eq('learner_id', learnerId).order('created_at', { ascending: false }).limit(100),
       fetchRewards(learnerId),
       fetchHomework(learnerId),
-      fetchPlans(learnerId)
+      fetchPlans(learnerId),
+      fetchCalls(learnerId)
     ])
+    setCalls(cl)
     setRewards(r)
     setHomework({ ...hw, list: withRanges(hw.list, pl.list) })
     setPlans(pl.list)
@@ -95,7 +102,7 @@ export function useLearnerData(learnerId: string | undefined) {
 
   const certs = useMemo(() => earnedCerts(progress, statuses, sessions), [progress, statuses, sessions])
 
-  return { homework, rewards, certs, plans, plansReady, learner, setLearner, sessions, statuses, notes, teacher, progress, stats, loading, error, reload }
+  return { calls, homework, rewards, certs, plans, plansReady, learner, setLearner, sessions, statuses, notes, teacher, progress, stats, loading, error, reload }
 }
 
 export async function fetchActiveTeachers() {

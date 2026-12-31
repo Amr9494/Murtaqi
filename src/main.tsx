@@ -13,7 +13,7 @@ registerSW({
     // التطبيق المتثبّت بيفضل مفتوح في الخلفية أيام على نسخة قديمة، فبنسأل عن الجديد كل ما يرجع. مش وقت الحلقة عشان الصفحة بتتحدّث
     let last = Date.now()
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState !== 'visible' || location.pathname.endsWith('/live') || Date.now() - last < 60_000) return
+      if (document.visibilityState !== 'visible' || location.pathname.endsWith('/live') || document.querySelector('[data-call]') || Date.now() - last < 60_000) return
       last = Date.now()
       reg?.update().catch(() => {})
     })
