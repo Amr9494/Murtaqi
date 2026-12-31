@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { isChosen, isGrown } from './age'
 import { isDemo } from './demo'
 import type { Lang } from './i18n'
 import type { Learner } from './types'
@@ -91,11 +92,12 @@ export async function syncTafsirProgress(learnerId: string): Promise<TafsirProgr
   return { best, exam, totalPoints, ready }
 }
 
-/** تجهيز بيانات الطفل في localStorage وفتح صفحة لعبة التفسير */
+/** تجهيز بيانات الطالب في localStorage وفتح صفحة لعبة التفسير */
 export function openTafsirGame(learner: Learner, memorizedSurahs: number[], lang: Lang, surah?: number) {
   writeLocal(learner.id, 'ctx', {
     memorized: memorizedSurahs,
-    avatar: learner.avatar,
+    avatar: isGrown(learner) && !isChosen(learner.avatar) ? 'gFalcon-6-0' : learner.avatar,
+    grown: isGrown(learner),
     lang: lang === 'ar' ? 'ar' : 'en', // الفنلندية تفتح بالإنجليزية
     back: `/kid/${learner.id}?tab=tafsir`,
     name: learner.name

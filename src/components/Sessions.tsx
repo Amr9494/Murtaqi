@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { supabase } from '../lib/supabase'
 import { SURAHS, surah, surahName } from '../lib/quran'
 import { localeOf, useI18n, type TKey, listSep } from '../lib/i18n'
@@ -9,7 +9,7 @@ import { fetchHomework, restoreHomework, settleHomework, NO_HOMEWORK, type Homew
 import { computeProgress, groupScore, groupSessions, starsFor, daysSince, type SurahProgress } from '../lib/progress'
 import { TO_STUDENT, fetchAllSessions, fetchRewards, NO_REWARDS } from '../lib/data'
 import type { SessionPlan } from '../lib/classroom'
-import { isGrown, useGrown } from '../lib/age'
+import { isGrown, StarsOnlyContext, useGrown } from '../lib/age'
 import { callMinutes, minutesKey, type CallRow } from '../lib/liveRoom'
 import SurahGrid from './SurahGrid'
 import { PickModeToggle, RubPicker, usePickMode } from './RubPicker'
@@ -546,8 +546,7 @@ export function SessionList(p: { sessions: Session[]; plans?: SessionPlan[]; onE
                   )}
                 </div>
                 <div className="text-end">
-                  <Stars n={starsFor(score)} size={13} />
-                  {score != null && <div className="text-sm font-bold text-indigo-700">{score}/10</div>}
+                  <Score score={score} />
                 </div>
               </div>
               {notes > 0 && <p className="mt-2 text-sm font-semibold text-amber-800">💬 {t('notesInside', { n: notes })}</p>}
@@ -565,6 +564,17 @@ export function SessionList(p: { sessions: Session[]; plans?: SessionPlan[]; onE
         )
       })}
     </div>
+  )
+}
+
+function Score({ score }: { score: number | null }) {
+  const only = useContext(StarsOnlyContext)
+  if (only && score == null) return null
+  return (
+    <>
+      <Stars n={starsFor(score)} size={only ? 17 : 13} />
+      {!only && score != null && <div className="text-sm font-bold text-indigo-700">{score}/10</div>}
+    </>
   )
 }
 
@@ -597,8 +607,7 @@ function SessionRows({ sessions: list, onEdit }: { sessions: Session[]; onEdit?:
               </div>
             </div>
             <div className="text-end">
-              <Stars n={starsFor(s.score)} size={13} />
-              {s.score != null && <div className="text-sm font-bold text-indigo-700">{s.score}/10</div>}
+              <Score score={s.score} />
             </div>
           </div>
           {s.teacher_note && <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">💬 {s.teacher_note}</p>}

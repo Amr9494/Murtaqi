@@ -5,7 +5,7 @@ import { useI18n, listSep } from '../lib/i18n'
 import { useAuth } from '../lib/auth'
 import { useLearnerData } from '../lib/data'
 import type { Learner, Profile, Session } from '../lib/types'
-import { currentRank, starsFor } from '../lib/progress'
+import { currentRank, lastDays, starsFor, type LastDay } from '../lib/progress'
 import { surahName } from '../lib/quran'
 import { GrownContext, isGrown, learnerAge, learnerAvatar } from '../lib/age'
 import Avatar from '../components/Avatar'
@@ -42,7 +42,7 @@ export function TeacherHome() {
   const nav = useNavigate()
   const [view, setView] = useState<'students' | 'calendar'>('students')
   const [learners, setLearners] = useState<Learner[] | null>(null)
-  const [last, setLast] = useState<Record<string, Session>>({})
+  const [last, setLast] = useState<Record<string, LastDay>>({})
   const [families, setFamilies] = useState<Record<string, string>>({})
   const [q, setQ] = useState('')
   const [recordFor, setRecordFor] = useState<Learner | null>(null)
@@ -69,12 +69,10 @@ export function TeacherHome() {
     if (ls.length) {
       const ids = ls.map((l) => l.id)
       const [s, f] = await Promise.all([
-        supabase.from('sessions').select('*').in('learner_id', ids).order('session_date', { ascending: false }).limit(1000),
+        supabase.from('sessions').select('*').in('learner_id', ids).order('session_date', { ascending: false }).order('created_at', { ascending: false }).limit(1000),
         supabase.from('profiles').select('id, display_name').in('id', [...new Set(ls.map((l) => l.family_id))])
       ])
-      const m: Record<string, Session> = {}
-      for (const x of (s.data as Session[]) ?? []) if (!m[x.learner_id]) m[x.learner_id] = x
-      setLast(m)
+      setLast(lastDays((s.data as Session[]) ?? []))
       setFamilies(Object.fromEntries(((f.data as Profile[]) ?? []).map((p) => [p.id, p.display_name])))
     }
   }, [profile])
@@ -218,8 +216,13 @@ export function TeacherHome() {
                             <div className="truncate text-xs text-slate-500">{families[l.family_id]}</div>
                             {s ? (
                               <div className="truncate text-xs text-slate-500">
-                                {formatDate(s.session_date, lang)} · {surahName(s.surah, lang)}{' '}
-                                {isGrown(l) ? s.score != null && `${s.score}/10` : <Stars n={starsFor(s.score)} size={10} />}
+                                {formatDate(s.date, lang)} · {surahName(s.surah, lang)}{' '}
+                                {s.more > 0 && <bdi dir="ltr">+{s.more}</bdi>}{' '}
+                                {s.score != null && (
+                                  <span data-last-score className="whitespace-nowrap">
+                                    <Stars n={starsFor(s.score)} size={10} /> <b dir="ltr">{s.score}/10</b>
+                                  </span>
+                                )}
                               </div>
                             ) : (
                               <div className="text-xs text-slate-400">{t('noSessions')}</div>

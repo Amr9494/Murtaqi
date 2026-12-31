@@ -3,7 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useI18n, nameOf } from '../lib/i18n'
 import { useLearnerData } from '../lib/data'
-import { currentRank, memoryStrength, daysSince } from '../lib/progress'
+import { currentRank, memoryStrength, daysSince, type Badge } from '../lib/progress'
 import { fetchAllMarks } from '../lib/mushafMarks'
 import { surah, surahName } from '../lib/quran'
 import { world as getWorld } from '../lib/worlds'
@@ -20,7 +20,7 @@ import { Stat } from './Family'
 import { DemoBar } from '../components/Explore'
 import { isDemo } from '../lib/demo'
 import Celebrate from '../components/Celebrate'
-import { clearWorlds, GrownContext, isGrown, useGrown } from '../lib/age'
+import { clearWorlds, GrownContext, isGrown, StarsOnlyContext, useGrown } from '../lib/age'
 import StudentHome from './Student'
 import TajweedJourney from './Tajweed'
 import TafsirTab from '../components/TafsirTab'
@@ -48,7 +48,9 @@ export default function KidHome() {
   if (isGrown(l))
     return (
       <GrownContext.Provider value>
-        <StudentHome d={d} />
+        <StarsOnlyContext.Provider value>
+          <StudentHome d={d} />
+        </StarsOnlyContext.Provider>
       </GrownContext.Provider>
     )
   const w = getWorld(l.world)
@@ -165,17 +167,7 @@ export default function KidHome() {
 
         {tab === 'me' && (
           <div className="space-y-5">
-            <section className="rounded-3xl bg-white p-4 shadow-sm">
-              <h2 className="mb-3 text-lg font-extrabold">{t('badges')}</h2>
-              <div className="grid grid-cols-4 gap-3">
-                {d.stats.badges.map((b) => (
-                  <div key={b.id} className={`flex flex-col items-center text-center ${b.earned ? '' : 'opacity-30 grayscale'}`}>
-                    <div className="grid h-14 w-14 place-items-center rounded-2xl bg-amber-50 text-3xl">{b.icon}</div>
-                    <div className="mt-1 text-xs font-bold">{nameOf(b, lang)}</div>
-                  </div>
-                ))}
-              </div>
-            </section>
+            <Badges badges={d.stats.badges} />
             <section className="rounded-3xl bg-white p-4 shadow-sm">
               <h2 className="mb-3 text-lg font-extrabold">{t('chooseAvatar')}</h2>
               <AvatarPicker value={l.avatar} onChange={(avatar) => saveLearner({ avatar })} />
@@ -212,6 +204,24 @@ export default function KidHome() {
         />
       </Modal>
     </div>
+  )
+}
+
+/** أوسمة الإنجاز (أول سورة، 100 آية…) */
+export function Badges({ badges }: { badges: Badge[] }) {
+  const { t, lang } = useI18n()
+  return (
+    <section data-badges className="rounded-3xl bg-white p-4 shadow-sm">
+      <h2 className="mb-3 text-lg font-extrabold">{t('badges')}</h2>
+      <div className="grid grid-cols-4 gap-3">
+        {badges.map((b) => (
+          <div key={b.id} className={`flex flex-col items-center text-center ${b.earned ? '' : 'opacity-30 grayscale'}`}>
+            <div className="grid h-14 w-14 place-items-center rounded-2xl bg-amber-50 text-3xl">{b.icon}</div>
+            <div className="mt-1 text-xs font-bold">{nameOf(b, lang)}</div>
+          </div>
+        ))}
+      </div>
+    </section>
   )
 }
 

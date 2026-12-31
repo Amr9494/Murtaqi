@@ -262,7 +262,7 @@ function ChildPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
         </div>
       </div>
       <div className="grid grid-cols-2 gap-2 p-4 sm:grid-cols-4">
-        {isGrown(l) ? <Stat label={t('sessionsCount')} value={`${d.stats.sessions}`} /> : <Stat label={t('level')} value={`${d.stats.level}`} sub={<ProgressBar value={lvlPct} h={5} />} />}
+        <Stat label={t('level')} value={`${d.stats.level}`} sub={<ProgressBar value={lvlPct} h={5} />} />
         <Stat label={t('surahsMemorized')} value={`${d.stats.memorized}`} />
         <Stat label={t('ayahsMemorized')} value={`${d.stats.ayahsMemorized}`} />
         <Stat label={t('avgScore')} value={d.stats.avg == null ? '—' : d.stats.avg.toFixed(1)} />

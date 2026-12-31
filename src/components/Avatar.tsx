@@ -1,21 +1,12 @@
 // شخصيات أصلية مرسومة بالكود (SVG) — مافيهاش أي حقوق ملكية لشخصيات معروفة
 // الـ id بالشكل ده: "archetype-colorIndex-skinIndex"  مثال: "hero-2-1"
-import type { ReactNode } from 'react'
+import { GROWN, shade, type Arch } from './GrownAvatars'
 
 export const COLORS = ['#ef4444', '#3b82f6', '#22c55e', '#a855f7', '#f59e0b', '#ec4899', '#14b8a6', '#f97316']
 const BGS = ['#fee2e2', '#dbeafe', '#dcfce7', '#f3e8ff', '#fef3c7', '#fce7f3', '#ccfbf1', '#ffedd5']
 export const SKINS = ['#ffdbb4', '#f1c27d', '#e0ac69', '#c68642', '#8d5524']
 const DARK = '#1f2937'
 const HAIR = '#3b2a20'
-
-function shade(hex: string, amt: number) {
-  const n = parseInt(hex.slice(1), 16)
-  const c = (v: number) => Math.max(0, Math.min(255, Math.round(v + amt)))
-  const r = c((n >> 16) & 255)
-  const g = c((n >> 8) & 255)
-  const b = c(n & 255)
-  return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`
-}
 
 const starPts = (cx: number, cy: number, r: number) =>
   Array.from({ length: 10 }, (_, i) => {
@@ -55,10 +46,8 @@ const Hair = ({ color = HAIR }: { color?: string }) => (
   <path d="M29 47 C28 29 39 25 50 25 C62 25 72 30 71 47 C67 37 58 34 50 35 C42 34 33 38 29 47Z" fill={color} />
 )
 
-type Draw = (c: string, skin: string) => ReactNode
-
 // ---------- الشخصيات ----------
-const ARCH: Record<string, { ar: string; en: string; human?: boolean; draw: Draw }> = {
+const KIDS: Record<string, Arch> = {
   hero: {
     ar: 'البطل الخارق', en: 'Super hero', human: true,
     draw: (c, s) => (
@@ -509,7 +498,9 @@ const ARCH: Record<string, { ar: string; en: string; human?: boolean; draw: Draw
   }
 }
 
-export const ARCHETYPES = Object.keys(ARCH)
+const ARCH: Record<string, Arch> = { ...KIDS, ...GROWN }
+export const ARCHETYPES = Object.keys(KIDS)
+export const GROWN_ARCHETYPES = Object.keys(GROWN)
 export const archInfo = (k: string) => ARCH[k] ?? ARCH.hero
 
 export function parseAvatar(id: string) {

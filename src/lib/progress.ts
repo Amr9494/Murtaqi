@@ -109,6 +109,29 @@ export function groupScore(g: Session[]) {
   return n.length ? Math.round(n.reduce((a, s) => a + s.score!, 0) / n.length) : null
 }
 
+/** آخر يوم سمّع فيه كل طالب: متوسط كل سور اليوم، مش سورة واحدة منهم */
+export interface LastDay {
+  date: string
+  surah: number
+  /** كام سورة تانية في نفس اليوم */
+  more: number
+  score: number | null
+}
+/** rows مترتبة من الأحدث */
+export function lastDays(rows: Session[]): Record<string, LastDay> {
+  const days: Record<string, Session[]> = {}
+  for (const x of rows) {
+    const d = (days[x.learner_id] ??= [])
+    if (!d.length || d[0].session_date === x.session_date) d.push(x)
+  }
+  return Object.fromEntries(
+    Object.entries(days).map(([id, g]) => {
+      const main = g.find((x) => x.kind === 'new') ?? g[0]
+      return [id, { date: main.session_date, surah: main.surah, more: new Set(g.map((x) => x.surah)).size - 1, score: groupScore(g) }]
+    })
+  )
+}
+
 export function computeStats(all: Session[], progress: Map<number, SurahProgress>) {
   const sessions = groupSessions(all).map((g) => ({ ...g[0], score: groupScore(g) }))
   const memorizedList = [...progress.values()].filter((p) => p.memorized)

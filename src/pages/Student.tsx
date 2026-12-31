@@ -15,27 +15,35 @@ import { NextSessionCard } from '../components/Calendar'
 import { StudentCalendar } from '../components/StudentCalendar'
 import { SessionList, SurahSheet, TeacherMessage } from '../components/Sessions'
 import StudentStats from '../components/StudentStats'
-import { LangToggle, ProgressBar } from '../components/ui'
+import { AvatarPicker } from '../components/Pickers'
+import TafsirTab from '../components/TafsirTab'
+import { Btn, LangToggle, Modal, ProgressBar } from '../components/ui'
+import { supabase } from '../lib/supabase'
 import TajweedJourney from './Tajweed'
-import { MushafButton, ReviewTab } from './Kid'
+import { Badges, MushafButton, ReviewTab } from './Kid'
 
-type Tab = 'home' | 'surahs' | 'review' | 'calendar' | 'tajweed' | 'stats'
+const TABS = ['home', 'surahs', 'review', 'calendar', 'tafsir', 'tajweed', 'stats'] as const
+type Tab = (typeof TABS)[number]
 
 const ICONS: Record<Tab, ReactNode> = {
   home: <path d="M3 11.5 12 4l9 7.5M5.5 10v9.5h13V10" />,
   surahs: <path d="M12 6.5C10 5 7 4.5 3.5 4.5v13c3.5 0 6.5.5 8.5 2 2-1.5 5-2 8.5-2v-13C17 4.5 14 5 12 6.5Zm0 0v13" />,
   review: <path d="M4 12a8 8 0 0 1 14-5.3L20.5 9M20.5 4v5h-5M20 12a8 8 0 0 1-14 5.3L3.5 15M3.5 20v-5h5" />,
   calendar: <path d="M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1Z" />,
+  tafsir: <path d="M9 18h6M10 21h4M12 3a6.5 6.5 0 0 0-4 11.6c.7.6 1 1.1 1 1.9h6c0-.8.3-1.3 1-1.9A6.5 6.5 0 0 0 12 3Z" />,
   tajweed: <path d="M4.5 14v-2a7.5 7.5 0 0 1 15 0v2M4.5 14h3v5.5h-1.5A1.5 1.5 0 0 1 4.5 18Zm15 0h-3v5.5H18a1.5 1.5 0 0 0 1.5-1.5Z" />,
   stats: <path d="M4 4v16h16M7.5 15l4-4.5 3 2.5 5-6" />
 }
 
-/** صفحة الطالب الكبير (15 سنة وطالع): نفس البيانات والإمكانيات، بشكل هادي */
+/** صفحة الطالب الكبير (15 سنة وطالع): نفس البيانات والإمكانيات، بشكل هادي. نجوم وصورة ولعبة زي الصغيرين، من غير ملصقات */
 export default function StudentHome({ d }: { d: ReturnType<typeof useLearnerData> }) {
   const { t, lang } = useI18n()
   const nav = useNavigate()
   const l = d.learner!
-  const [tab, setTab] = useState<Tab>(useSearchParams()[0].get('tab') === 'review' ? 'review' : 'home')
+  const asked = useSearchParams()[0].get('tab') as Tab
+  const [tab, setTab] = useState<Tab>(TABS.includes(asked) ? asked : 'home')
+  const [picking, setPicking] = useState<string | null>(null)
+  const lvlPct = ((d.stats.xp - d.stats.prevLevelXp) / (d.stats.nextLevelXp - d.stats.prevLevelXp)) * 100
   const [openSurah, setOpenSurah] = useState<number | null>(null)
   const groups = surahsByJuz(l.direction)
   const [juz, setJuz] = useState(() => (groups.find((g) => g.surahs.some((s) => !d.progress.get(s.n)?.memorized)) ?? groups[0]).juz)
@@ -49,9 +57,17 @@ export default function StudentHome({ d }: { d: ReturnType<typeof useLearnerData
     { k: 'surahs', label: t('surahsTab') },
     { k: 'review', label: t('review') },
     { k: 'calendar', label: t('calTab') },
+    { k: 'tafsir', label: t('tafsir') },
     { k: 'tajweed', label: t('tajweed') },
     { k: 'stats', label: t('statistics') }
   ]
+  const savePicture = async () => {
+    const avatar = picking!
+    const { error } = await supabase.from('learners').update({ avatar }).eq('id', l.id)
+    if (error) return alert(error.message)
+    d.setLearner({ ...l, avatar })
+    setPicking(null)
+  }
   const fact = (value: ReactNode, label: string) => (
     <div>
       <div className="text-2xl font-extrabold">{value}</div>
@@ -70,20 +86,35 @@ export default function StudentHome({ d }: { d: ReturnType<typeof useLearnerData
             <LangToggle light />
           </div>
           <div className="mt-4 flex items-center gap-3">
-            <Avatar id={learnerAvatar(l)} size={56} />
-            <div className="min-w-0">
+            <button type="button" data-change-avatar onClick={() => setPicking(l.avatar)} aria-label={t('avChange')} className="relative shrink-0">
+              <Avatar id={learnerAvatar(l)} size={64} />
+              <span aria-hidden className="absolute -bottom-1 -end-1 grid h-6 w-6 place-items-center rounded-full bg-white text-slate-700 shadow">
+                <svg viewBox="0 0 24 24" width={13} height={13} fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M4 20h4L19 9l-4-4L4 16Z" />
+                </svg>
+              </span>
+            </button>
+            <div className="min-w-0 flex-1">
               <h1 className="truncate text-2xl font-extrabold leading-normal">{l.name}</h1>
               {d.teacher && (
                 <div className="text-sm text-slate-300">
                   {t('teacherLabel')}: {d.teacher.display_name}
                 </div>
               )}
+              <div className="mt-1.5 flex items-center gap-2 text-sm font-bold">
+                <span data-stars className="rounded-full bg-white/10 px-2.5 py-0.5">⭐ {d.stats.stars}</span>
+                <span className="shrink-0">
+                  {t('level')} {d.stats.level}
+                </span>
+                <div className="max-w-[160px] flex-1">
+                  <ProgressBar value={lvlPct} color="#fbbf24" bg="rgba(255,255,255,.2)" h={6} />
+                </div>
+              </div>
             </div>
           </div>
-          <div className="mt-4 grid grid-cols-2 gap-3 border-t border-white/10 pt-3 text-center sm:grid-cols-4">
+          <div className="mt-4 grid grid-cols-3 gap-3 border-t border-white/10 pt-3 text-center">
             {fact(d.stats.memorized, t('surahsMemorized'))}
             {fact(d.stats.ayahsMemorized, t('ayahsMemorized'))}
-            {fact(d.stats.avg == null ? '—' : d.stats.avg.toFixed(1), t('avgScore'))}
             {fact(d.stats.sessions, t('sessionsCount'))}
           </div>
         </div>
@@ -174,9 +205,11 @@ export default function StudentHome({ d }: { d: ReturnType<typeof useLearnerData
 
         {tab === 'review' && <ReviewTab d={d} onSurah={setOpenSurah} />}
         {tab === 'calendar' && <StudentCalendar learner={l} />}
+        {tab === 'tafsir' && <TafsirTab d={d} />}
         {tab === 'tajweed' && <TajweedJourney learnerId={l.id} />}
         {tab === 'stats' && (
           <>
+            <Badges badges={d.stats.badges} />
             <StudentStats sessions={d.sessions} certs={d.certs} />
             {d.certs.length > 0 && (
               <details className="rounded-2xl border border-slate-200 bg-white p-4">
@@ -193,9 +226,9 @@ export default function StudentHome({ d }: { d: ReturnType<typeof useLearnerData
       </main>
 
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)]">
-        <div className="mx-auto grid max-w-3xl grid-cols-6">
+        <div className="mx-auto grid max-w-3xl grid-cols-7">
           {tabs.map((x) => (
-            <button key={x.k} aria-current={tab === x.k} onClick={() => setTab(x.k)} className={`flex flex-col items-center gap-0.5 py-2 text-xs font-bold ${tab === x.k ? 'text-slate-900' : 'text-slate-400'}`}>
+            <button key={x.k} aria-current={tab === x.k} onClick={() => setTab(x.k)} className={`flex min-w-0 flex-col items-center gap-0.5 py-2 text-[10px] font-bold min-[400px]:text-[11px] sm:text-xs ${tab === x.k ? 'text-slate-900' : 'text-slate-400'}`}>
               <svg viewBox="0 0 24 24" width={24} height={24} fill="none" stroke="currentColor" strokeWidth={tab === x.k ? 2.2 : 1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                 {ICONS[x.k]}
               </svg>
@@ -205,6 +238,16 @@ export default function StudentHome({ d }: { d: ReturnType<typeof useLearnerData
         </div>
       </nav>
 
+      <Modal open={picking != null} onClose={() => setPicking(null)} title={t('avTitle')}>
+        {picking != null && (
+          <div className="space-y-4">
+            <AvatarPicker value={picking} onChange={setPicking} grownName={l.name} />
+            <Btn className="w-full" onClick={savePicture}>
+              {t('save')}
+            </Btn>
+          </div>
+        )}
+      </Modal>
       {/* الشهادة بس، من غير هدايا */}
       <Celebrate learner={l} teacher={d.teacher?.display_name} rewards={{ ...d.rewards, stickers: [] }} certs={d.certs} />
       <SurahSheet n={openSurah} progress={d.progress} sessions={d.sessions} onClose={() => setOpenSurah(null)} />

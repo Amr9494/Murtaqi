@@ -103,7 +103,7 @@ export default function LearnerEditor({ learner, onDone }: { learner?: Learner; 
     </div>,
     <div key="1">
       <h4 className="mb-2 font-bold">{t('chooseAvatar')}</h4>
-      <AvatarPicker value={f.avatar} onChange={(avatar) => setF({ ...f, avatar })} />
+      <AvatarPicker value={f.avatar} onChange={(avatar) => setF({ ...f, avatar })} grownName={grown ? f.name : undefined} />
     </div>,
     <div key="2">
       <h4 className="mb-2 font-bold">{t('chooseWorld')}</h4>
@@ -111,8 +111,8 @@ export default function LearnerEditor({ learner, onDone }: { learner?: Learner; 
     </div>
   ]
 
-  // الكبار مش بيختاروا شخصية ولا عالم
-  const steps = grown ? allSteps.slice(0, 1) : allSteps
+  // الكبار بيختاروا صورة بس، من غير عالم
+  const steps = grown ? allSteps.slice(0, 2) : allSteps
 
   return (
     <div className="space-y-4">
