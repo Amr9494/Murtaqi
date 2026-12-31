@@ -8,7 +8,7 @@ import { fetchMyTeachers } from '../lib/classroom'
 import { canSendTo, useTeam, type Teammate } from '../lib/team'
 import AddMate from '../components/AddMate'
 import TeamChat from '../components/TeamChat'
-import { enterWaitingRoom, fetchLiveRooms, isStale, leaveLiveRoom, moveLearnerToRoom, pingWaiting, playChime, sweepWaiting, tickCall, type RoomRow } from '../lib/liveRoom'
+import { dropWaiting, enterWaitingRoom, fetchLiveRooms, isStale, leaveLiveRoom, moveLearnerToRoom, pingWaiting, playChime, sweepWaiting, tickCall, type RoomRow } from '../lib/liveRoom'
 import { itemKey, type BoardMsg, type Item, type LiveMark, type ScrollPos } from '../lib/mushaf'
 import { closeNotification, signal, type SignalResult } from '../lib/push'
 import type { Learner } from '../lib/types'
@@ -616,7 +616,7 @@ export function StudentClassroom() {
   /** المدرس قال «ليس الآن» */
   const [declined, setDeclined] = useState(false)
   /** كان ليا طلب دخول، وآخر مرة الصفحة كانت صاحية */
-  const wait = useRef({ had: false, awake: Date.now(), pinged: 0, leaving: false })
+  const wait = useRef({ had: false, awake: Date.now(), pinged: 0, leaving: false, away: false, gone: Promise.resolve() })
   const enteredRef = useRef(false)
   const [board, setBoard] = useState<Item | null>(null)
   const [boardReady, setBoardReady] = useState<string | null>(null)
@@ -644,6 +644,9 @@ export function StudentClassroom() {
     const row = res.rows[0] ?? null
     const w = wait.current
     if (w.leaving) return
+    // الطلب وصل بعد ما الشاشة اتقفلت
+    if (document.hidden && row?.status === 'waiting') return dropRef.current()
+    if (w.away) return
     const asleep = Date.now() - w.awake > 60_000
     w.awake = Date.now()
     if (!row && !joinedOnce && w.had) {
@@ -662,6 +665,7 @@ export function StudentClassroom() {
     }
     setRoom(row)
     if (row?.status === 'in_room') {
+      w.had = false
       setJoinedOnce(true)
       setEnded(false)
     } else if (!row && joinedOnce) {
@@ -678,6 +682,49 @@ export function StudentClassroom() {
   }
   askRef.current = askIn
 
+  // قفل الموبايل أو راح لتطبيق تاني أو ساب الصفحة: الطلب يتشال من عند المدرس في لحظتها، ويرجع لما يرجع
+  const dropRef = useRef(() => {})
+  dropRef.current = () => {
+    // اللي في طابور المساعد بيفضل مكانه: الأسرة ما تقدرش ترجّعه هناك
+    if (!l?.teacher_id || (room && room.host_id !== l.teacher_id)) return
+    const w = wait.current
+    w.away = true
+    w.had = false
+    w.gone = dropWaiting(l.id, l.teacher_id)
+  }
+  const backRef = useRef(async () => {})
+  backRef.current = async () => {
+    const w = wait.current
+    if (!w.away) return
+    await w.gone
+    const res = l && (await fetchLiveRooms([l.id]))
+    if (document.hidden || w.leaving) return
+    w.away = false
+    w.awake = Date.now()
+    if (res?.ready && !res.rows[0]) await askIn()
+    else await fetchMyRoom()
+  }
+  useEffect(() => {
+    const flip = () => {
+      if (!document.hidden) void backRef.current()
+      else if (wait.current.had) dropRef.current()
+    }
+    const close = () => {
+      if (wait.current.had) dropRef.current()
+    }
+    // iOS بيرجّع الصفحة من الذاكرة من غير ما يفتحها من جديد
+    const show = () => void backRef.current()
+    document.addEventListener('visibilitychange', flip)
+    window.addEventListener('pagehide', close)
+    window.addEventListener('pageshow', show)
+    return () => {
+      document.removeEventListener('visibilitychange', flip)
+      window.removeEventListener('pagehide', close)
+      window.removeEventListener('pageshow', show)
+      if (!wait.current.leaving) close()
+    }
+  }, [])
+
   // الدخول التلقائي لقاعة الانتظار أول ما الطالب يفتح الصفحة
   useEffect(() => {
     if (!l || !l.teacher_id || enteredRef.current) return
@@ -688,6 +735,7 @@ export function StudentClassroom() {
       const existing = res.rows[0] && !isStale(res.rows[0]) ? res.rows[0] : null
       if (existing) {
         setRoom(existing)
+        wait.current.had = existing.status === 'waiting'
         if (existing.status === 'in_room') setJoinedOnce(true)
       } else {
         const err = await enterWaitingRoom(l.id, l.teacher_id!)

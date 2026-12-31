@@ -12,6 +12,17 @@ export const supabase = createClient(url || 'https://placeholder.supabase.co', k
   global: { fetch: async (input, init) => demoFetch(input, init) ?? fetch(input, init) }
 })
 
+let token = ''
+supabase.auth.onAuthStateChange((_e, s) => {
+  token = s?.access_token ?? ''
+})
+/** مسح بيكمّل حتى لو الصفحة بتتقفل في نفس اللحظة. filter = شروط PostgREST */
+export const deleteOnExit = (table: string, filter: Record<string, string>) =>
+  fetch(`${url}/rest/v1/${table}?${new URLSearchParams(filter)}`, { method: 'DELETE', keepalive: true, headers: { apikey: key ?? '', Authorization: `Bearer ${token}` } }).then(
+    () => {},
+    () => {}
+  )
+
 /** القناة لازم اسمها ما يتكررش: المكالمة ممكن تكون شغالة في مربع صغير وصفحة تانية بتسمع لنفس الجدول */
 let channels = 0
 export const channelId = () => ++channels

@@ -1,4 +1,4 @@
-import { supabase } from './supabase'
+import { deleteOnExit, supabase } from './supabase'
 
 export type RoomStatus = 'waiting' | 'in_room'
 
@@ -36,6 +36,10 @@ export async function enterWaitingRoom(learnerId: string, teacherId: string) {
     .insert({ learner_id: learnerId, host_id: teacherId, status: 'waiting', updated_at: new Date().toISOString() })
   return error
 }
+
+/** الطالب قفل الموبايل أو ساب الصفحة وهو مستني: الطلب يتشال فورًا. لو المدرس دخّله خلاص ما يتأثرش */
+export const dropWaiting = (learnerId: string, teacherId: string) =>
+  deleteOnExit('learner_rooms', { learner_id: `eq.${learnerId}`, host_id: `eq.${teacherId}`, status: 'eq.waiting' })
 
 /** الطالب يخرج من قاعة الانتظار أو المكالمة (أو المدرس ينهي المكالمة مع الطالب) */
 export async function leaveLiveRoom(learnerId: string) {
