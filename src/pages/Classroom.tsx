@@ -18,8 +18,7 @@ import VideoCall from '../components/VideoCall'
 import LiveSession from '../components/LiveSession'
 import { HomeworkCard } from '../components/Homework'
 import { Btn, Card, Empty, Modal, Spinner, TopBar } from '../components/ui'
-import { GuidedTour } from '../components/Tour'
-import { CLASSROOM_STEPS } from '../lib/tourSteps'
+import { TourButton } from '../components/Tour'
 
 const Mushaf = lazy(() => import('../components/Mushaf'))
 const SharedMushaf = lazy(() => import('../components/Mushaf').then((m) => ({ default: m.SharedMushaf })))
@@ -301,7 +300,7 @@ export function TeacherClassroom({ mini = false, onClose, onExpand }: { mini?: b
 
   return (
     <div className={mini ? '' : 'min-h-screen bg-slate-50 pb-24'}>
-      {!mini && <TopBar title={t('liveRoomTitle')} extra={<GuidedTour tourId="teacher-classroom" steps={CLASSROOM_STEPS} autoPrompt={false} />} />}
+      {!mini && <TopBar title={t('liveRoomTitle')} extra={<TourButton kind="teacher" />} />}
       <main className={mini ? '' : 'mx-auto max-w-6xl space-y-4 px-4 py-4'}>
         <div className={mini ? 'hidden' : 'flex flex-wrap items-center justify-between gap-2'}>
           <button onClick={() => nav('/teacher')} className="text-start text-sm font-bold text-indigo-600">

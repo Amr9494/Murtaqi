@@ -28,8 +28,7 @@ import LiveSession from '../components/LiveSession'
 import TeamChat from '../components/TeamChat'
 import { useTeam } from '../lib/team'
 import { Book, EditHomework } from '../components/Book'
-import { GuidedTour } from '../components/Tour'
-import { TEACHER_HOME_STEPS, TEACHER_STUDENT_STEPS } from '../lib/tourSteps'
+import { TourButton, useTourAction } from '../components/Tour'
 
 const LearnerMushafMarks = lazy(() => import('../components/Mushaf').then((m) => ({ default: m.LearnerMushafMarks })))
 import { TeacherCalendar } from '../components/Calendar'
@@ -54,6 +53,10 @@ export function TeacherHome() {
   const team = useTeam(profile?.id)
   const help = useHelp(profile?.id)
   const [chatWith, setChatWith] = useState<string | null>(null)
+
+  useTourAction('teacher-home', (sub) => {
+    if (sub === 'calendar' || sub === 'students') setView(sub)
+  })
 
   const load = useCallback(async () => {
     if (!profile) return
@@ -99,7 +102,7 @@ export function TeacherHome() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <TopBar title={t('teaching')} extra={<GuidedTour tourId="teacher-home" steps={TEACHER_HOME_STEPS} />} />
+      <TopBar title={t('teaching')} extra={<TourButton kind="teacher" studentId={allActive[0]?.id} autoPrompt />} />
       <main className="mx-auto max-w-5xl space-y-5 px-4 py-5">
         {profile && (
           <div data-tour="t-code">
@@ -286,6 +289,12 @@ export function TeacherStudent() {
   const [hwEdit, setHwEdit] = useState<Homework | null>(null)
   const [family, setFamily] = useState<Profile | null>(null)
 
+  useTourAction('teacher-student', (sub) => {
+    if ((['journey', 'mushaf', 'stats', 'sessions', 'tajweed', 'rewards', 'notes'] as const).includes(sub as typeof tab)) {
+      setTab(sub as typeof tab)
+    }
+  })
+
   useEffect(() => {
     if (d.learner)
       supabase
@@ -310,24 +319,10 @@ export function TeacherStudent() {
   const grown = isGrown(l)
   const rewards = grown ? { ...d.rewards, ready: false } : d.rewards
 
-  const studentTourSteps = TEACHER_STUDENT_STEPS.map((s) => ({
-    ...s,
-    before:
-      s.id === 'bulk'
-        ? () => setTab('journey')
-        : s.id === 'mushaf'
-          ? () => setTab('mushaf')
-          : s.id === 'book'
-            ? () => setTab('sessions')
-            : s.id === 'rewards'
-              ? () => setTab('rewards')
-              : undefined
-  }))
-
   return (
     <GrownContext.Provider value={grown}>
     <div className="min-h-screen bg-slate-50">
-      <TopBar title={l.name} extra={<GuidedTour tourId="teacher-student" steps={studentTourSteps} autoPrompt={false} />} />
+      <TopBar title={l.name} extra={<TourButton kind="teacher" studentId={l.id} />} />
       <main className="mx-auto max-w-4xl space-y-4 px-4 py-5">
         <button onClick={() => nav('/teacher')} className="text-sm text-indigo-600">
           ← {t('myStudents')}

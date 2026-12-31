@@ -14,6 +14,7 @@ import { IncomingCall } from './components/IncomingCall'
 import { SetupBanner, SetupGuide } from './components/Setup'
 import { StudentClassroom, TeacherClassroom } from './pages/Classroom'
 import { isDemo } from './lib/demo'
+import { TourProvider } from './components/Tour'
 
 /** مدرس لسه مستني الموافقة: يتفرج على الطالب التجريبي بس */
 function DemoOnly({ children }: { children: ReactNode }) {
@@ -65,7 +66,7 @@ export default function App() {
   const home = profile.role === 'owner' ? '/admin' : isTeacherish(profile) ? '/teacher' : '/family'
 
   return (
-    <>
+    <TourProvider>
       <Reminders />
       <IncomingCall />
       <SetupGuide />
@@ -85,6 +86,6 @@ export default function App() {
         {profile.role === 'owner' && <Route path="/admin" element={<AdminHome />} />}
         <Route path="*" element={<Navigate to={home} replace />} />
       </Routes>
-    </>
+    </TourProvider>
   )
 }

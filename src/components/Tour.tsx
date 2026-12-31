@@ -1,55 +1,87 @@
-import { useCallback, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useI18n } from '../lib/i18n'
-import { TOUR_UI, type TourStep } from '../lib/tourSteps'
+import { DEMO_ID } from '../lib/demo'
+import { KID_TOUR_STEPS, STUDENT_TOUR_STEPS, TEACHER_TOUR_STEPS, TOUR_UI, type TourStep } from '../lib/tourSteps'
 
-const seenKey = (id: string) => `murtaqi.tourSeen.${id}`
+export type TourKind = 'teacher' | 'kid' | 'student'
 
-function hasSeen(id: string) {
+const seenKey = (kind: TourKind) => `murtaqi.tourSeen.v2.${kind}`
+const hasSeen = (kind: TourKind) => {
   try {
-    return localStorage.getItem(seenKey(id)) === '1'
+    return localStorage.getItem(seenKey(kind)) === '1'
   } catch {
     return true
   }
 }
-
-function markSeen(id: string) {
+const markSeen = (kind: TourKind) => {
   try {
-    localStorage.setItem(seenKey(id), '1')
+    localStorage.setItem(seenKey(kind), '1')
   } catch {}
 }
 
+const stepsFor = (kind: TourKind): TourStep[] =>
+  kind === 'teacher' ? TEACHER_TOUR_STEPS : kind === 'kid' ? KID_TOUR_STEPS : STUDENT_TOUR_STEPS
+
+/** بث إجراء لصفحة معينة (مثل فتح تبويب المصحف أو التقويم أو المراجعة) */
+export function useTourAction(prefix: string, onAction: (sub: string) => void) {
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const val = (e as CustomEvent<string>).detail
+      if (typeof val === 'string' && val.startsWith(`${prefix}:`)) {
+        onAction(val.slice(prefix.length + 1))
+      }
+    }
+    window.addEventListener('murtaqi:tour-action', handler)
+    return () => window.removeEventListener('murtaqi:tour-action', handler)
+  }, [prefix, onAction])
+}
+
+interface TourCtxValue {
+  openMenu: (kind: TourKind, studentId?: string) => void
+  promptIfNew: (kind: TourKind, studentId?: string) => void
+}
+
+const TourCtx = createContext<TourCtxValue>({
+  openMenu: () => {},
+  promptIfNew: () => {}
+})
+
 /**
- * مكوّن الجولة التفاعلية:
- * - عند أول دخول للمستخدم الجديد، يعرض رسالة ترحيبية تسأله إن كان يرغب في أخذ الجولة.
- * - زر «🧭 جولة» متاح دائمًا في أعلى الصفحة، وعند الضغط عليه يفتح قائمة بكل النقاط
- *   ليختار إما «ابدأ الجولة كاملة» أو ينتقل مباشرةً لأي نقطة بعينها.
+ * مزوّد الجولة الشاملة على مستوى التطبيق (App.tsx):
+ * - يستمر أثناء الانتقال بين الصفحات (/teacher ← /teacher/live ← /teacher/s/:id).
+ * - يعرض رسالة ترحيب لأول مرة، وزر «🧭 جولة» يفتح فهرسًا كاملًا لكل النقاط في كل الصفحات.
  */
-export function GuidedTour({
-  tourId,
-  steps,
-  autoPrompt = true,
-  light = false
-}: {
-  tourId: string
-  steps: TourStep[]
-  /** عرض رسالة الترحيب تلقائيًا أول مرة يدخل المستخدم هذه الصفحة */
-  autoPrompt?: boolean
-  /** ألوان الزر فوق خلفية داكنة */
-  light?: boolean
-}) {
+export function TourProvider({ children }: { children: ReactNode }) {
   const { lang } = useI18n()
+  const nav = useNavigate()
+  const loc = useLocation()
+
+  const [kind, setKind] = useState<TourKind>('teacher')
+  const [studentId, setStudentId] = useState<string>(DEMO_ID)
   const [askFirst, setAskFirst] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [stepIdx, setStepIdx] = useState<number | null>(null)
   const [rect, setRect] = useState<DOMRect | null>(null)
 
   const u = (k: keyof typeof TOUR_UI) => TOUR_UI[k][lang]
+  const steps = stepsFor(kind)
+  const cur = stepIdx !== null ? steps[stepIdx] : null
 
-  useEffect(() => {
-    if (!autoPrompt || hasSeen(tourId)) return
-    const timer = setTimeout(() => setAskFirst(true), 600)
-    return () => clearTimeout(timer)
-  }, [tourId, autoPrompt])
+  const openMenu = useCallback((k: TourKind, sid?: string) => {
+    setKind(k)
+    if (sid) setStudentId(sid)
+    setAskFirst(false)
+    setStepIdx(null)
+    setMenuOpen(true)
+  }, [])
+
+  const promptIfNew = useCallback((k: TourKind, sid?: string) => {
+    if (hasSeen(k)) return
+    setKind(k)
+    if (sid) setStudentId(sid)
+    setAskFirst(true)
+  }, [])
 
   const measure = useCallback(() => {
     if (stepIdx === null) return setRect(null)
@@ -60,81 +92,90 @@ export function GuidedTour({
     setRect(el.getBoundingClientRect())
   }, [stepIdx, steps])
 
+  // عند تغيير الخطوة: انتقل للصفحة المطلوبة تلقائيًا، ثم بث الإجراء (مثل فتح تبويب)، ثم قِس موضع العنصر
   useEffect(() => {
     if (stepIdx === null) {
       setRect(null)
       return
     }
     const step = steps[stepIdx]
-    step?.before?.()
-    const t1 = setTimeout(() => {
-      if (step?.target) {
-        const el = document.querySelector<HTMLElement>(step.target)
-        el?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' })
+    if (!step) return
+
+    if (step.route) {
+      const targetRoute = step.route.replace(':studentId', studentId || DEMO_ID)
+      if (loc.pathname !== targetRoute) {
+        nav(targetRoute)
       }
-      measure()
-    }, 80)
-    const t2 = setTimeout(measure, 360)
+    }
+
+    const runActionAndMeasure = () => {
+      if (step.action) {
+        window.dispatchEvent(new CustomEvent('murtaqi:tour-action', { detail: step.action }))
+      }
+      setTimeout(() => {
+        if (step.target) {
+          const el = document.querySelector<HTMLElement>(step.target)
+          el?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' })
+        }
+        measure()
+      }, 120)
+    }
+
+    const t1 = setTimeout(runActionAndMeasure, 160)
+    const t2 = setTimeout(runActionAndMeasure, 520)
+    const t3 = setTimeout(measure, 950)
+
     window.addEventListener('resize', measure)
     window.addEventListener('scroll', measure, true)
     return () => {
       clearTimeout(t1)
       clearTimeout(t2)
+      clearTimeout(t3)
       window.removeEventListener('resize', measure)
       window.removeEventListener('scroll', measure, true)
     }
-  }, [stepIdx, steps, measure])
+  }, [stepIdx, steps, studentId, loc.pathname, nav, measure])
 
   const startAt = (i: number) => {
-    markSeen(tourId)
+    markSeen(kind)
     setAskFirst(false)
     setMenuOpen(false)
     setStepIdx(i)
   }
 
   const closeTour = () => {
-    markSeen(tourId)
+    markSeen(kind)
     setStepIdx(null)
+    // بعد انتهاء جولة المدرس، ارجع به لصفحته الرئيسية لو كان على الطالب التجريبي
+    if (kind === 'teacher' && loc.pathname === `/teacher/s/${DEMO_ID}`) {
+      nav('/teacher')
+    }
   }
 
   const dismissPrompt = () => {
-    markSeen(tourId)
+    markSeen(kind)
     setAskFirst(false)
   }
 
-  const cur = stepIdx !== null ? steps[stepIdx] : null
-
-  // حساب موضع بطاقة الشرح فوق أو تحت العنصر المظلّل
+  // حساب موضع بطاقة الشرح
   const pad = 6
   const vw = typeof window !== 'undefined' ? window.innerWidth : 375
   const vh = typeof window !== 'undefined' ? window.innerHeight : 700
-  const cardW = Math.min(340, vw - 24)
-  let cardTop = Math.round(vh / 2 - 90)
+  const cardW = Math.min(360, vw - 24)
+  let cardTop = Math.round(vh / 2 - 105)
   let cardLeft = Math.round((vw - cardW) / 2)
   if (rect) {
     const spaceBelow = vh - rect.bottom
-    const placeBelow = spaceBelow >= 190 || rect.top < 190
-    cardTop = placeBelow ? Math.min(vh - 185, Math.round(rect.bottom + pad + 10)) : Math.max(12, Math.round(rect.top - pad - 180))
+    const placeBelow = spaceBelow >= 210 || rect.top < 210
+    cardTop = placeBelow ? Math.min(vh - 205, Math.round(rect.bottom + pad + 10)) : Math.max(12, Math.round(rect.top - pad - 200))
     cardLeft = Math.max(12, Math.min(vw - cardW - 12, Math.round(rect.left + rect.width / 2 - cardW / 2)))
   }
 
   return (
-    <>
-      <button
-        type="button"
-        onClick={() => {
-          setAskFirst(false)
-          setMenuOpen(true)
-        }}
-        className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold transition active:scale-95 ${
-          light ? 'bg-white/20 text-white hover:bg-white/30 backdrop-blur' : 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100'
-        }`}
-      >
-        <span>🧭</span>
-        <span>{u('btn')}</span>
-      </button>
+    <TourCtx.Provider value={{ openMenu, promptIfNew }}>
+      {children}
 
-      {/* رسالة الترحيب أول مرة يدخل مستخدم جديد */}
+      {/* رسالة الترحيب لأول مرة */}
       {askFirst && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
           <div className="w-full max-w-sm space-y-3 rounded-3xl bg-white p-5 text-center text-slate-900 shadow-2xl">
@@ -161,7 +202,7 @@ export function GuidedTour({
         </div>
       )}
 
-      {/* قائمة النقاط عند الضغط على زر «🧭 جولة» */}
+      {/* فهرس النقاط الكامل */}
       {menuOpen && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 p-3 sm:items-center" onClick={() => setMenuOpen(false)}>
           <div
@@ -178,7 +219,7 @@ export function GuidedTour({
                 ✕
               </button>
             </div>
-            <p className="text-xs text-slate-500">{u('menuSub')}</p>
+            <p className="text-xs leading-5 text-slate-500">{u('menuSub')}</p>
             <button
               type="button"
               onClick={() => startAt(0)}
@@ -188,32 +229,36 @@ export function GuidedTour({
               <span>{u('startFull')}</span>
             </button>
             <div className="space-y-1.5 pt-1">
-              {steps.map((s, i) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => startAt(i)}
-                  className="flex w-full items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-start transition hover:border-indigo-300 hover:bg-indigo-50/60"
-                >
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-lg shadow-xs">{s.icon}</span>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm font-extrabold text-slate-900">{s.title[lang]}</div>
-                    <div className="line-clamp-1 text-xs text-slate-500">{s.body[lang]}</div>
+              {steps.map((s, i) => {
+                const prevSec = i > 0 ? steps[i - 1].section?.[lang] : null
+                const sec = s.section?.[lang]
+                return (
+                  <div key={s.id} className="space-y-1.5">
+                    {sec && sec !== prevSec && (
+                      <div className="pt-2 text-[11px] font-extrabold tracking-wide text-indigo-700">{sec}</div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => startAt(i)}
+                      className="flex w-full items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-start transition hover:border-indigo-300 hover:bg-indigo-50/60"
+                    >
+                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-lg shadow-xs">{s.icon}</span>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-extrabold text-slate-900">{s.title[lang]}</div>
+                        <div className="line-clamp-1 text-xs text-slate-500">{s.body[lang]}</div>
+                      </div>
+                    </button>
                   </div>
-                  <span className="text-xs font-bold text-indigo-600" dir="ltr">
-                    {i + 1}
-                  </span>
-                </button>
-              ))}
+                )
+              })}
             </div>
           </div>
         </div>
       )}
 
-      {/* طبقة التظليل والإطار المضيء (Spotlight) أثناء الجولة */}
+      {/* طبقة التظليل والإطار المضيء أثناء الجولة */}
       {cur && stepIdx !== null && (
         <div className="fixed inset-0 z-50">
-          {/* خلفية النقر للإغلاق */}
           <div className="fixed inset-0" onClick={closeTour} />
           {rect ? (
             <div
@@ -230,7 +275,6 @@ export function GuidedTour({
             <div className="pointer-events-none fixed inset-0 bg-slate-950/60" />
           )}
 
-          {/* بطاقة الشرح العائمة */}
           <div
             style={{ top: cardTop, left: cardLeft, width: cardW }}
             className="fixed z-10 space-y-3 rounded-3xl border-2 border-amber-300 bg-white p-4 text-start text-slate-900 shadow-2xl transition-all duration-200"
@@ -238,6 +282,7 @@ export function GuidedTour({
             <div className="flex items-start gap-2.5">
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-amber-50 text-xl">{cur.icon}</span>
               <div className="min-w-0 flex-1">
+                {cur.section && <div className="text-[11px] font-extrabold text-indigo-600">{cur.section[lang]}</div>}
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-sm font-extrabold text-slate-900">{cur.title[lang]}</h3>
                   <button type="button" onClick={closeTour} className="text-xs font-bold text-slate-400 hover:text-slate-700">
@@ -296,6 +341,41 @@ export function GuidedTour({
           </div>
         </div>
       )}
-    </>
+    </TourCtx.Provider>
+  )
+}
+
+/** زر «🧭 جولة» يوضع في الهيدر لفتح الفهرس الكامل أو عرض الترحيب لأول مرة */
+export function TourButton({
+  kind,
+  studentId,
+  autoPrompt = false,
+  light = false
+}: {
+  kind: TourKind
+  studentId?: string
+  autoPrompt?: boolean
+  light?: boolean
+}) {
+  const { lang } = useI18n()
+  const { openMenu, promptIfNew } = useContext(TourCtx)
+
+  useEffect(() => {
+    if (!autoPrompt) return
+    const timer = setTimeout(() => promptIfNew(kind, studentId), 650)
+    return () => clearTimeout(timer)
+  }, [autoPrompt, kind, studentId, promptIfNew])
+
+  return (
+    <button
+      type="button"
+      onClick={() => openMenu(kind, studentId)}
+      className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold transition active:scale-95 ${
+        light ? 'bg-white/20 text-white hover:bg-white/30 backdrop-blur' : 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100'
+      }`}
+    >
+      <span>🧭</span>
+      <span>{TOUR_UI.btn[lang]}</span>
+    </button>
   )
 }

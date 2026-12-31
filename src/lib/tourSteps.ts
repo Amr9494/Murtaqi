@@ -2,206 +2,194 @@ import type { Lang } from './i18n'
 
 export interface TourStep {
   id: string
-  /** CSS selector للعنصر المستهدف (لو غير موجود يظهر الشرح في منتصف الشاشة) */
+  /** المسار الذي يجب الانتقال إليه تلقائيًا (مثل /teacher أو /teacher/live أو /teacher/s/:id) */
+  route?: string
+  /** اسم القسم للعرض في فهرس النقاط */
+  section?: Record<Lang, string>
+  /** إجراء اختياري على الصفحة (مثل فتح تبويب معيّن) يُبث عبر حدث murtaqi:tour-action */
+  action?: string
+  /** CSS selector للعنصر المستهدف */
   target?: string
   icon: string
   title: Record<Lang, string>
   body: Record<Lang, string>
-  /** إجراء اختياري قبل عرض الخطوة (مثل فتح تبويب معيّن) */
-  before?: () => void
 }
 
 export const TOUR_UI: Record<string, Record<Lang, string>> = {
   btn: { ar: 'جولة', en: 'Tour', fi: 'Opastus' },
   welcomeTitle: { ar: 'مرحبًا بك في مُرْتَقٍ!', en: 'Welcome to Murtaqi!', fi: 'Tervetuloa Murtaqiin!' },
   welcomeBody: {
-    ar: 'هل تريد أخذ جولة سريعة للتعرّف على كل المزايا خطوة بخطوة؟',
-    en: 'Would you like a quick guided tour to see how everything works?',
-    fi: 'Haluatko lyhyen opastuksen, joka näyttää miten kaikki toimii?'
+    ar: 'هل تريد أخذ جولة سريعة تأخذك في كل صفحات التطبيق خطوة بخطوة؟',
+    en: 'Would you like a quick guided tour that walks you through every page step by step?',
+    fi: 'Haluatko lyhyen opastuksen, joka käy läpi kaikki sivut vaihe vaiheelta?'
   },
   startFull: { ar: 'ابدأ الجولة كاملة', en: 'Start full tour', fi: 'Aloita koko opastus' },
   later: { ar: 'لاحقًا', en: 'Not now', fi: 'Ei nyt' },
-  menuTitle: { ar: 'دليل الصفحة السريع', en: 'Quick Page Guide', fi: 'Sivun pikaopas' },
+  menuTitle: { ar: 'دليل مُرْتَقٍ الكامل', en: 'Complete Murtaqi Guide', fi: 'Murtaqin täysi opas' },
   menuSub: {
-    ar: 'ابدأ الجولة كاملة أو اضغط على أي نقطة تريد معرفتها مباشرة:',
-    en: 'Take the full tour, or tap any topic to jump straight to it:',
-    fi: 'Käy läpi koko opastus tai valitse suoraan haluamasi aihe:'
+    ar: 'ابدأ الجولة كاملة لتتنقّل بك بين الصفحات، أو اضغط على أي نقطة للانتقال إليها مباشرة:',
+    en: 'Start the full walkthrough across all pages, or tap any topic to jump straight there:',
+    fi: 'Aloita koko kierros tai valitse suoraan haluamasi aihe:'
   },
   next: { ar: 'التالي', en: 'Next', fi: 'Seuraava' },
   prev: { ar: 'السابق', en: 'Back', fi: 'Edellinen' },
-  done: { ar: 'تم ✓', en: 'Done ✓', fi: 'Valmis ✓' },
+  done: { ar: 'إنهاء الجولة ✓', en: 'Finish tour ✓', fi: 'Lopeta opastus ✓' },
   topics: { ar: 'كل النقاط', en: 'All topics', fi: 'Kaikki aiheet' }
 }
 
-export const TEACHER_HOME_STEPS: TourStep[] = [
+const SEC_HOME = { ar: 'الصفحة الرئيسية', en: 'Home', fi: 'Etusivu' }
+const SEC_LIVE = { ar: 'غرفة الحلقة المباشرة', en: 'Live Classroom', fi: 'Videotunti' }
+const SEC_STUDENT = { ar: 'صفحة الطالب', en: 'Student Page', fi: 'Oppilassivu' }
+
+/** جولة المدرس الكاملة عبر جميع الصفحات (الرئيسية ← الغرفة المباشرة ← صفحة الطالب) */
+export const TEACHER_TOUR_STEPS: TourStep[] = [
   {
-    id: 'code',
+    id: 't-code',
+    route: '/teacher',
+    section: SEC_HOME,
+    action: 'teacher-home:students',
     target: '[data-tour="t-code"]',
     icon: '🔑',
-    title: { ar: 'رمز الدعوة وطلبات الأسر', en: 'Invite Code & Family Requests', fi: 'Kutsukoodi ja perhepyynnöt' },
+    title: { ar: '1. رمز الدعوة وطلبات الأسر', en: '1. Invite Code & Requests', fi: '1. Kutsukoodi ja pyynnöt' },
     body: {
-      ar: 'شارك رمزك مع أولياء الأمور ليسجلوا به، ثم وافق على طلباتهم هنا ليظهر طلابهم في قائمتك.',
-      en: 'Share your invite code with parents so they can sign up, then approve their requests here.',
-      fi: 'Jaa kutsukoodisi vanhemmille rekisteröitymistä varten ja hyväksy heidän pyyntönsä täällä.'
+      ar: 'أول خطوة: انسخ رمز الدعوة وأرسله لأولياء الأمور على واتساب. عندما يسجّلون به تظهر طلباتهم هنا لتوافق عليها فيظهر طلابهم في قائمتك.',
+      en: 'First step: share your invite code with parents. When they sign up, their requests appear here for you to approve.',
+      fi: 'Ensimmäinen askel: jaa kutsukoodi vanhemmille. Kun he rekisteröityvät, hyväksy pyynnöt täällä.'
     }
   },
   {
-    id: 'live',
-    target: '[data-tour="t-live"]',
-    icon: '🎥',
-    title: { ar: 'غرفة الحلقة المباشرة', en: 'Live Classroom', fi: 'Videotunti' },
-    body: {
-      ar: 'عند موعد الحلقة افتح الغرفة من هنا؛ أدخل الطالب من قاعة الانتظار أو استدعِه، وشارك المصحف معه لحظيًا.',
-      en: 'Open the live room at session time to admit waiting students, invite them directly, and share the Mushaf.',
-      fi: 'Avaa videotunti tunnin alkaessa, päästä oppilas odotushuoneesta sisään ja jaa Koraani.'
-    }
-  },
-  {
-    id: 'cal',
+    id: 't-cal',
+    route: '/teacher',
+    section: SEC_HOME,
+    action: 'teacher-home:calendar',
     target: '[data-tour="t-cal"]',
     icon: '📅',
-    title: { ar: 'المواعيد والتقويم والمشاركة', en: 'Schedule & Shared Calendar', fi: 'Aikataulu ja jaettu kalenteri' },
+    title: { ar: '2. المواعيد والتقويم المشترك', en: '2. Calendar & Sharing', fi: '2. Kalenteri ja jakaminen' },
     body: {
-      ar: 'نظّم مواعيد حلقاتك أسبوعيًا أو شهريًا، وشارك تقويمك مع المدرسين المساعدين ليحضروا معك بضغطة.',
-      en: 'Manage your session schedule and share your calendar with assistant teachers so they can join with one tap.',
-      fi: 'Hallitse tuntiaikatauluasi ja jaa kalenterisi apuopettajille.'
+      ar: 'هنا جدول مواعيدك بالكامل (شهري وأسبوعي). وعندما تحدد تاريخًا في واجب أي طالب يُضاف هنا تلقائيًا، ويمكنك مشاركة تقويمك مع المدرسين المساعدين.',
+      en: 'Your full schedule (month/week). Any homework due date is added here automatically, and you can share your calendar with assistant teachers.',
+      fi: 'Koko tuntiaikataulusi. Läksyjen päivät lisätään tänne automaattisesti, ja voit jakaa kalenterin apuopettajille.'
     }
   },
   {
-    id: 'students',
-    target: '[data-tour="t-students"]',
-    icon: '👨‍🎓',
-    title: { ar: 'قائمة طلابك', en: 'Your Students', fi: 'Oppilaasi' },
-    body: {
-      ar: 'اضغط على أي طالب لفتح صفحته: تحديد السور المحفوظة، تسجيل التسميع والواجب، تظليل المصحف، والشهادات.',
-      en: 'Tap any student to open their page for memorization tracking, live grading, Mushaf notes, and certificates.',
-      fi: 'Napauta oppilasta avataksesi hänen sivunsa arviointia, läksyjä, Koraanin merkintöjä ja kunniakirjoja varten.'
-    }
-  }
-]
-
-export const TEACHER_STUDENT_STEPS: TourStep[] = [
-  {
-    id: 'session',
-    target: '[data-tour="ts-start"]',
-    icon: '📝',
-    title: { ar: 'تسميع وتسجيل (بدء الحلقة)', en: 'Start Session & Grade', fi: 'Aloita tunti ja arvioi' },
-    body: {
-      ar: 'الحفظ الجديد والمراجعة والتجويد في مكان واحد: ضع الدرجة والأخطاء، وحدّد واجب المرة القادمة (بالآيات أو بالأرباع)، وأهدِ ملصقًا، واكتب رسالة لولي الأمر وموعد الحلقة القادمة.',
-      en: 'New memorization, review, and tajweed in one flow: grade the homework, assign next time (by ayahs or quarters), gift a sticker, message the parent, and set the next date.',
-      fi: 'Uusi ulkoa opittu, kertaus ja tajweed yhdessä paikassa: arvioi läksy, anna seuraava läksy, anna tarra ja kirjoita vanhemmalle.'
-    }
-  },
-  {
-    id: 'live',
-    target: '[data-tour="ts-live"]',
-    icon: '🎥',
-    title: { ar: 'فتح غرفة الحلقة المباشرة', en: 'Open Live Classroom', fi: 'Avaa videotunti' },
-    body: {
-      ar: 'انتقل مباشرةً إلى غرفة الحلقة الأونلاين من صفحة أي طالب دون العودة للخلف.',
-      en: 'Jump straight into the live video classroom from any student page.',
-      fi: 'Siirry suoraan videotuntiin miltä tahansa oppilassivulta.'
-    }
-  },
-  {
-    id: 'bulk',
-    target: '[data-tour="ts-bulk"]',
-    icon: '🏆',
-    title: { ar: 'طالب جديد؟ حدّد محفوظه دفعة واحدة', en: 'New Student? Mark Memorized Surahs', fi: 'Uusi oppilas? Merkitse opitut suurat kerralla' },
-    body: {
-      ar: 'اختر أجزاء كاملة أو عدة سور دفعة واحدة لتسجيل كل ما يحفظه الطالب مسبقًا في ثوانٍ.',
-      en: 'Select whole juz or multiple surahs at once to record everything a new student already knows.',
-      fi: 'Valitse kokonaisia osia tai useita suuria kerralla merkitäksesi aiemmin opitut.'
-    }
-  },
-  {
-    id: 'mushaf',
-    target: '[data-tour="ts-tab-mushaf"]',
-    icon: '📖',
-    title: { ar: 'المصحف وتظليل الأخطاء', en: 'Mushaf & Word Highlights', fi: 'Koraani ja sanakorostukset' },
-    body: {
-      ar: 'افتح المصحف وظلّل الكلمات التي أخطأ فيها الطالب (أحمر حفظ، أزرق تجويد، بني تشكيل) لتبقى محفوظة في صفحته للمراجعة.',
-      en: 'Highlight mistakes word by word (red memorization, blue tajweed, brown tashkeel) so they stay saved on the student’s page.',
-      fi: 'Korosta virhesanat väreittäin (punainen ulkoa oppiminen, sininen tajweed, ruskea vokalisaatio) oppilaan kertausta varten.'
-    }
-  },
-  {
-    id: 'book',
-    target: '[data-tour="ts-tab-sessions"]',
-    icon: '📒',
-    title: { ar: 'دفتر الحلقات وتعديل الدرجات', en: 'Session Book & Editing', fi: 'Tuntivihko ja muokkaus' },
-    body: {
-      ar: 'بعد الحلقة تجد كل شيء مرتبًا هنا. نسيت درجة؟ سجّلها. أخطأت في درجة؟ عدّلها بسهولة.',
-      en: 'Everything from past sessions is organized here. Forgot or mistyped a score? Add or edit it anytime.',
-      fi: 'Kaikki menneet tunnit löytyvät täältä. Unohditko tai kirjoititko väärän arvosanan? Lisää tai muokkaa helposti.'
-    }
-  },
-  {
-    id: 'rewards',
-    target: '[data-tour="ts-tab-rewards"]',
-    icon: '📜',
-    title: { ar: 'الشهادات والملصقات', en: 'Certificates & Stickers', fi: 'Kunniakirjat ja tarrat' },
-    body: {
-      ar: 'شهادات السور والأجزاء جاهزة باسم الطالب بألوان متعددة وحجم A4 للتنزيل والمشاركة مع أهله، مع ألبوم الملصقات.',
-      en: 'Surah and juz certificates are ready in A4 with custom themes to download or share with family, plus the sticker album.',
-      fi: 'Suura- ja osakunniakirjat ovat valmiina ladattaviksi ja jaettaviksi perheelle, sekä tarra-albumi.'
-    }
-  }
-]
-
-export const CLASSROOM_STEPS: TourStep[] = [
-  {
-    id: 'wait',
+    id: 'tl-wait',
+    route: '/teacher/live',
+    section: SEC_LIVE,
     target: '[data-tour="tl-wait"]',
     icon: '⏳',
-    title: { ar: 'قاعة الانتظار والاستدعاء', en: 'Waiting Room & Direct Invite', fi: 'Odotushuone ja kutsu' },
+    title: { ar: '3. غرفة الحلقة: الانتظار والاستدعاء', en: '3. Live Room: Waiting & Invite', fi: '3. Videotunti: Odotushuone' },
     body: {
-      ar: 'الطالب الذي يدخل الانتظار يظهر هنا فتدخله بضغطة، وإن تأخر يمكنك استدعاؤه من «بقية طلابي» فيصله تنبيه فوري.',
-      en: 'Waiting students appear here to admit with one tap. If someone is late, invite them directly from “Other students”.',
-      fi: 'Odottavat oppilaat näkyvät täällä yhdellä napautuksella sisään päästettäviksi, tai voit kutsua heidät suoraan.'
+      ar: 'عند موعد الحلقة افتح الغرفة المباشرة. الطالب الذي يدخل الانتظار يظهر هنا فتُدخله بضغطة، وإن تأخّر استدعِه من «بقية طلابي» فيصله تنبيه فوري.',
+      en: 'Open the live room at lesson time. Admit waiting students with one tap, or invite late students directly from “Other students”.',
+      fi: 'Avaa videotunti tunnin alkaessa. Päästä odottavat oppilaat sisään tai kutsu heidät suoraan.'
     }
   },
   {
-    id: 'call',
+    id: 'tl-mushaf',
+    route: '/teacher/live',
+    section: SEC_LIVE,
     target: '[data-tour="tl-call"]',
     icon: '📖',
-    title: { ar: 'المصحف والمشاركة والتظليل', en: 'Mushaf, Live Share & Highlights', fi: 'Koraani, jakaminen ja korostus' },
+    title: { ar: '4. عرض المصحف وتظليل الأخطاء لحظيًا', en: '4. Live Mushaf & Word Highlights', fi: '4. Koraani ja virhekorostukset' },
     body: {
-      ar: 'اضغط «المصحف» لفتحه وعرضه أمام الطالب، ثم فعّل «تظليل الأخطاء» لتعليم أي كلمة فيراها الطالب لحظيًا وتُحفظ في صفحته.',
-      en: 'Tap “Quran” to open and share it with the student, then enable “Highlight mistakes” to mark words live.',
-      fi: 'Avaa ja jaa Koraani oppilaalle napauttamalla ”Koraani”, ja korosta virhesanat reaaliajassa.'
+      ar: 'داخل الغرفة اضغط «المصحف» لفتحه وعرضه أمام الطالب، وفعّل «تظليل الأخطاء» لتعليم الكلمة (أحمر حفظ، أزرق تجويد، بني تشكيل) فيراها لحظيًا وتُحفظ في صفحته.',
+      en: 'Tap “Quran” to share it with the student, then enable “Highlight mistakes” (red memorization, blue tajweed, brown tashkeel) — they see it live and it stays saved.',
+      fi: 'Avaa ja jaa Koraani oppilaalle ja korosta virhesanat väreittäin reaaliajassa.'
     }
   },
   {
-    id: 'grade',
-    target: '[data-tour="tl-call"]',
-    icon: '🔔',
-    title: { ar: 'التسجيل وتنبيه الطالب أثناء الحلقة', en: 'Grade & Alert During Call', fi: 'Arviointi ja huomautus tunnilla' },
-    body: {
-      ar: 'داخل المكالمة يمكنك الضغط على «تسميع وتسجيل» لوضع الدرجات والواجب، أو «تنبيه الطالب» لإصدار نغمة ولفت انتباهه عند الخطأ.',
-      en: 'During the call, tap “Grade now” to score and assign homework, or “Alert student” to gently get their attention.',
-      fi: 'Puhelun aikana voit arvioida läksyt ”Kuuntele ja arvioi” -painikkeella tai huomauttaa oppilasta kellolla.'
-    }
-  },
-  {
-    id: 'team',
+    id: 'tl-team',
+    route: '/teacher/live',
+    section: SEC_LIVE,
     target: '[data-tour="tl-team"]',
     icon: '👥',
-    title: { ar: 'المعلم المساعد', en: 'Assistant Teacher', fi: 'Apuopettaja' },
+    title: { ar: '5. إضافة معلم مساعد وإرسال الطلاب', en: '5. Assistant Teacher Handoff', fi: '5. Apuopettaja' },
     body: {
       ar: 'طلابك كثيرون؟ أضف معلمًا مساعدًا هنا، ثم أرسل إليه الطالب للمراجعة بضغطة واحدة وأنت داخل الغرفة.',
-      en: 'Have many students? Add an assistant teacher here and transfer students to their room for review in one tap.',
-      fi: 'Lisää apuopettaja täällä ja siirrä oppilaita hänen huoneeseensa kertausta varten yhdellä napautuksella.'
+      en: 'Have many students? Add an assistant teacher here and transfer a student to their room for review in one tap.',
+      fi: 'Lisää apuopettaja täällä ja siirrä oppilas hänen huoneeseensa kertausta varten.'
+    }
+  },
+  {
+    id: 'ts-bulk',
+    route: '/teacher/s/:studentId',
+    section: SEC_STUDENT,
+    action: 'teacher-student:journey',
+    target: '[data-tour="ts-bulk"]',
+    icon: '🏆',
+    title: { ar: '6. طالب جديد؟ حدّد محفوظه دفعة واحدة', en: '6. New Student? Mark Surahs at Once', fi: '6. Uusi oppilas? Merkitse suurat kerralla' },
+    body: {
+      ar: 'الآن انتقلنا لصفحة الطالب. إذا كان طالبًا جديدًا، اضغط هنا لتحديد كل الأجزاء أو السور التي يحفظها مسبقًا دفعة واحدة.',
+      en: 'Now we are on a student page. For a new student, tap here to mark all juz or surahs they already memorized at once.',
+      fi: 'Nyt olemme oppilassivulla. Merkitse uuden oppilaan aiemmin opitut osat ja suurat kerralla täältä.'
+    }
+  },
+  {
+    id: 'ts-start',
+    route: '/teacher/s/:studentId',
+    section: SEC_STUDENT,
+    action: 'teacher-student:journey',
+    target: '[data-tour="ts-start"]',
+    icon: '📝',
+    title: { ar: '7. بدء الحلقة: التسميع والواجب والموعد', en: '7. Start Session: Grade, Homework & Date', fi: '7. Aloita tunti: arviointi ja läksy' },
+    body: {
+      ar: 'من هنا تدير الحلقة كاملة: الحفظ الجديد في صفحة والمراجعة في صفحة (وفي كل منهما الواجب السابق). ضع الدرجة والأخطاء واضغط تأكيد، وتحتها مباشرةً حدّد واجب المرة القادمة (بالآيات أو بالأرباع) وموعد الحلقة فيُضاف تلقائيًا للتقويم، ثم اعتمد التجويد وأهدِ ملصقًا واكتب لولي الأمر.',
+      en: 'Run the whole session here: grade previous new & review homework, assign next homework (by ayahs or quarters), set the next date (auto-added to calendar), approve tajweed, gift a sticker, and message the parent.',
+      fi: 'Hoida koko tunti täältä: arvioi uusi ja kertaus, anna seuraava läksy, aseta päivä (lisätään kalenteriin), hyväksy tajweed ja anna tarra.'
+    }
+  },
+  {
+    id: 'ts-mushaf',
+    route: '/teacher/s/:studentId',
+    section: SEC_STUDENT,
+    action: 'teacher-student:mushaf',
+    target: '[data-tour="ts-tab-mushaf"]',
+    icon: '🖍️',
+    title: { ar: '8. ملاحظات المصحف وتظليل الكلمات', en: '8. Mushaf Word Highlights', fi: '8. Koraanin sanakorostukset' },
+    body: {
+      ar: 'هنا تجد كل السور التي ظلّلت فيها كلمات خطأ للطالب، وتستطيع فتح أي سورة وتظليل أو مسح الكلمات في أي وقت.',
+      en: 'View all surahs with highlighted mistakes for this student, and add or clear highlights anytime.',
+      fi: 'Katso kaikki korostetut suurat ja muokkaa sanamerkintöjä milloin tahansa.'
+    }
+  },
+  {
+    id: 'ts-book',
+    route: '/teacher/s/:studentId',
+    section: SEC_STUDENT,
+    action: 'teacher-student:sessions',
+    target: '[data-tour="ts-tab-sessions"]',
+    icon: '📒',
+    title: { ar: '9. دفتر الحلقات وتعديل الدرجات', en: '9. Session Book & Editing', fi: '9. Tuntivihko ja muokkaus' },
+    body: {
+      ar: 'بعد الحلقة تجد كل شيء مرتبًا هنا. نسيت درجة؟ سجّلها. أخطأت في درجة؟ عدّلها مباشرةً من الدفتر.',
+      en: 'Everything from past sessions lives here. Forgot a score or made a typo? Add or edit it right from the book.',
+      fi: 'Kaikki menneet tunnit löytyvät täältä. Voit lisätä puuttuvan arvosanan tai muokata sitä helposti.'
+    }
+  },
+  {
+    id: 'ts-rewards',
+    route: '/teacher/s/:studentId',
+    section: SEC_STUDENT,
+    action: 'teacher-student:rewards',
+    target: '[data-tour="ts-tab-rewards"]',
+    icon: '📜',
+    title: { ar: '10. الشهادات والملصقات', en: '10. Certificates & Stickers', fi: '10. Kunniakirjat ja tarrat' },
+    body: {
+      ar: 'شهادات الطالب للسور والأجزاء جاهزة باسمه بحجم A4 وألوان متعددة لتنزيلها ومشاركتها مع أهله، مع ألبوم الملصقات.',
+      en: 'A4 certificates for surahs and juz are ready with custom themes to download or share with family, plus the sticker album.',
+      fi: 'A4-kunniakirjat suuroista ja osista ovat valmiina ladattaviksi ja jaettaviksi, sekä tarra-albumi.'
     }
   }
 ]
 
-export const KID_STEPS: TourStep[] = [
+/** جولة الطالب الصغير (تتنقّل بين التبويبات تلقائيًا) */
+export const KID_TOUR_STEPS: TourStep[] = [
   {
-    id: 'next',
+    id: 'k-next',
+    action: 'kid:journey',
     target: '[data-tour="k-next"]',
     icon: '📌',
-    title: { ar: 'موعد الحلقة والواجب', en: 'Next Session & Homework', fi: 'Seuraava tunti ja läksy' },
+    title: { ar: '1. موعد الحلقة والواجب', en: '1. Next Session & Homework', fi: '1. Seuraava tunti ja läksy' },
     body: {
       ar: 'هنا يظهر موعد حلقتك القادمة وزر دخول الغرفة المباشرة، وتحته واجبك؛ اضغط على كل سورة بعد مراجعتها ✓.',
       en: 'See your next session time, join the live room, and tick off each homework surah once you revise it ✓.',
@@ -209,10 +197,11 @@ export const KID_STEPS: TourStep[] = [
     }
   },
   {
-    id: 'journey',
+    id: 'k-journey',
+    action: 'kid:journey',
     target: '[data-tour="k-tab-journey"]',
     icon: '🗺️',
-    title: { ar: 'خريطة رحلتي', en: 'My Journey Map', fi: 'Matkakartta' },
+    title: { ar: '2. خريطة رحلتي', en: '2. My Journey Map', fi: '2. Matkakartta' },
     body: {
       ar: 'كل سورة تحفظها تضيء على خريطة عالمك وتزيد نجومك ومستواك!',
       en: 'Every surah you memorize lights up on your world map and grows your stars and level!',
@@ -220,21 +209,23 @@ export const KID_STEPS: TourStep[] = [
     }
   },
   {
-    id: 'review',
+    id: 'k-review',
+    action: 'kid:review',
     target: '[data-tour="k-tab-review"]',
     icon: '🔁',
-    title: { ar: 'المراجعة وملاحظات المصحف', en: 'Review & Mushaf Notes', fi: 'Kertaus ja Koraanin merkinnät' },
+    title: { ar: '3. المراجعة وملاحظات المصحف', en: '3. Review & Mushaf Notes', fi: '3. Kertaus ja Koraanin merkinnät' },
     body: {
-      ar: 'هنا تجد السور التي تحتاج مراجعة، وكذلك المصحف بالكلمات التي ظلّلها لك المدرس بالألوان لتنتبه لها.',
+      ar: 'هنا تجد السور التي تحتاج مراجعة، والمصحف بالكلمات التي ظلّلها لك المدرس بالألوان لتنتبه لها.',
       en: 'Find surahs ready for revision plus the Mushaf with your teacher’s color-coded word highlights.',
       fi: 'Löydät kerrattavat suurat sekä Koraanin opettajan värikoodatuilla merkinnöillä.'
     }
   },
   {
-    id: 'tafsir',
+    id: 'k-tafsir',
+    action: 'kid:tafsir',
     target: '[data-tour="k-tab-tafsir"]',
     icon: '💡',
-    title: { ar: 'التفسير والألعاب', en: 'Tafsir & Games', fi: 'Tafsir ja pelit' },
+    title: { ar: '4. التفسير والألعاب', en: '4. Tafsir & Games', fi: '4. Tafsir ja pelit' },
     body: {
       ar: 'اقرأ معاني السور التي حفظتها، ثم العب الألعاب الممتعة واجمع النقاط!',
       en: 'Read the meaning of the surahs you memorized, play fun games, and collect points!',
@@ -242,10 +233,11 @@ export const KID_STEPS: TourStep[] = [
     }
   },
   {
-    id: 'tajweed',
+    id: 'k-tajweed',
+    action: 'kid:tajweed',
     target: '[data-tour="k-tab-tajweed"]',
     icon: '🎧',
-    title: { ar: 'التجويد (تحفة الأطفال)', en: 'Tajweed (Tuhfat al-Atfal)', fi: 'Tajweed' },
+    title: { ar: '5. التجويد (تحفة الأطفال)', en: '5. Tajweed (Tuhfat al-Atfal)', fi: '5. Tajweed' },
     body: {
       ar: 'استمع للأبيات مع التكرار واحفظها، واضغط «حفظت الأبيات» ليعتمدها مدرسك. الأسئلة اختيارية لنجوم إضافية.',
       en: 'Listen and repeat the verses to memorize them, then tap “I memorized” for teacher approval. Quizzes are optional.',
@@ -253,10 +245,11 @@ export const KID_STEPS: TourStep[] = [
     }
   },
   {
-    id: 'rewards',
+    id: 'k-rewards',
+    action: 'kid:rewards',
     target: '[data-tour="k-tab-rewards"]',
     icon: '🎁',
-    title: { ar: 'جوائزي وشهاداتي', en: 'Rewards & Certificates', fi: 'Palkinnot ja kunniakirjat' },
+    title: { ar: '6. جوائزي وشهاداتي', en: '6. Rewards & Certificates', fi: '6. Palkinnot ja kunniakirjat' },
     body: {
       ar: 'ألبوم ملصقاتك وشهادات تقديرك هنا! ويمكنك اختيار الملصق الذي تحبّه وطلبه من المدرس.',
       en: 'Your sticker album and certificates live here — and you can wish for your favorite sticker from your teacher!',
@@ -265,12 +258,14 @@ export const KID_STEPS: TourStep[] = [
   }
 ]
 
-export const STUDENT_STEPS: TourStep[] = [
+/** جولة الطالب الكبير (+15) وتتنقّل بين التبويبات تلقائيًا */
+export const STUDENT_TOUR_STEPS: TourStep[] = [
   {
-    id: 'next',
+    id: 's-next',
+    action: 'student:home',
     target: '[data-tour="s-next"]',
     icon: '📌',
-    title: { ar: 'موعد الحلقة والواجب', en: 'Next Session & Homework', fi: 'Seuraava tunti ja läksy' },
+    title: { ar: '1. موعد الحلقة والواجب', en: '1. Next Session & Homework', fi: '1. Seuraava tunti ja läksy' },
     body: {
       ar: 'تابع موعد حلقتك القادمة وادخل الغرفة المباشرة عند بدئها، وعلّم على السور التي أتممت مراجعتها.',
       en: 'Check your upcoming session, join the live room, and mark homework surahs as revised.',
@@ -278,10 +273,11 @@ export const STUDENT_STEPS: TourStep[] = [
     }
   },
   {
-    id: 'surahs',
+    id: 's-surahs',
+    action: 'student:surahs',
     target: '[data-tour="s-tab-surahs"]',
     icon: '📖',
-    title: { ar: 'السور والأجزاء', en: 'Surahs & Juz', fi: 'Suurat ja osat' },
+    title: { ar: '2. السور والأجزاء', en: '2. Surahs & Juz', fi: '2. Suurat ja osat' },
     body: {
       ar: 'استعرض جميع الأجزاء وتفاصيل تقدمك في كل سورة محفوظة.',
       en: 'Browse all juz and view your detailed progress in every surah.',
@@ -289,10 +285,11 @@ export const STUDENT_STEPS: TourStep[] = [
     }
   },
   {
-    id: 'review',
+    id: 's-review',
+    action: 'student:review',
     target: '[data-tour="s-tab-review"]',
     icon: '🔁',
-    title: { ar: 'المراجعة وملاحظات المصحف', en: 'Review & Mushaf Notes', fi: 'Kertaus ja Koraanin merkinnät' },
+    title: { ar: '3. المراجعة وملاحظات المصحف', en: '3. Review & Mushaf Notes', fi: '3. Kertaus ja Koraanin merkinnät' },
     body: {
       ar: 'راجع السور المقترحة وافتح المصحف لمراجعة الكلمات التي ظلّلها المدرس في الحفظ والتجويد والتشكيل.',
       en: 'Revise suggested surahs and view the Mushaf with your teacher’s highlighted words.',
@@ -300,10 +297,23 @@ export const STUDENT_STEPS: TourStep[] = [
     }
   },
   {
-    id: 'calendar',
+    id: 's-tafsir',
+    action: 'student:tafsir',
+    target: '[data-tour="s-tab-tafsir"]',
+    icon: '💡',
+    title: { ar: '4. التفسير', en: '4. Tafsir', fi: '4. Tafsir' },
+    body: {
+      ar: 'اقرأ معاني السور المحفوظة واختبر فهمك في لعبة التفسير.',
+      en: 'Read the meaning of memorized surahs and test your understanding.',
+      fi: 'Lue oppimiesi suurien merkitys ja testaa ymmärryksesi.'
+    }
+  },
+  {
+    id: 's-calendar',
+    action: 'student:calendar',
     target: '[data-tour="s-tab-calendar"]',
     icon: '📅',
-    title: { ar: 'المواعيد واقتراح وقت', en: 'Schedule & Propose Time', fi: 'Aikataulu ja aikaehdotukset' },
+    title: { ar: '5. المواعيد واقتراح وقت', en: '5. Schedule & Propose Time', fi: '5. Aikataulu ja aikaehdotukset' },
     body: {
       ar: 'اطّلع على جدول حلقاتك واقترح مواعيد جديدة على مدرسك ليوافق عليها أو يقترح وقتًا بديلًا.',
       en: 'View your schedule and propose new lesson times for your teacher to approve.',
@@ -311,10 +321,11 @@ export const STUDENT_STEPS: TourStep[] = [
     }
   },
   {
-    id: 'tajweed',
+    id: 's-tajweed',
+    action: 'student:tajweed',
     target: '[data-tour="s-tab-tajweed"]',
     icon: '🎧',
-    title: { ar: 'التجويد والإحصائيات', en: 'Tajweed & Statistics', fi: 'Tajweed ja tilastot' },
+    title: { ar: '6. التجويد والإحصائيات', en: '6. Tajweed & Statistics', fi: '6. Tajweed ja tilastot' },
     body: {
       ar: 'احفظ أبيات تحفة الأطفال وتابع إحصائيات مستواك وشهاداتك في أي وقت.',
       en: 'Study Tuhfat al-Atfal and track your statistics and certificates anytime.',

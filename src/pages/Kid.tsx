@@ -24,8 +24,7 @@ import { clearWorlds, GrownContext, isGrown, StarsOnlyContext, useGrown } from '
 import StudentHome from './Student'
 import TajweedJourney from './Tajweed'
 import TafsirTab from '../components/TafsirTab'
-import { GuidedTour } from '../components/Tour'
-import { KID_STEPS } from '../lib/tourSteps'
+import { TourButton, useTourAction } from '../components/Tour'
 
 const LearnerMushafMarks = lazy(() => import('../components/Mushaf').then((m) => ({ default: m.LearnerMushafMarks })))
 
@@ -43,6 +42,10 @@ export default function KidHome() {
   const [tab, setTab] = useState<Tab>(initialTab)
   const [openSurah, setOpenSurah] = useState<number | null>(null)
   const [worldFor, setWorldFor] = useState<number | null>(null)
+
+  useTourAction('kid', (sub) => {
+    if ((['journey', 'review', 'tafsir', 'tajweed', 'rewards', 'me'] as const).includes(sub as Tab)) setTab(sub as Tab)
+  })
 
   if (d.loading) return <Spinner />
   if (!d.learner) return <Empty>{t('error')}</Empty>
@@ -86,7 +89,7 @@ export default function KidHome() {
               ↩ {t(isDemo(l.id) ? 'back' : 'exitKid')}
             </button>
             <div className="flex items-center gap-2">
-              <GuidedTour tourId={`kid-${l.id}`} steps={KID_STEPS} light={w.dark} />
+              <TourButton kind="kid" autoPrompt light={w.dark} />
               <LangToggle light={w.dark} />
             </div>
           </div>

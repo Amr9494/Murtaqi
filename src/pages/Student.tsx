@@ -17,8 +17,7 @@ import { SessionList, SurahSheet, TeacherMessage } from '../components/Sessions'
 import StudentStats from '../components/StudentStats'
 import { AvatarPicker } from '../components/Pickers'
 import TafsirTab from '../components/TafsirTab'
-import { GuidedTour } from '../components/Tour'
-import { STUDENT_STEPS } from '../lib/tourSteps'
+import { TourButton, useTourAction } from '../components/Tour'
 import { Btn, LangToggle, Modal, ProgressBar } from '../components/ui'
 import { supabase } from '../lib/supabase'
 import TajweedJourney from './Tajweed'
@@ -44,6 +43,10 @@ export default function StudentHome({ d }: { d: ReturnType<typeof useLearnerData
   const l = d.learner!
   const asked = useSearchParams()[0].get('tab') as Tab
   const [tab, setTab] = useState<Tab>(TABS.includes(asked) ? asked : 'home')
+
+  useTourAction('student', (sub) => {
+    if (TABS.includes(sub as Tab)) setTab(sub as Tab)
+  })
   const [picking, setPicking] = useState<string | null>(null)
   const lvlPct = ((d.stats.xp - d.stats.prevLevelXp) / (d.stats.nextLevelXp - d.stats.prevLevelXp)) * 100
   const [openSurah, setOpenSurah] = useState<number | null>(null)
@@ -86,7 +89,7 @@ export default function StudentHome({ d }: { d: ReturnType<typeof useLearnerData
               ↩ {t('back')}
             </button>
             <div className="flex items-center gap-2">
-              <GuidedTour tourId={`student-${l.id}`} steps={STUDENT_STEPS} light />
+              <TourButton kind="student" autoPrompt light />
               <LangToggle light />
             </div>
           </div>
