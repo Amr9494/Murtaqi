@@ -4,7 +4,7 @@ import { useI18n, type TKey } from '../lib/i18n'
 import { Btn, Modal } from './ui'
 
 // الرابط العام: ثابت عشان المشاركة تبعت الصح حتى لو التطبيق مفتوح من رابط Vercel داخلي
-const PUBLIC_URL = 'https://murtaqi-three.vercel.app'
+const PUBLIC_URL = 'https://murtaqi1.vercel.app'
 
 interface Info {
   code: string | null

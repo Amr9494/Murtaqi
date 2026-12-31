@@ -43,7 +43,7 @@
    - `VITE_SUPABASE_URL` = الـ Project URL
    - `VITE_SUPABASE_ANON_KEY` = الـ anon key
    - `SUPABASE_SERVICE_ROLE_KEY` = الـ service_role key (**لازم**، لأن الدخول والتسجيل بيمروا عليه)
-4. **Deploy**. هيدّيك رابط. الرابط العام للتطبيق هو **https://murtaqi-three.vercel.app**، وده اللي يتبعت للناس. (لو غيّرته، غيّر `PUBLIC_URL` في `src/components/TeacherCode.tsx`.)
+4. **Deploy**. هيدّيك رابط. الرابط العام للتطبيق هو **https://murtaqi1.vercel.app**، وده اللي يتبعت للناس. (لو غيّرته، غيّر `PUBLIC_URL` في `src/components/TeacherCode.tsx`.)
 
 ### 4) خلّي نفسك المالك (Owner)
 1. افتح التطبيق ← **«أنا مدرس»** ← **«أول مرة؟ اعمل حساب جديد»** ← اكتب اسم مستخدم واسمك وكلمة سر. هيقولك «حسابك مستني الموافقة»، وده طبيعي.
