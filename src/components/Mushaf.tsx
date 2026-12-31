@@ -277,6 +277,8 @@ function SurahText({
   marks,
   activeTool,
   onPaintWord,
+  onTopAyah,
+  followAyah,
   onShown
 }: {
   at: Item
@@ -284,6 +286,10 @@ function SurahText({
   marks?: Map<string, MarkKind>
   activeTool?: Tool | null
   onPaintWord?: (ayah: number, wordIndex: number, kind: MarkKind | null) => void
+  /** إبلاغ الأب بأول آية ظاهرة في أعلى الشاشة أثناء التمرير */
+  onTopAyah?: (ayah: number) => void
+  /** عند الطالب: التمرير التلقائي نحو الآية التي يقف عندها المدرس */
+  followAyah?: number | null
   onShown?: (key: string) => void
 }) {
   const { t, lang } = useI18n()
@@ -292,6 +298,8 @@ function SurahText({
   const [retry, setRetry] = useState(0)
   const box = useRef<HTMLDivElement | null>(null)
   const drag = useRef<{ kind: MarkKind | null; seen: Set<string> } | null>(null)
+  const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const lastTopAyah = useRef<number>(0)
   const { s: n, from } = at
 
   useEffect(() => {
@@ -303,12 +311,14 @@ function SurahText({
     return () => {
       window.removeEventListener('pointerup', end)
       window.removeEventListener('pointercancel', end)
+      if (scrollTimer.current) clearTimeout(scrollTimer.current)
     }
   }, [])
 
   useEffect(() => {
     let live = true
     setState('loading')
+    lastTopAyah.current = 0
     // الخط لازم يوصل قبل النص، عشان الآيات ما تظهرش بخط تاني ناقص علامات
     Promise.all([loadSurah(n), document.fonts.load("28px 'KFGQPC Hafs'", 'ٱللَّهِ')])
       .then(([list, faces]) => {
@@ -333,6 +343,15 @@ function SurahText({
     onShown?.(itemKey(at))
   }, [shown, from, at.to])
 
+  useEffect(() => {
+    const el = box.current
+    if (!shown || !el || !followAyah) return
+    const a = el.querySelector<HTMLElement>(`[data-ayah="${followAyah}"]`)
+    if (!a) return
+    const top = followAyah > 1 ? a.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 16 : 0
+    el.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
+  }, [shown, followAyah])
+
   const pages: { page: number; ayahs: { no: number; text: string }[] }[] = []
   shown?.forEach(([page, text], i) => {
     if (pages[pages.length - 1]?.page !== page) pages.push({ page, ayahs: [] })
@@ -341,6 +360,27 @@ function SurahText({
 
   const interactive = Boolean(activeTool && onPaintWord)
   const hasAnyMarks = Boolean(marks && marks.size > 0)
+
+  const handleScroll = () => {
+    if (!onTopAyah) return
+    if (scrollTimer.current) clearTimeout(scrollTimer.current)
+    scrollTimer.current = setTimeout(() => {
+      const el = box.current
+      if (!el) return
+      const boxTop = el.getBoundingClientRect().top + 14
+      const nodes = el.querySelectorAll<HTMLElement>('[data-ayah]')
+      for (const node of nodes) {
+        if (node.getBoundingClientRect().bottom > boxTop) {
+          const ayah = Number(node.dataset.ayah)
+          if (ayah && ayah !== lastTopAyah.current) {
+            lastTopAyah.current = ayah
+            onTopAyah(ayah)
+          }
+          break
+        }
+      }
+    }, 150)
+  }
 
   const startStroke = (e: React.PointerEvent, ayah: number, wi: number) => {
     if (!activeTool || !onPaintWord) return
@@ -368,6 +408,7 @@ function SurahText({
     <div
       ref={box}
       data-mushaf={state}
+      onScroll={onTopAyah ? handleScroll : undefined}
       onPointerMove={interactive ? moveStroke : undefined}
       className={`flex-1 overflow-y-auto bg-[#fffdf5] px-4 py-3 ${interactive ? 'select-none' : ''}`}
     >
@@ -439,7 +480,17 @@ function SurahText({
 }
 
 /** اللي الطالب بيشوفه لما المدرس يشارك المصحف: نفس السورة ونفس الآيات والكلمات المتعلّمة لحظيًا */
-export function SharedMushaf({ at, learnerId, onShown }: { at: Item; learnerId?: string; onShown: (key: string) => void }) {
+export function SharedMushaf({
+  at,
+  learnerId,
+  followAyah,
+  onShown
+}: {
+  at: Item
+  learnerId?: string
+  followAyah?: number | null
+  onShown: (key: string) => void
+}) {
   const { t, lang } = useI18n()
   const [size, resize] = useSize()
   const { marks } = useSurahMarks(learnerId, at.s)
@@ -450,7 +501,7 @@ export function SharedMushaf({ at, learnerId, onShown }: { at: Item; learnerId?:
         <SizeButtons size={size} resize={resize} />
       </header>
       {marks.size > 0 && <MarksLegend />}
-      <SurahText at={at} size={size} marks={marks} onShown={onShown} />
+      <SurahText at={at} size={size} marks={marks} followAyah={followAyah} onShown={onShown} />
     </section>
   )
 }
@@ -463,6 +514,7 @@ export default function Mushaf({
   shared,
   seen,
   onShare,
+  onTopAyah,
   onClose
 }: {
   learner: Learner | null
@@ -474,6 +526,7 @@ export default function Mushaf({
   /** مفتاح آخر حاجة ظهرت عند الطالب */
   seen: string
   onShare: (at: Item | null) => void
+  onTopAyah?: (ayah: number) => void
   onClose: () => void
 }) {
   const { t, lang } = useI18n()
@@ -577,6 +630,7 @@ export default function Mushaf({
           marks={marks}
           activeTool={id && marksReady ? tool : null}
           onPaintWord={id && marksReady ? (a, wi, k) => void paintWord(a, wi, k) : undefined}
+          onTopAyah={shared ? onTopAyah : undefined}
         />
       ) : (
         <div className="flex-1" />

@@ -97,8 +97,10 @@ export default function VideoCall({
   onReady,
   compact = false,
   share,
+  shareScroll,
   onShareSeen,
   onShared,
+  onSharedScroll,
   board,
   boardReady,
   onLeave
@@ -117,10 +119,14 @@ export default function VideoCall({
   compact?: boolean
   /** المدرس: اللي معروض للطالب من المصحف (null = مفيش مشاركة، undefined = الصفحة دي ما بتشاركش) */
   share?: Item | null
+  /** المدرس: رقم الآية الظاهرة في أعلى المصحف حاليًا لمزامنة التمرير مع الطالب */
+  shareScroll?: number | null
   /** المدرس: الطالب أكّد إن الآيات ظهرت عنده فعلاً */
   onShareSeen?: (key: string) => void
   /** الطالب: المدرس شارك المصحف أو وقّفه */
   onShared?: (at: Item | null) => void
+  /** الطالب: المدرس مرّر المصحف لآية معينة */
+  onSharedScroll?: (ayah: number) => void
   /** الطالب: المصحف اللي بيظهر مكان الفيديو الكبير */
   board?: ReactNode
   /** الطالب: مفتاح اللي ظهر عنده فعلاً، بيرجع للمدرس كتأكيد */
@@ -170,16 +176,23 @@ export default function VideoCall({
   // المدرس بيعيد إرسال الحالة كل كام ثانية، عشان اللي دخل متأخر أو النت قطع عنده يلحقها
   const shares = share !== undefined
   const shareKey = share ? itemKey(share) : ''
+  const shareScrollRef = useRef(shareScroll)
+  shareScrollRef.current = shareScroll
   useEffect(() => {
     if (!shares || !peerIds) return
-    const push = () => send({ type: 'mushaf', at: share ?? null })
+    const push = () => send({ type: 'mushaf', at: share ?? null, scroll: share ? shareScrollRef.current ?? null : null })
     push()
     const timer = setInterval(push, 3000)
     return () => clearInterval(timer)
   }, [shares, shareKey, peerIds])
 
-  const cb = useRef({ onShareSeen, onShared, boardReady })
-  cb.current = { onShareSeen, onShared, boardReady }
+  useEffect(() => {
+    if (!shares || !share || !peerIds || !shareScroll) return
+    send({ type: 'mushaf-scroll', ayah: shareScroll })
+  }, [shares, shareKey, peerIds, shareScroll])
+
+  const cb = useRef({ onShareSeen, onShared, onSharedScroll, boardReady })
+  cb.current = { onShareSeen, onShared, onSharedScroll, boardReady }
   const sharedKey = useRef('')
   useEffect(() => {
     if (boardReady) send({ type: 'mushaf-seen', key: boardReady })
@@ -267,6 +280,10 @@ export default function VideoCall({
               } else if (key && cb.current.boardReady === key) {
                 send({ type: 'mushaf-seen', key })
               }
+              if (at && Number.isInteger(msg.scroll) && msg.scroll >= 1) cb.current.onSharedScroll?.(msg.scroll)
+            }
+            if (msg?.type === 'mushaf-scroll' && from?.identity === `u:${hostId}` && Number.isInteger(msg.ayah) && msg.ayah >= 1) {
+              cb.current.onSharedScroll?.(msg.ayah)
             }
             if (msg?.type === 'mushaf-seen' && typeof msg.key === 'string') cb.current.onShareSeen?.(msg.key)
             if (msg?.type === 'attention') {
