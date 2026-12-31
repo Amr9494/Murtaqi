@@ -213,17 +213,18 @@ export function TeacherHome() {
                           <Avatar id={learnerAvatar(l)} size={52} />
                           <div className="min-w-0">
                             <div className="truncate font-bold">{l.name}</div>
-                            <div className="truncate text-xs text-slate-500">{families[l.family_id]}</div>
                             {s ? (
-                              <div className="truncate text-xs text-slate-500">
-                                {formatDate(s.date, lang)} · {surahName(s.surah, lang)}{' '}
-                                {s.more > 0 && <bdi dir="ltr">+{s.more}</bdi>}{' '}
+                              <>
+                                <div data-last-day className="text-xs leading-5 text-slate-500">
+                                  {formatDate(s.date, lang)} · {surahName(s.surah, lang)}
+                                  {s.more > 0 && <bdi dir="ltr"> +{s.more}</bdi>}
+                                </div>
                                 {s.score != null && (
-                                  <span data-last-score className="whitespace-nowrap">
-                                    <Stars n={starsFor(s.score)} size={10} /> <b dir="ltr">{s.score}/10</b>
-                                  </span>
+                                  <div data-last-score className="flex items-center gap-1.5 text-xs text-slate-500">
+                                    <Stars n={starsFor(s.score)} size={14} /> <b dir="ltr">{s.score}/10</b>
+                                  </div>
                                 )}
-                              </div>
+                              </>
                             ) : (
                               <div className="text-xs text-slate-400">{t('noSessions')}</div>
                             )}
