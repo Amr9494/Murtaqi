@@ -16,7 +16,8 @@ import Avatar from '../components/Avatar'
 import LearnerEditor from '../components/LearnerEditor'
 import { NotesThread } from '../components/Sessions'
 import { Book } from '../components/Book'
-import { Btn, Card, Empty, Field, InstallButton, LangToggle, Logo, Modal, ProgressBar, Spinner, TopBar } from '../components/ui'
+import { SetupButton } from '../components/Setup'
+import { Btn, Card, Empty, Field, LangToggle, Logo, Modal, ProgressBar, Spinner, TopBar } from '../components/ui'
 
 const UNLOCK_KEY = 'murtaqi.parentUnlocked'
 const isUnlocked = () => {
@@ -105,7 +106,7 @@ export function WhoIsReading() {
           <Logo size={34} />
           <span className="text-xl font-extrabold text-indigo-700">{APP_NAME[lang]}</span>
           <div className="flex-1" />
-          <InstallButton compact />
+          <SetupButton />
           <LangToggle />
           <button onClick={signOut} className="text-sm text-slate-500">
             {t('logout')}

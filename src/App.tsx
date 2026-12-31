@@ -11,6 +11,7 @@ import AdminHome from './pages/Admin'
 import { TuhfaLibrary } from './components/Explore'
 import { Reminders } from './components/Reminders'
 import { IncomingCall } from './components/IncomingCall'
+import { SetupBanner, SetupGuide } from './components/Setup'
 import { StudentClassroom, TeacherClassroom } from './pages/Classroom'
 import { isDemo } from './lib/demo'
 
@@ -26,9 +27,13 @@ export default function App() {
   if (loading) return <Spinner />
   if (!session) {
     return (
-      <Routes>
-        <Route path="*" element={<AuthPage />} />
-      </Routes>
+      <>
+        <SetupGuide />
+        <SetupBanner />
+        <Routes>
+          <Route path="*" element={<AuthPage />} />
+        </Routes>
+      </>
     )
   }
   if (!profile) return <Spinner />
@@ -51,6 +56,8 @@ export default function App() {
     <>
       <Reminders />
       <IncomingCall />
+      <SetupGuide />
+      <SetupBanner />
       <Routes>
         <Route path="/" element={<Navigate to={home} replace />} />
         <Route path="/family" element={<WhoIsReading />} />

@@ -237,33 +237,3 @@ export function Reminders() {
     </div>
   )
 }
-
-/** زرار تفعيل تنبيهات المتصفح / PWA في الشريط العلوي */
-export function NotifyButton() {
-  const { t } = useI18n()
-  const supported = typeof window !== 'undefined' && 'Notification' in window
-  const [perm, setPerm] = useState<NotificationPermission>(() => (supported ? Notification.permission : 'denied'))
-
-  if (!supported || perm === 'denied') return null
-
-  const ask = async () => {
-    if (perm === 'granted') return
-    try {
-      const res = await Notification.requestPermission()
-      setPerm(res)
-    } catch {}
-  }
-
-  return (
-    <button
-      type="button"
-      onClick={ask}
-      title={t(perm === 'granted' ? 'notifOn' : 'notifEnable')}
-      className={`rounded-lg px-2 py-1 text-sm font-semibold ${
-        perm === 'granted' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800 hover:bg-amber-100'
-      }`}
-    >
-      {perm === 'granted' ? '🔔' : `🔔 ${t('notifEnable')}`}
-    </button>
-  )
-}

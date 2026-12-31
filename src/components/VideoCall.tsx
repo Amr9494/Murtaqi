@@ -11,6 +11,8 @@ import {
 import { useI18n } from '../lib/i18n'
 import { itemKey, parseItem, type Item } from '../lib/mushaf'
 import { playAttentionBell, playSoftAck, requestLiveKitToken } from '../lib/liveRoom'
+import { micProblem, savedMic, type MicProblem } from '../lib/device'
+import { openSetup } from './Setup'
 import { Btn } from './ui'
 
 interface PeerView {
@@ -85,6 +87,10 @@ function MediaTile({
   )
 }
 
+/** pending = مستنيين المستخدم يسمح، silent = شغال بس مفيش صوت طالع منه */
+type MicState = 'pending' | 'on' | 'off' | 'silent' | MicProblem
+const MIC_STATES: MicState[] = ['pending', 'on', 'off', 'silent', 'denied', 'busy', 'none']
+
 /** مكوّن مكالمة الفيديو والصوت المدمج بـ LiveKit */
 export default function VideoCall({
   hostId,
@@ -140,7 +146,10 @@ export default function VideoCall({
 
   const [state, setState] = useState<'connecting' | 'connected' | 'not_configured' | 'error'>('connecting')
   const [errMsg, setErrMsg] = useState<string | null>(null)
-  const [micOn, setMicOn] = useState(true)
+  const [mic, setMic] = useState<MicState>('pending')
+  const micOn = mic === 'on' || mic === 'silent'
+  /** حالة الصوت عند كل واحد في المكالمة: المايك بتاعه، وهل هو سامع */
+  const [peerAv, setPeerAv] = useState<Record<string, { mic: MicState; hears: boolean }>>({})
   const [camOn, setCamOn] = useState(true)
   const [facing, setFacing] = useState<'user' | 'environment'>('user')
   const [audioBlocked, setAudioBlocked] = useState(false)
@@ -149,6 +158,50 @@ export default function VideoCall({
   const [retryKey, setRetryKey] = useState(0)
   const [alertFlash, setAlertFlash] = useState(false)
   const [alertSent, setAlertSent] = useState(false)
+
+  // طلب الإذن مفتوح ومحدش رد عليه
+  const [slowMic, setSlowMic] = useState(false)
+  useEffect(() => {
+    setSlowMic(false)
+    if (mic !== 'pending' || state !== 'connected') return
+    const timer = setTimeout(() => setSlowMic(true), 2500)
+    return () => clearTimeout(timer)
+  }, [mic, state])
+
+  // المايك مفتوح بس مفيش أي إشارة طالعة منه من أول ما اتفتح (مكتوم من السماعة أو مايك غلط)
+  useEffect(() => {
+    if (!micOn) return
+    const tr = roomRef.current?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.mediaStreamTrack
+    if (!tr) return
+    let ctx: AudioContext
+    try {
+      ctx = new AudioContext()
+    } catch {
+      return
+    }
+    void ctx.resume()
+    const an = ctx.createAnalyser()
+    an.fftSize = 8192 // حوالي 170 مللي ثانية
+    ctx.createMediaStreamSource(new MediaStream([tr])).connect(an)
+    const buf = new Float32Array(an.fftSize)
+    let quiet = 0
+    const timer = setInterval(() => {
+      if (ctx.state !== 'running') return
+      an.getFloatTimeDomainData(buf)
+      if (buf.some((x) => Math.abs(x) > 0.0001)) {
+        setMic((m) => (m === 'silent' ? 'on' : m))
+        stop()
+      } else if (++quiet === 50) setMic((m) => (m === 'on' ? 'silent' : m)) // 8 ثواني تقريبًا
+    }, 160)
+    let stopped = false
+    const stop = () => {
+      if (stopped) return
+      stopped = true
+      clearInterval(timer)
+      void ctx.close()
+    }
+    return stop
+  }, [micOn])
 
   const onPeersRef = useRef(onPeers)
   onPeersRef.current = onPeers
@@ -198,6 +251,18 @@ export default function VideoCall({
     if (boardReady) send({ type: 'mushaf-seen', key: boardReady })
   }, [boardReady])
 
+  // كل طرف بيقول للتاني لو المايك بتاعه مش شغال أو مش سامع، عشان المشكلة تبان فورًا
+  useEffect(() => {
+    if (!peerIds) return
+    const push = () => {
+      checkSound()
+      send({ type: 'av', mic, hears: !audioBlocked })
+    }
+    push()
+    const timer = setInterval(push, 3000)
+    return () => clearInterval(timer)
+  }, [peerIds, mic, audioBlocked])
+
   // ارتفاع المكالمة = اللي فاضل من الشاشة تحتها، عشان الزراير تفضل باينة مهما كان مقاس الكاميرا
   const card = useRef<HTMLDivElement | null>(null)
   const [top, setTop] = useState(140)
@@ -208,6 +273,28 @@ export default function VideoCall({
     window.addEventListener('resize', measure)
     return () => window.removeEventListener('resize', measure)
   }, [state, hasPeers, compact])
+
+  /** فتح المايك، ولو فشل نعرف السبب ونقوله بدل ما نسكت */
+  const openMic = async (r: Room, again = true) => {
+    setMic('pending')
+    try {
+      const pub = await r.localParticipant.setMicrophoneEnabled(true)
+      if (roomRef.current === r) setMic(pub ? 'on' : 'busy')
+    } catch (e) {
+      if (roomRef.current !== r) return
+      // مش من الجهاز نفسه (النت قطع لحظة مثلًا): نجرب مرة تانية لوحدنا
+      if (again && !(e instanceof DOMException)) {
+        await new Promise((ok) => setTimeout(ok, 1500))
+        if (roomRef.current === r) await openMic(r, false)
+      } else setMic(micProblem(e))
+    }
+  }
+
+  /** لو أي صوت واقف فعلًا (المتصفح منعه، أو مكالمة تليفون قطعته) نظهر زرار التشغيل */
+  const checkSound = () => {
+    const stuck = [...(card.current?.querySelectorAll('audio') ?? [])].some((a) => a.srcObject && a.paused)
+    if (stuck) setAudioBlocked(true)
+  }
 
   const syncPeers = (room: Room) => {
     const next: PeerView[] = []
@@ -241,6 +328,8 @@ export default function VideoCall({
     setPeers([])
     setLocalVideo(null)
     setAudioBlocked(false)
+    setMic('pending')
+    setPeerAv({})
 
     ;(async () => {
       const res = await requestLiveKitToken(hostId, learnerId)
@@ -255,7 +344,7 @@ export default function VideoCall({
         return
       }
 
-      room = new Room({ adaptiveStream: true, dynacast: true })
+      room = new Room({ adaptiveStream: true, dynacast: true, audioCaptureDefaults: savedMic() ? { deviceId: { ideal: savedMic() } } : undefined })
       roomRef.current = room
 
       const refresh = () => !cancelled && room && syncPeers(room)
@@ -286,6 +375,11 @@ export default function VideoCall({
               cb.current.onSharedScroll?.(msg.ayah)
             }
             if (msg?.type === 'mushaf-seen' && typeof msg.key === 'string') cb.current.onShareSeen?.(msg.key)
+            if (msg?.type === 'av' && from && MIC_STATES.includes(msg.mic)) {
+              const id = from.identity
+              const next = { mic: msg.mic as MicState, hears: msg.hears !== false }
+              setPeerAv((o) => (o[id]?.mic === next.mic && o[id]?.hears === next.hears ? o : { ...o, [id]: next }))
+            }
             if (msg?.type === 'attention') {
               playAttentionBell()
               try {
@@ -317,12 +411,8 @@ export default function VideoCall({
         syncPeers(room)
 
         // فتح المايك والكاميرا (لو الكاميرا مش متاحة أو مرفوضة، نكمّل صوت بس)
-        try {
-          await room.localParticipant.setMicrophoneEnabled(true)
-          setMicOn(true)
-        } catch {
-          setMicOn(false)
-        }
+        await openMic(room)
+        if (cancelled) return
         try {
           await room.localParticipant.setCameraEnabled(true, { facingMode: 'user' })
           const pub = [...room.localParticipant.videoTrackPublications.values()][0]
@@ -364,10 +454,10 @@ export default function VideoCall({
   const toggleMic = async () => {
     const r = roomRef.current
     if (!r) return
-    const next = !micOn
+    if (!micOn) return void openMic(r)
     try {
-      await r.localParticipant.setMicrophoneEnabled(next)
-      setMicOn(next)
+      await r.localParticipant.setMicrophoneEnabled(false)
+      setMic('off')
     } catch {}
   }
 
@@ -415,18 +505,23 @@ export default function VideoCall({
     try {
       await roomRef.current?.startAudio()
     } catch {}
-    card.current?.querySelectorAll('audio').forEach((a) => {
-      a.muted = false
-      a.play().catch(() => {})
-    })
-    if (roomRef.current?.canPlaybackAudio !== false) setAudioBlocked(false)
+    // الزرار ما يختفيش إلا لما كل الأصوات تشتغل فعلًا
+    const played = await Promise.all(
+      [...(card.current?.querySelectorAll('audio') ?? [])]
+        .filter((a) => a.srcObject)
+        .map((a) => {
+          a.muted = false
+          return a.play().then(() => true, () => false)
+        })
+    )
+    if (played.every(Boolean) && roomRef.current?.canPlaybackAudio !== false) setAudioBlocked(false)
   }
 
   return (
     <div
       ref={card}
       data-call
-      onPointerDownCapture={() => {
+      onClickCapture={() => {
         if (audioBlocked) void unlockAudio()
       }}
       style={!compact && (hasPeers || board) ? { height: `calc(100dvh - ${top + 12}px)` } : undefined}
@@ -451,12 +546,38 @@ export default function VideoCall({
       {audioBlocked && (
         <button
           type="button"
-          onClick={unlockAudio}
           className="bg-amber-400 px-4 py-2 text-center text-sm font-extrabold text-slate-950"
         >
           🔊 {t('liveTapAudio')}
         </button>
       )}
+
+      {/* المايك بتاعي مش شغال: السبب وخطوات الحل */}
+      {state === 'connected' && (mic === 'denied' || mic === 'busy' || mic === 'none' || mic === 'silent' || slowMic) && (
+        <div data-mic-problem={mic} className="flex flex-wrap items-center justify-center gap-2 bg-rose-600 px-4 py-2 text-sm font-extrabold text-white">
+          <span>🎤 {t(mic === 'pending' ? 'micPending' : mic === 'silent' ? 'micSilent' : mic === 'busy' ? 'micBusy' : mic === 'none' ? 'micNone' : 'micDenied')}</span>
+          {mic !== 'pending' && mic !== 'silent' && (
+            <button type="button" onClick={toggleMic} className="rounded-xl bg-white px-3 py-1 text-rose-700">
+              {t('liveRetry')}
+            </button>
+          )}
+          <button type="button" onClick={() => openSetup('mic')} className="rounded-xl bg-white/20 px-3 py-1">
+            {t('micHow')}
+          </button>
+        </div>
+      )}
+
+      {/* مشكلة صوت عند الطرف التاني */}
+      {peers.map((p) => {
+        const av = peerAv[p.identity]
+        if (!av || (av.hears && av.mic === 'on')) return null
+        return (
+          <div key={p.sid} data-peer-problem className="bg-sky-100 px-4 py-1.5 text-center text-sm font-bold text-sky-950">
+            {!av.hears && <div>🔈 {t('peerDeaf', { name: p.name })}</div>}
+            {av.mic !== 'on' && <div>🔇 {t(av.mic === 'off' ? 'peerMuted' : 'peerMicBroken', { name: p.name })}</div>}
+          </div>
+        )
+      })}
 
       {/* مساحة الفيديو */}
       <div className={`relative flex min-h-0 justify-center ${board ? 'flex-1 flex-col gap-2 p-2' : `items-center p-3 ${compact ? 'h-48 md:h-64 lg:h-auto lg:flex-1' : 'flex-1'}`}`}>

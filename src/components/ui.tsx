@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode, type ButtonHTMLAttributes, type In
 import { useNavigate, useLocation } from 'react-router-dom'
 import { LANGS, useI18n, APP_NAME, type Lang, localeOf } from '../lib/i18n'
 import { useAuth, isTeacherish } from '../lib/auth'
-import { NotifyButton } from './Reminders'
+import { SetupButton } from './Setup'
 
 export function Btn({
   variant = 'primary',
@@ -91,55 +91,6 @@ export function Logo({ size = 40 }: { size?: number }) {
   return <img src="/icon.svg" width={size} height={size} alt="" className="rounded-xl" />
 }
 
-// زرار تثبيت التطبيق على الموبايل
-interface BIPEvent extends Event {
-  prompt: () => Promise<void>
-}
-let deferred: BIPEvent | null = null
-if (typeof window !== 'undefined') {
-  window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault()
-    deferred = e as BIPEvent
-    window.dispatchEvent(new Event('murtaqi-installable'))
-  })
-}
-
-export function InstallButton({ compact = false }: { compact?: boolean }) {
-  const { t } = useI18n()
-  const [can, setCan] = useState(!!deferred)
-  const [showIos, setShowIos] = useState(false)
-  const standalone = typeof window !== 'undefined' && window.matchMedia('(display-mode: standalone)').matches
-  const isIos = typeof navigator !== 'undefined' && /iphone|ipad|ipod/i.test(navigator.userAgent)
-
-  useEffect(() => {
-    const h = () => setCan(true)
-    window.addEventListener('murtaqi-installable', h)
-    return () => window.removeEventListener('murtaqi-installable', h)
-  }, [])
-
-  if (standalone || (!can && !isIos)) return null
-  return (
-    <>
-      <Btn
-        variant="soft"
-        className={compact ? '!px-3 !py-1.5 text-sm' : ''}
-        onClick={async () => {
-          if (deferred) {
-            await deferred.prompt()
-            deferred = null
-            setCan(false)
-          } else setShowIos(true)
-        }}
-      >
-        📲 {t('install')}
-      </Btn>
-      <Modal open={showIos} onClose={() => setShowIos(false)} title={t('install')}>
-        <p className="leading-8">{t('iosInstall')}</p>
-      </Modal>
-    </>
-  )
-}
-
 export function LangToggle({ light = false }: { light?: boolean }) {
   const { t, lang, setLang } = useI18n()
   return (
@@ -178,8 +129,7 @@ export function TopBar({ title }: { title?: string }) {
         </button>
         {title && <span className="hidden text-slate-400 sm:inline">/ {title}</span>}
         <div className="flex-1" />
-        <NotifyButton />
-        <InstallButton compact />
+        <SetupButton />
         <LangToggle />
         <button onClick={signOut} className="rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100">
           {t('logout')}

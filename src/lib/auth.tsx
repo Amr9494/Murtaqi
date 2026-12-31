@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from 'react'
 import type { Session as AuthSession } from '@supabase/supabase-js'
 import { supabase, isConfigured } from './supabase'
+import { forgetPush } from './push'
 import type { Profile } from './types'
 
 export interface LoginError {
@@ -84,6 +85,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       sessionStorage.removeItem('murtaqi.parentUnlocked')
     } catch {}
+    await forgetPush()
     await supabase.auth.signOut()
     setProfile(null)
   }

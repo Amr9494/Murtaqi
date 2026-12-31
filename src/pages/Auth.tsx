@@ -5,7 +5,7 @@ import { useAuth } from '../lib/auth'
 import { isConfigured } from '../lib/supabase'
 import { fetchActiveTeachers } from '../lib/data'
 import type { Profile } from '../lib/types'
-import { Btn, Field, InstallButton, LangToggle, Logo } from '../components/ui'
+import { Btn, Field, LangToggle, Logo } from '../components/ui'
 import Avatar from '../components/Avatar'
 import { ExplorePanel } from '../components/Explore'
 import Showcase from '../components/Showcase'
@@ -61,7 +61,6 @@ export default function AuthPage() {
       <div className={`mx-auto flex max-w-md flex-col px-5 pb-10 pt-5 ${who ? '' : 'lg:max-w-5xl'}`}>
         <div className="flex justify-between">
           <LangToggle light />
-          <InstallButton compact />
         </div>
         <div className={`grid gap-5 ${who ? '' : 'lg:mt-10 lg:grid-cols-2 lg:items-center lg:gap-12'}`}>
           <div>

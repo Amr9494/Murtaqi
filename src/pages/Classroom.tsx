@@ -10,6 +10,7 @@ import AddMate from '../components/AddMate'
 import TeamChat from '../components/TeamChat'
 import { enterWaitingRoom, fetchLiveRooms, isStale, leaveLiveRoom, moveLearnerToRoom, playChime, type RoomRow } from '../lib/liveRoom'
 import { itemKey, type Item } from '../lib/mushaf'
+import { closeNotification, signal, type SignalResult } from '../lib/push'
 import type { Learner } from '../lib/types'
 import { learnerAvatar } from '../lib/age'
 import Avatar from '../components/Avatar'
@@ -40,6 +41,52 @@ function MushafFailed({ onClose }: { onClose: () => void }) {
         {t('close')}
       </Btn>
     </Card>
+  )
+}
+
+/** المدرس استدعى الطالب ولسه ما دخلش: يرن على أجهزته 3 مرات، وبعدها بزرار */
+function Ringer({ learnerId }: { learnerId: string }) {
+  const { t } = useI18n()
+  const [res, setRes] = useState<SignalResult | null>(null)
+  const ring = useCallback(async () => {
+    const r = await signal('ring', learnerId)
+    if (r !== 'limited') setRes(r)
+  }, [learnerId])
+  useEffect(() => {
+    // أول رنة بعد لحظات: لو التطبيق مفتوح عنده هيدخل لوحده من غير إشعار
+    const timers = [3000, 23000, 43000].map((ms) => setTimeout(ring, ms))
+    return () => timers.forEach(clearTimeout)
+  }, [ring])
+  return (
+    <div data-ringer className="flex w-full flex-wrap items-center gap-2 text-xs font-semibold text-amber-900">
+      <span className="min-w-0 flex-1">{res && t(res === 'sent' ? 'ringSent' : res === 'off' ? 'ringOff' : 'ringError')}</span>
+      <Btn variant="soft" className="!px-3 !py-1.5 text-xs" onClick={ring}>
+        📞 {t('ringAgain')}
+      </Btn>
+    </div>
+  )
+}
+
+/** الطالب في قاعة الانتظار: إشعار للمدرس حتى لو التطبيق مقفول عنده */
+function NudgeButton({ learnerId }: { learnerId: string }) {
+  const { t } = useI18n()
+  const [res, setRes] = useState<SignalResult | 'busy' | null>(null)
+  const nudge = async () => {
+    setRes('busy')
+    setRes(await signal('nudge', learnerId))
+  }
+  useEffect(() => {
+    if (!res || res === 'busy') return
+    const timer = setTimeout(() => setRes(null), res === 'sent' || res === 'limited' ? 60_000 : 8000)
+    return () => clearTimeout(timer)
+  }, [res])
+  return (
+    <div className="space-y-2">
+      <Btn disabled={res !== null} onClick={nudge}>
+        🔔 {t('nudgeTeacher')}
+      </Btn>
+      {res && res !== 'busy' && <p className="text-sm font-semibold text-slate-600">{t(res === 'sent' || res === 'limited' ? 'nudgeSent' : res === 'off' ? 'nudgeOff' : 'ringError')}</p>}
+    </div>
   )
 }
 
@@ -341,6 +388,7 @@ export function TeacherClassroom() {
                       <Btn variant="danger" className="!px-3 !py-1.5 text-xs" disabled={busyId === l.id} onClick={() => endWith(l.id)}>
                         {t(here ? 'liveEndForStudent' : 'liveCancelInvite')}
                       </Btn>
+                      {!here && <Ringer key={r.updated_at} learnerId={l.id} />}
                     </div>
                   )
                 })}
@@ -501,6 +549,9 @@ export function StudentClassroom() {
   }, [inRoomWith])
 
   const l = d.learner
+  useEffect(() => {
+    if (id && inRoomWith) void closeNotification(`call-${id}`)
+  }, [id, inRoomWith])
 
   const fetchMyRoom = useCallback(async () => {
     if (!id) return
@@ -654,6 +705,7 @@ export function StudentClassroom() {
               </div>
               <h2 className="text-xl font-extrabold text-indigo-950">{t('liveWaitingTitle', { name: l.name })}</h2>
               <p className="mx-auto max-w-md text-sm leading-6 text-slate-600">{withAssistant ? t('teamKidQueue', { name: hostName || t('withAssistant') }) : t('liveWaitingDesc')}</p>
+              <NudgeButton learnerId={l.id} />
             </Card>
             {d.homework.list.map((h) => (
               <HomeworkCard key={h.kind + h.surahs.join()} hw={h} data={d.homework} canTick onChange={d.reload} />
