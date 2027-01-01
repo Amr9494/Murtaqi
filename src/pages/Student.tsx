@@ -60,7 +60,7 @@ export default function StudentHome({ d }: { d: ReturnType<typeof useLearnerData
   const tabs: { k: Tab; label: string }[] = [
     { k: 'home', label: t('home') },
     { k: 'surahs', label: t('surahsTab') },
-    { k: 'review', label: t('review') },
+    { k: 'review', label: t('sessionsTab') },
     { k: 'calendar', label: t('calTab') },
     { k: 'tafsir', label: t('tafsir') },
     { k: 'tajweed', label: t('tajweed') },

@@ -212,12 +212,12 @@ export const KID_TOUR_STEPS: TourStep[] = [
     id: 'k-review',
     action: 'kid:review',
     target: '[data-tour="k-tab-review"]',
-    icon: '🔁',
-    title: { ar: '3. المراجعة وملاحظات المصحف', en: '3. Review & Mushaf Notes', fi: '3. Kertaus ja Koraanin merkinnät' },
+    icon: '📒',
+    title: { ar: '3. الحلقات وملاحظات المصحف', en: '3. Sessions & Mushaf Notes', fi: '3. Tunnit ja Koraanin merkinnät' },
     body: {
-      ar: 'هنا تجد السور التي تحتاج مراجعة، والمصحف بالكلمات التي ظلّلها لك المدرس بالألوان لتنتبه لها.',
-      en: 'Find surahs ready for revision plus the Mushaf with your teacher’s color-coded word highlights.',
-      fi: 'Löydät kerrattavat suurat sekä Koraanin opettajan värikoodatuilla merkinnöillä.'
+      ar: 'هنا تجد جميع حلقاتك في الحفظ الجديد والمراجعة مع فلاتر حسب النوع والشهر، بالإضافة إلى المصحف بالكلمات التي ظلّلها لك المدرس.',
+      en: 'Find all your New Memorization and Review sessions with type and month filters, plus the Mushaf with your teacher’s highlights.',
+      fi: 'Löydät kaikki uuden opettelun ja kertauksen tuntisi suodattimilla sekä Koraanin opettajan merkinnöillä.'
     }
   },
   {
@@ -288,12 +288,12 @@ export const STUDENT_TOUR_STEPS: TourStep[] = [
     id: 's-review',
     action: 'student:review',
     target: '[data-tour="s-tab-review"]',
-    icon: '🔁',
-    title: { ar: '3. المراجعة وملاحظات المصحف', en: '3. Review & Mushaf Notes', fi: '3. Kertaus ja Koraanin merkinnät' },
+    icon: '📒',
+    title: { ar: '3. الحلقات وملاحظات المصحف', en: '3. Sessions & Mushaf Notes', fi: '3. Tunnit ja Koraanin merkinnät' },
     body: {
-      ar: 'راجع السور المقترحة وافتح المصحف لمراجعة الكلمات التي ظلّلها المدرس في الحفظ والتجويد والتشكيل.',
-      en: 'Revise suggested surahs and view the Mushaf with your teacher’s highlighted words.',
-      fi: 'Kertaa ehdotetut suurat ja katso opettajan korostamat sanat Koraanissa.'
+      ar: 'استعرض سجل حلقاتك في الجديد والمراجعة مع فلاتر حسب النوع والشهر، وافتح المصحف لمراجعة الكلمات التي ظلّلها المدرس.',
+      en: 'Browse all your New & Review sessions filtered by type and month, and check your teacher’s highlighted words in the Mushaf.',
+      fi: 'Selaa uuden opettelun ja kertauksen tuntejasi tyypin ja kuukauden mukaan sekä katso opettajan merkinnät Koraanissa.'
     }
   },
   {

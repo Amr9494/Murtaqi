@@ -1,11 +1,11 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import { useI18n, nameOf } from '../lib/i18n'
+import { useI18n, localeOf, nameOf } from '../lib/i18n'
 import { useLearnerData } from '../lib/data'
-import { currentRank, memoryStrength, daysSince, type Badge } from '../lib/progress'
+import { currentRank, type Badge } from '../lib/progress'
 import { fetchAllMarks } from '../lib/mushafMarks'
-import { surah, surahName } from '../lib/quran'
+import { surahName } from '../lib/quran'
 import { world as getWorld } from '../lib/worlds'
 import Avatar from '../components/Avatar'
 import JourneyMap from '../components/JourneyMap'
@@ -69,7 +69,7 @@ export default function KidHome() {
 
   const tabs: { k: Tab; icon: string; label: string }[] = [
     { k: 'journey', icon: '🗺️', label: t('journey') },
-    { k: 'review', icon: '🔁', label: t('review') },
+    { k: 'review', icon: '📒', label: t('sessionsTab') },
     { k: 'tafsir', icon: '💡', label: t('tafsir') },
     { k: 'tajweed', icon: '🎧', label: t('tajweed') },
     { k: 'rewards', icon: '🎁', label: t('rewards') },
@@ -148,8 +148,6 @@ export default function KidHome() {
               </div>
             </div>
             <JourneyMap learner={l} progress={d.progress} onSurah={setOpenSurah} onChangeWorld={setWorldFor} />
-            <h2 className="pt-2 text-lg font-extrabold">🌱 {t('newHifz')}</h2>
-            <SessionList sessions={d.sessions.filter((s) => s.kind === 'new')} plans={d.plans} limit={5} />
           </div>
         )}
 
@@ -257,13 +255,24 @@ export function MushafButton({ learnerId, onOpen }: { learnerId: string; onOpen:
   )
 }
 
-export function ReviewTab({ d, onSurah }: { d: ReturnType<typeof useLearnerData>; onSurah: (n: number) => void }) {
+export function ReviewTab({ d }: { d: ReturnType<typeof useLearnerData>; onSurah?: (n: number) => void }) {
   const { t, lang } = useI18n()
   const grown = useGrown()
-  const mem = [...d.progress.values()]
-    .filter((p) => p.memorized)
-    .map((p) => ({ p, strength: memoryStrength(p, d.sessions) }))
-    .sort((a, b) => a.strength - b.strength)
+  const [kind, setKind] = useState<'all' | 'new' | 'review'>('all')
+  const [month, setMonth] = useState<string>('all')
+
+  const months = [...new Set(d.sessions.map((s) => s.session_date.slice(0, 7)))].sort((a, b) => b.localeCompare(a))
+  const monthLabel = (ym: string) => {
+    const [y, m] = ym.split('-').map(Number)
+    return new Date(y, m - 1, 1).toLocaleDateString(localeOf(lang), { month: 'long', year: 'numeric' })
+  }
+
+  const byMonth = month === 'all' ? d.sessions : d.sessions.filter((s) => s.session_date.startsWith(month))
+  const newCount = byMonth.filter((s) => s.kind === 'new').length
+  const revCount = byMonth.filter((s) => s.kind === 'review').length
+  const filtered = kind === 'all' ? byMonth : byMonth.filter((s) => s.kind === kind)
+  const scored = filtered.filter((s) => s.score != null)
+  const avg = scored.length ? scored.reduce((sum, s) => sum + (s.score ?? 0), 0) / scored.length : null
 
   return (
     <div className="space-y-4">
@@ -275,38 +284,66 @@ export function ReviewTab({ d, onSurah }: { d: ReturnType<typeof useLearnerData>
           </Suspense>
         </section>
       )}
-      <h2 className="text-lg font-extrabold">{!grown && '🔁 '}
-        {t('reviewSuggest')}</h2>
-      {mem.length === 0 ? (
-        <Empty>{t('noMemorizedYet')}</Empty>
-      ) : (
-        <div className="grid gap-2 sm:grid-cols-2">
-          {mem.map(({ p, strength }) => {
-            const s = surah(p.n)
-            const days = daysSince(p.lastReview)
-            const plant = strength > 75 ? '🌳' : strength > 45 ? '🌿' : '🥀'
-            const col = strength > 75 ? '#10b981' : strength > 45 ? '#f59e0b' : '#f43f5e'
-            return (
-              <button key={p.n} onClick={() => onSurah(p.n)} className="flex items-center gap-3 rounded-2xl bg-white p-3 text-start shadow-sm">
-                {grown ? <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: col }} /> : <span className="text-3xl">{plant}</span>}
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between">
-                    <b>{surahName(s.n, lang)}</b>
-                    {strength <= 45 && <span className="rounded-full bg-rose-100 px-2 text-xs font-bold text-rose-700">{t('needsReview')}</span>}
-                  </div>
-                  <ProgressBar value={strength} color={col} h={7} />
-                  <div className="mt-1 text-xs text-slate-500">
-                    {t('lastReview')}: {days == null ? t('never') : days === 0 ? t('today') : t('daysAgo', { n: days })}
-                    {p.stumbles > 0 && ` · ${p.stumbles} ${t('stumblesShort')}`}
-                  </div>
-                </div>
-              </button>
-            )
-          })}
+
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-extrabold">{!grown && '📒 '}{t('sessionsTab')}</h2>
+          {months.length > 0 && (
+            <select
+              aria-label={t('allMonths')}
+              value={month}
+              onChange={(e) => setMonth(e.target.value)}
+              className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-700 outline-none focus:border-indigo-400"
+            >
+              <option value="all">{t('allMonths')} ({d.sessions.length})</option>
+              {months.map((ym) => (
+                <option key={ym} value={ym}>
+                  {monthLabel(ym)} ({d.sessions.filter((s) => s.session_date.startsWith(ym)).length})
+                </option>
+              ))}
+            </select>
+          )}
         </div>
-      )}
-      <h2 className="pt-2 text-lg font-extrabold">{t('history')}</h2>
-      <SessionList sessions={d.sessions.filter((s) => s.kind === 'review')} limit={10} />
+
+        <div className="flex flex-wrap gap-1.5">
+          {([
+            ['all', t('allSessions'), byMonth.length],
+            ['new', `${!grown ? '🌱 ' : ''}${t('newHifz')}`, newCount],
+            ['review', `${!grown ? '🔁 ' : ''}${t('review')}`, revCount]
+          ] as const).map(([k, label, count]) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={kind === k}
+              onClick={() => setKind(k)}
+              className={`rounded-full px-3.5 py-1.5 text-sm font-bold transition ${
+                kind === k ? 'bg-indigo-600 text-white shadow-sm' : 'bg-white text-slate-600 ring-1 ring-slate-200'
+              }`}
+            >
+              {label} <span className="opacity-80" dir="ltr">({count})</span>
+            </button>
+          ))}
+        </div>
+
+        {filtered.length > 0 && (
+          <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white px-4 py-2.5 text-sm font-bold text-slate-700 shadow-sm ring-1 ring-slate-100">
+            <span>
+              {t('sessionsCount')}: <b className="text-indigo-700" dir="ltr">{filtered.length}</b>
+            </span>
+            {avg != null && (
+              <span>
+                · {t('avgScore')}: <b className="text-emerald-700" dir="ltr">{avg.toFixed(1)}/10</b>
+              </span>
+            )}
+          </div>
+        )}
+
+        {filtered.length === 0 ? (
+          <Empty>{t('noSessionsMatch')}</Empty>
+        ) : (
+          <SessionList sessions={filtered} plans={d.plans} />
+        )}
+      </section>
     </div>
   )
 }
