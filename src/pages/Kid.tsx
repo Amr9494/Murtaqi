@@ -42,11 +42,15 @@ export default function KidHome() {
     ? (sp.get('tab') as Tab)
     : 'journey'
   const [tab, setTab] = useState<Tab>(initialTab)
+  const [openMushaf, setOpenMushaf] = useState(false)
   const [openSurah, setOpenSurah] = useState<number | null>(null)
   const [worldFor, setWorldFor] = useState<number | null>(null)
 
   useTourAction('kid', (sub) => {
-    if ((['journey', 'review', 'tafsir', 'tajweed', 'rewards', 'me'] as const).includes(sub as Tab)) setTab(sub as Tab)
+    if ((['journey', 'review', 'tafsir', 'tajweed', 'rewards', 'me'] as const).includes(sub as Tab)) {
+      setOpenMushaf(false)
+      setTab(sub as Tab)
+    }
   })
 
   if (d.loading) return <Spinner />
@@ -135,7 +139,7 @@ export default function KidHome() {
               <NextSessionCard learnerId={l.id} teacherId={l.teacher_id} />
             </div>
             <TeacherMessage notes={d.notes} to="student" />
-            <MushafButton learnerId={l.id} onOpen={() => setTab('review')} />
+            <MushafButton learnerId={l.id} onOpen={() => { setOpenMushaf(true); setTab('review') }} />
             {d.homework.list.map((h) => (
               <HomeworkCard key={h.kind + h.surahs.join()} hw={h} data={d.homework} canTick onChange={d.reload} />
             ))}
@@ -153,7 +157,7 @@ export default function KidHome() {
           </div>
         )}
 
-        {tab === 'review' && <ReviewTab d={d} onSurah={setOpenSurah} />}
+        {tab === 'review' && <ReviewTab d={d} initialMushaf={openMushaf} />}
 
         {tab === 'tafsir' && <TafsirTab d={d} />}
 
@@ -194,7 +198,7 @@ export default function KidHome() {
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-100 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <div className="mx-auto grid max-w-3xl grid-cols-6">
           {tabs.map((x) => (
-            <button key={x.k} data-tour={`k-tab-${x.k}`} onClick={() => setTab(x.k)} className={`flex flex-col items-center py-2 text-[11px] font-bold sm:text-xs ${tab === x.k ? 'text-indigo-700' : 'text-slate-400'}`}>
+            <button key={x.k} data-tour={`k-tab-${x.k}`} onClick={() => { setOpenMushaf(false); setTab(x.k) }} className={`flex flex-col items-center py-2 text-[11px] font-bold sm:text-xs ${tab === x.k ? 'text-indigo-700' : 'text-slate-400'}`}>
               <span className={`text-xl transition sm:text-2xl ${tab === x.k ? 'scale-125' : ''}`}>{x.icon}</span>
               {x.label}
             </button>
@@ -257,14 +261,19 @@ export function MushafButton({ learnerId, onOpen }: { learnerId: string; onOpen:
   )
 }
 
-export function ReviewTab({ d }: { d: ReturnType<typeof useLearnerData>; onSurah?: (n: number) => void }) {
+export function ReviewTab({ d, initialMushaf = false }: { d: ReturnType<typeof useLearnerData>; initialMushaf?: boolean; onSurah?: (n: number) => void }) {
   const { t, lang } = useI18n()
   const { profile } = useAuth()
   const grown = useGrown()
   const canEdit = isTeacherish(profile)
+  const [showMushaf, setShowMushaf] = useState(initialMushaf)
   const [kind, setKind] = useState<'all' | 'new' | 'review'>('all')
   const [month, setMonth] = useState<string>('all')
   const [editing, setEditing] = useState<Session | null>(null)
+
+  useEffect(() => {
+    if (initialMushaf) setShowMushaf(true)
+  }, [initialMushaf])
 
   const months = [...new Set(d.sessions.map((s) => s.session_date.slice(0, 7)))].sort((a, b) => b.localeCompare(a))
   const monthLabel = (ym: string) => {
@@ -285,12 +294,25 @@ export function ReviewTab({ d }: { d: ReturnType<typeof useLearnerData>; onSurah
   return (
     <div className="space-y-4">
       {d.learner && (
-        <section className="space-y-2">
-          <h2 className="text-lg font-extrabold">{!grown && '📖 '}{t('mushafMine')}</h2>
-          <Suspense fallback={<Spinner />}>
-            <LearnerMushafMarks learnerId={d.learner.id} start={currentRank(d.sessions, d.homework.list)?.surah.n} />
-          </Suspense>
-        </section>
+        showMushaf ? (
+          <section className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-lg font-extrabold">{!grown && '📖 '}{t('mushafMine')}</h2>
+              <button
+                type="button"
+                onClick={() => setShowMushaf(false)}
+                className="rounded-xl bg-slate-200/80 px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-200"
+              >
+                ✕ {t('close')}
+              </button>
+            </div>
+            <Suspense fallback={<Spinner />}>
+              <LearnerMushafMarks learnerId={d.learner.id} start={currentRank(d.sessions, d.homework.list)?.surah.n} />
+            </Suspense>
+          </section>
+        ) : (
+          <MushafButton learnerId={d.learner.id} onOpen={() => setShowMushaf(true)} />
+        )
       )}
 
       <section className="space-y-3">

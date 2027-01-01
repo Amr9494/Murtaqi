@@ -43,9 +43,13 @@ export default function StudentHome({ d }: { d: ReturnType<typeof useLearnerData
   const l = d.learner!
   const asked = useSearchParams()[0].get('tab') as Tab
   const [tab, setTab] = useState<Tab>(TABS.includes(asked) ? asked : 'home')
+  const [openMushaf, setOpenMushaf] = useState(false)
 
   useTourAction('student', (sub) => {
-    if (TABS.includes(sub as Tab)) setTab(sub as Tab)
+    if (TABS.includes(sub as Tab)) {
+      setOpenMushaf(false)
+      setTab(sub as Tab)
+    }
   })
   const [picking, setPicking] = useState<string | null>(null)
   const lvlPct = ((d.stats.xp - d.stats.prevLevelXp) / (d.stats.nextLevelXp - d.stats.prevLevelXp)) * 100
@@ -137,7 +141,7 @@ export default function StudentHome({ d }: { d: ReturnType<typeof useLearnerData
               <NextSessionCard learnerId={l.id} teacherId={l.teacher_id} />
             </div>
             <TeacherMessage notes={d.notes} to="student" />
-            <MushafButton learnerId={l.id} onOpen={() => setTab('review')} />
+            <MushafButton learnerId={l.id} onOpen={() => { setOpenMushaf(true); setTab('review') }} />
             {d.homework.list.map((h) => (
               <HomeworkCard key={h.kind + h.surahs.join()} hw={h} data={d.homework} canTick onChange={d.reload} />
             ))}
@@ -213,7 +217,7 @@ export default function StudentHome({ d }: { d: ReturnType<typeof useLearnerData
           </>
         )}
 
-        {tab === 'review' && <ReviewTab d={d} onSurah={setOpenSurah} />}
+        {tab === 'review' && <ReviewTab d={d} initialMushaf={openMushaf} />}
         {tab === 'calendar' && <StudentCalendar learner={l} />}
         {tab === 'tafsir' && <TafsirTab d={d} />}
         {tab === 'tajweed' && <TajweedJourney learnerId={l.id} />}
@@ -238,7 +242,7 @@ export default function StudentHome({ d }: { d: ReturnType<typeof useLearnerData
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)]">
         <div className="mx-auto grid max-w-3xl grid-cols-7">
           {tabs.map((x) => (
-            <button key={x.k} data-tour={`s-tab-${x.k}`} aria-current={tab === x.k} onClick={() => setTab(x.k)} className={`flex min-w-0 flex-col items-center gap-0.5 py-2 text-[10px] font-bold min-[400px]:text-[11px] sm:text-xs ${tab === x.k ? 'text-slate-900' : 'text-slate-400'}`}>
+            <button key={x.k} data-tour={`s-tab-${x.k}`} aria-current={tab === x.k} onClick={() => { setOpenMushaf(false); setTab(x.k) }} className={`flex min-w-0 flex-col items-center gap-0.5 py-2 text-[10px] font-bold min-[400px]:text-[11px] sm:text-xs ${tab === x.k ? 'text-slate-900' : 'text-slate-400'}`}>
               <svg viewBox="0 0 24 24" width={24} height={24} fill="none" stroke="currentColor" strokeWidth={tab === x.k ? 2.2 : 1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                 {ICONS[x.k]}
               </svg>
