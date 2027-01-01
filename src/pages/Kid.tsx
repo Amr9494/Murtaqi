@@ -2,14 +2,16 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useI18n, localeOf, nameOf } from '../lib/i18n'
+import { isTeacherish, useAuth } from '../lib/auth'
 import { useLearnerData } from '../lib/data'
-import { currentRank, type Badge } from '../lib/progress'
+import { currentRank, groupScore, groupSessions, type Badge } from '../lib/progress'
+import type { Session } from '../lib/types'
 import { fetchAllMarks } from '../lib/mushafMarks'
 import { surahName } from '../lib/quran'
 import { world as getWorld } from '../lib/worlds'
 import Avatar from '../components/Avatar'
 import JourneyMap from '../components/JourneyMap'
-import { SessionList, SurahSheet, TeacherMessage } from '../components/Sessions'
+import { SessionForm, SessionList, SurahSheet, TeacherMessage } from '../components/Sessions'
 import { AvatarPicker, WorldPicker } from '../components/Pickers'
 import { Btn, Empty, Modal, ProgressBar, Spinner, LangToggle } from '../components/ui'
 import { StickerAlbum } from '../components/Stickers'
@@ -257,9 +259,12 @@ export function MushafButton({ learnerId, onOpen }: { learnerId: string; onOpen:
 
 export function ReviewTab({ d }: { d: ReturnType<typeof useLearnerData>; onSurah?: (n: number) => void }) {
   const { t, lang } = useI18n()
+  const { profile } = useAuth()
   const grown = useGrown()
+  const canEdit = isTeacherish(profile)
   const [kind, setKind] = useState<'all' | 'new' | 'review'>('all')
   const [month, setMonth] = useState<string>('all')
+  const [editing, setEditing] = useState<Session | null>(null)
 
   const months = [...new Set(d.sessions.map((s) => s.session_date.slice(0, 7)))].sort((a, b) => b.localeCompare(a))
   const monthLabel = (ym: string) => {
@@ -267,12 +272,15 @@ export function ReviewTab({ d }: { d: ReturnType<typeof useLearnerData>; onSurah
     return new Date(y, m - 1, 1).toLocaleDateString(localeOf(lang), { month: 'long', year: 'numeric' })
   }
 
+  const totalSessions = groupSessions(d.sessions).length
   const byMonth = month === 'all' ? d.sessions : d.sessions.filter((s) => s.session_date.startsWith(month))
-  const newCount = byMonth.filter((s) => s.kind === 'new').length
-  const revCount = byMonth.filter((s) => s.kind === 'review').length
+  const allGroups = groupSessions(byMonth)
+  const newCount = groupSessions(byMonth.filter((s) => s.kind === 'new')).length
+  const revCount = groupSessions(byMonth.filter((s) => s.kind === 'review')).length
   const filtered = kind === 'all' ? byMonth : byMonth.filter((s) => s.kind === kind)
-  const scored = filtered.filter((s) => s.score != null)
-  const avg = scored.length ? scored.reduce((sum, s) => sum + (s.score ?? 0), 0) / scored.length : null
+  const filteredGroups = groupSessions(filtered)
+  const groupScores = filteredGroups.map(groupScore).filter((x): x is number => x != null)
+  const avg = groupScores.length ? groupScores.reduce((sum, x) => sum + x, 0) / groupScores.length : null
 
   return (
     <div className="space-y-4">
@@ -295,10 +303,10 @@ export function ReviewTab({ d }: { d: ReturnType<typeof useLearnerData>; onSurah
               onChange={(e) => setMonth(e.target.value)}
               className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-700 outline-none focus:border-indigo-400"
             >
-              <option value="all">{t('allMonths')} ({d.sessions.length})</option>
+              <option value="all">{t('allMonths')} ({totalSessions})</option>
               {months.map((ym) => (
                 <option key={ym} value={ym}>
-                  {monthLabel(ym)} ({d.sessions.filter((s) => s.session_date.startsWith(ym)).length})
+                  {monthLabel(ym)} ({groupSessions(d.sessions.filter((s) => s.session_date.startsWith(ym))).length})
                 </option>
               ))}
             </select>
@@ -307,7 +315,7 @@ export function ReviewTab({ d }: { d: ReturnType<typeof useLearnerData>; onSurah
 
         <div className="flex flex-wrap gap-1.5">
           {([
-            ['all', t('allSessions'), byMonth.length],
+            ['all', t('allSessions'), allGroups.length],
             ['new', `${!grown ? '🌱 ' : ''}${t('newHifz')}`, newCount],
             ['review', `${!grown ? '🔁 ' : ''}${t('review')}`, revCount]
           ] as const).map(([k, label, count]) => (
@@ -325,10 +333,10 @@ export function ReviewTab({ d }: { d: ReturnType<typeof useLearnerData>; onSurah
           ))}
         </div>
 
-        {filtered.length > 0 && (
+        {filteredGroups.length > 0 && (
           <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white px-4 py-2.5 text-sm font-bold text-slate-700 shadow-sm ring-1 ring-slate-100">
             <span>
-              {t('sessionsCount')}: <b className="text-indigo-700" dir="ltr">{filtered.length}</b>
+              {t('sessionsCount')}: <b className="text-indigo-700" dir="ltr">{filteredGroups.length}</b>
             </span>
             {avg != null && (
               <span>
@@ -338,12 +346,39 @@ export function ReviewTab({ d }: { d: ReturnType<typeof useLearnerData>; onSurah
           </div>
         )}
 
-        {filtered.length === 0 ? (
+        {filteredGroups.length === 0 ? (
           <Empty>{t('noSessionsMatch')}</Empty>
         ) : (
-          <SessionList sessions={filtered} plans={d.plans} />
+          <SessionList
+            sessions={filtered}
+            plans={d.plans}
+            onEdit={canEdit ? (s) => setEditing(s) : undefined}
+            onDeleteMany={
+              canEdit
+                ? async (ids) => {
+                    await supabase.from('sessions').delete().in('id', ids)
+                    d.reload()
+                  }
+                : undefined
+            }
+          />
         )}
       </section>
+
+      {canEdit && d.learner && (
+        <Modal open={!!editing} onClose={() => setEditing(null)} title={t('editSession')}>
+          {editing && (
+            <SessionForm
+              learner={d.learner}
+              initial={editing}
+              onDone={() => {
+                setEditing(null)
+                d.reload()
+              }}
+            />
+          )}
+        </Modal>
+      )}
     </div>
   )
 }
