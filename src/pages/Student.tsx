@@ -227,7 +227,7 @@ export default function StudentHome({ d }: { d: ReturnType<typeof useLearnerData
                   {t('certificates')} ({d.certs.length})
                 </summary>
                 <div className="mt-3">
-                  <CertificateList certs={d.certs} learner={l} teacher={d.teacher?.display_name} certName={d.rewards.certName} />
+                  <CertificateList certs={d.certs} learner={l} teacher={d.teacher?.display_name} certName={d.rewards.certName} canEdit onSaved={d.reload} />
                 </div>
               </details>
             )}
