@@ -7,7 +7,7 @@ import {
   BROWSER_NAME, canPromptInstall, detectDevice, isInstalled, isStandalone, micProblem, onInstallChange, OS_NAME, promptInstall, savedMic, saveMic, type MicProblem
 } from '../lib/device'
 import { currentSubscription, enablePush, pushSupported, PUSH_CHANGED, syncPush, testPush, type PushResult } from '../lib/push'
-import { canInstall, installSteps, micSteps, notifBlockedSteps, notifDeniedSteps, notifUnsupportedSteps } from '../lib/setupText'
+import { canInstall, installSteps, micSteps, notifDeniedSteps, notifHelpSteps, notifUnsupportedSteps } from '../lib/setupText'
 import { playAttentionBell } from '../lib/liveRoom'
 import { Btn, Modal } from './ui'
 
@@ -164,7 +164,14 @@ function NotifPart({ on, perm }: { on: boolean; perm: NotificationPermission | n
           <Btn disabled={busy} onClick={enable}>
             {t(busy ? 'loading' : 'notifEnable')}
           </Btn>
-          {res === 'blocked' && <Steps items={notifBlockedSteps(device, lang)} />}
+          {(res === 'dismissed' || res === 'timeout' || res === 'blocked') && (
+            <div className="space-y-2 rounded-xl bg-amber-50 p-3 text-amber-950">
+              <p className="text-sm font-bold leading-6 text-rose-700">
+                {t(res === 'dismissed' ? 'setupNotifDismissed' : res === 'timeout' ? 'setupNotifTimeout' : 'setupNotifBlocked')}
+              </p>
+              <Steps items={notifHelpSteps(device, isStandalone(), res, lang)} />
+            </div>
+          )}
           {res === 'setup' && <p className="text-sm text-amber-800">{t('setupNotifSql')}</p>}
           {res === 'error' && <p className="text-sm text-rose-700">{t('err_server_error')}</p>}
         </>

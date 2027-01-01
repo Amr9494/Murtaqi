@@ -3,7 +3,7 @@ import type { Lang } from './i18n'
 
 export const PUSH_CHANGED = 'murtaqi-push-changed'
 /** blocked = المتصفح رفض خدمة الإشعارات (غالبًا إعداد Brave)، setup = ملف add-push.sql لسه ما اتشغّلش */
-export type PushResult = 'ok' | 'denied' | 'dismissed' | 'blocked' | 'setup' | 'error'
+export type PushResult = 'ok' | 'denied' | 'dismissed' | 'timeout' | 'blocked' | 'setup' | 'error'
 
 export const pushSupported = () => 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window
 
@@ -54,8 +54,8 @@ export async function syncPush(lang: Lang): Promise<PushResult> {
       sub = null
     }
     sub ??= await timeout(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: want }), 15_000)
-  } catch {
-    return 'blocked'
+  } catch (e) {
+    return e instanceof Error && e.message === 'timeout' ? 'timeout' : 'blocked'
   }
   const { endpoint, keys } = sub.toJSON()
   const r = await call({ action: 'subscribe', endpoint, keys, lang, tz: Intl.DateTimeFormat().resolvedOptions().timeZone })
@@ -63,8 +63,14 @@ export async function syncPush(lang: Lang): Promise<PushResult> {
 }
 
 export async function enablePush(lang: Lang): Promise<PushResult> {
-  // لازم أول حاجة بعد الضغطة، وإلا Safari بيرفض
-  const p = await Notification.requestPermission()
+  // لازم أول حاجة بعد الضغطة، وإلا Safari بيرفض. ومهلة زمنية لأن بعض أجهزة أندرويد (مثل شاومي) تعلّق النافذة إذا كانت إشعارات النظام مغلقة
+  let p: NotificationPermission
+  try {
+    p = await timeout(Notification.requestPermission(), 12_000)
+  } catch {
+    window.dispatchEvent(new Event(PUSH_CHANGED))
+    return 'timeout'
+  }
   const res = p === 'granted' ? await syncPush(lang) : p === 'denied' ? 'denied' : 'dismissed'
   window.dispatchEvent(new Event(PUSH_CHANGED))
   return res

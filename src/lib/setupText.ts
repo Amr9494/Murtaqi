@@ -33,6 +33,14 @@ const S = {
   macSafariMic: ['من قائمة Safari اختر «الإعدادات» ثم «مواقع الويب» ثم «الميكروفون»، واسمح لموقع مُرْتَقٍ', 'Safari menu → Settings → Websites → Microphone, and allow Murtaqi', 'Safari-valikko → Asetukset → Verkkosivustot → Mikrofoni, ja salli Murtaqi'],
   brave1: ['في Brave: اكتب brave://settings/privacy في شريط العنوان وافتحه', 'In Brave, open brave://settings/privacy from the address bar', 'Avaa Bravessa osoiteriviltä brave://settings/privacy'],
   brave2: ['فعّل «Use Google services for push messaging»، ثم أغلق Brave وافتحه من جديد', 'Turn on “Use Google services for push messaging”, then close and reopen Brave', 'Ota käyttöön ”Use Google services for push messaging” ja käynnistä Brave uudelleen'],
+  androidBattery: ['في إعدادات الهاتف ← «التطبيقات» ← متصفحك (أو مُرْتَقٍ): فعّل «الإشعارات»، واجعل «توفير البطارية» بلا قيود (مهم جدًا في هواتف شاومي وغيرها)', 'In Phone Settings → Apps → your browser (or Murtaqi): turn on “Notifications” and set “Battery saver” to “No restrictions” (important on Xiaomi and Android phones)', 'Puhelimen Asetukset → Sovellukset → selaimesi (tai Murtaqi): ota ”Ilmoitukset” käyttöön ja aseta virransäästöksi ”Ei rajoituksia”'],
+  androidOpenBrowser: ['افتح الرابط من داخل متصفحك مباشرةً (Chrome أو Edge أو Firefox أو Samsung)، واضغط على أيقونة الإعدادات بجانب العنوان ← «الأذونات» ← «الإشعارات» ← «السماح»', 'Open the link directly in your browser (Chrome, Edge, Firefox, or Samsung), tap the icon next to the address → “Permissions” → “Notifications” → “Allow”', 'Avaa linkki suoraan selaimessa (Chrome, Edge, Firefox tai Samsung), paina osoitteen vieressä olevaa kuvaketta → ”Käyttöoikeudet” → ”Ilmoitukset” → ”Salli”'],
+  edgeNotif: ['في Edge: اضغط على أيقونة القفل بجانب العنوان ← «أذونات هذا الموقع» ← اجعل «الإشعارات»: سماح، ثم أعد تحميل الصفحة', 'In Edge: click the lock icon next to the address → “Permissions for this site” → set “Notifications” to Allow, then reload', 'Edgessä: napsauta osoitteen vieressä olevaa lukkokuvaketta → ”Sivuston käyttöoikeudet” → aseta ”Ilmoitukset”: Salli ja lataa sivu uudelleen'],
+  firefoxNotif: ['في Firefox: اضغط على أيقونة القفل بجانب العنوان، أزل حظر «الإشعارات» إن وجد، ثم أعد تحميل الصفحة واضغط «السماح»', 'In Firefox: click the lock icon next to the address, clear any block on “Notifications”, then reload and click Allow', 'Firefoxissa: napsauta osoitteen vieressä olevaa lukkokuvaketta, poista ”Ilmoitukset”-esto, lataa sivu uudelleen ja valitse Salli'],
+  samsungNotif: ['في Samsung Internet: اضغط على أيقونة القفل بجانب العنوان ← «الأذونات» ← فعّل «الإشعارات»، ثم أعد تحميل الصفحة', 'In Samsung Internet: tap the lock icon next to the address → “Permissions” → turn on “Notifications”, then reload', 'Samsung Internetissä: paina osoitteen vieressä olevaa lukkokuvaketta → ”Käyttöoikeudet” → ota ”Ilmoitukset” käyttöön ja lataa sivu uudelleen'],
+  winNotif: ['تأكد أيضًا من إعدادات Windows ← «النظام» ← «الإشعارات» أن الإشعارات مفعّلة لمتصفحك', 'Also check Windows Settings → System → Notifications that notifications are enabled for your browser', 'Tarkista myös Windowsin Asetukset → Järjestelmä → Ilmoitukset, että selaimesi ilmoitukset ovat käytössä'],
+  macNotif: ['تأكد أيضًا من إعدادات النظام (System Settings) ← «الإشعارات» أن الإشعارات مفعّلة لمتصفحك', 'Also check macOS System Settings → Notifications that notifications are enabled for your browser', 'Tarkista myös Macin Järjestelmäasetukset → Ilmoitukset, että selaimesi ilmoitukset ovat käytössä'],
+  netVpn: ['تأكد من استقرار الإنترنت (يُفضّل Wi-Fi)، وأوقف أي VPN أو Private DNS أو مانع إعلانات مؤقتًا ثم أعد المحاولة', 'Check your internet connection (Wi-Fi recommended), temporarily disable any VPN, Private DNS, or ad-blocker, then try again', 'Tarkista verkkoyhteys (Wi-Fi suositeltava), poista VPN, Private DNS tai mainosten esto tilapäisesti käytöstä ja yritä uudelleen'],
   blockedOther: ['تأكد من الاتصال بالإنترنت، ثم أعد المحاولة أو جرّب متصفح Chrome', 'Check your connection and try again, or use Chrome', 'Tarkista verkkoyhteys ja yritä uudelleen tai käytä Chromea'],
   unsupported: ['حدّث المتصفح والجهاز إلى آخر إصدار، أو افتح الرابط في Chrome', 'Update your browser and device, or open the link in Chrome', 'Päivitä selain ja laite tai avaa linkki Chromessa'],
 
@@ -62,11 +70,50 @@ export function installSteps({ os, browser }: Dev, lang: Lang) {
 }
 
 export function notifDeniedSteps({ os, browser }: Dev, standalone: boolean, lang: Lang) {
+  if (browser === 'inapp') return pick([S.inapp], lang)
   if (os === 'ios') return pick([S.iosNotif], lang)
-  if (os === 'android') return pick(standalone ? [S.appInfo, S.appInfoNotif] : [S.siteIconAndroid, S.allowNotif], lang)
-  if (browser === 'safari') return pick([S.macSafariNotif], lang)
-  return pick([S.siteIcon, S.allowNotif], lang)
+  if (os === 'android') {
+    if (standalone) return pick([S.appInfo, S.appInfoNotif, S.androidBattery], lang)
+    const site = browser === 'samsung' ? [S.samsungNotif] : browser === 'firefox' ? [S.firefoxNotif] : browser === 'edge' ? [S.edgeNotif] : [S.siteIconAndroid, S.allowNotif]
+    return pick([...site, S.androidBattery], lang)
+  }
+  if (browser === 'safari') return pick([S.macSafariNotif, S.macNotif], lang)
+  if (browser === 'edge') return pick([S.edgeNotif, ...(os === 'windows' ? [S.winNotif] : os === 'mac' ? [S.macNotif] : [])], lang)
+  if (browser === 'firefox') return pick([S.firefoxNotif, ...(os === 'windows' ? [S.winNotif] : os === 'mac' ? [S.macNotif] : [])], lang)
+  return pick([S.siteIcon, S.allowNotif, ...(os === 'windows' ? [S.winNotif] : os === 'mac' ? [S.macNotif] : [])], lang)
 }
+
+export function notifHelpSteps({ os, browser }: Dev, standalone: boolean, reason: 'dismissed' | 'timeout' | 'blocked', lang: Lang) {
+  if (browser === 'inapp') return pick([S.inapp], lang)
+  if (browser === 'brave' && reason !== 'dismissed') return pick([S.brave1, S.brave2], lang)
+  if (os === 'ios') return pick([S.iosNotif, S.reopen], lang)
+  if (os === 'android') {
+    const steps: T3[] = standalone
+      ? [S.appInfo, S.appInfoNotif, S.androidBattery, S.androidOpenBrowser]
+      : browser === 'samsung'
+        ? [S.samsungNotif, S.androidBattery]
+        : browser === 'firefox'
+          ? [S.firefoxNotif, S.androidBattery]
+          : browser === 'edge'
+            ? [S.edgeNotif, S.androidBattery]
+            : [S.siteIconAndroid, S.allowNotif, S.androidBattery]
+    if (reason !== 'dismissed') steps.push(S.netVpn)
+    return pick(steps, lang)
+  }
+  const desk: T3[] =
+    browser === 'safari'
+      ? [S.macSafariNotif]
+      : browser === 'edge'
+        ? [S.edgeNotif]
+        : browser === 'firefox'
+          ? [S.firefoxNotif]
+          : [S.siteIcon, S.allowNotif]
+  if (os === 'windows') desk.push(S.winNotif)
+  else if (os === 'mac') desk.push(S.macNotif)
+  if (reason !== 'dismissed') desk.push(S.netVpn)
+  return pick(desk, lang)
+}
+
 export const notifBlockedSteps = ({ browser }: Dev, lang: Lang) => pick(browser === 'brave' ? [S.brave1, S.brave2] : [S.blockedOther], lang)
 export const notifUnsupportedSteps = ({ browser }: Dev, lang: Lang) => pick([browser === 'inapp' ? S.inapp : S.unsupported], lang)
 
