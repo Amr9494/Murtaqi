@@ -319,7 +319,7 @@ export function TeacherClassroom({ mini = false, onClose, onExpand }: { mini?: b
           {/* العمود الرئيسي: المكالمة */}
           <div className={mini ? '' : 'min-w-0 space-y-3'}>
             {/* المكالمة بتفتح بس لما يكون فيه طالب في الغرفة، عشان ما تستهلكش دقايق في الانتظار */}
-            <div data-tour="tl-call" className={mushaf && !mini ? 'grid items-start gap-3 lg:grid-cols-2' : ''}>
+            <div data-tour="tl-call" className={mushaf && !mini ? 'grid items-start gap-3 md:landscape:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:grid-cols-2' : ''}>
             {inMyRoom.length > 0 ? (
             <VideoCall
               compact={mushaf}
@@ -347,7 +347,7 @@ export function TeacherClassroom({ mini = false, onClose, onExpand }: { mini?: b
                     type="button"
                     aria-pressed={mushaf}
                     onClick={() => (mushaf ? closeMushaf() : setMushaf(true))}
-                    className={`flex h-11 items-center gap-1.5 rounded-2xl px-3.5 text-sm font-extrabold active:scale-95 ${mushaf ? 'bg-white text-slate-900' : 'bg-emerald-600 text-white hover:bg-emerald-500'}`}
+                    className={`flex items-center gap-1 font-extrabold active:scale-95 ${mushaf ? 'h-9 rounded-xl bg-white px-2.5 text-xs text-slate-900' : 'h-11 rounded-2xl bg-emerald-600 px-3.5 text-sm text-white hover:bg-emerald-500'}`}
                   >
                     <span>📖</span>
                     <span>{t('mushaf')}</span>
@@ -357,7 +357,7 @@ export function TeacherClassroom({ mini = false, onClose, onExpand }: { mini?: b
                     <button
                       type="button"
                       onClick={() => setGrading(currentStudent)}
-                      className="flex h-11 items-center gap-1.5 rounded-2xl bg-indigo-600 px-3.5 text-sm font-extrabold text-white hover:bg-indigo-500 active:scale-95"
+                      className={`flex items-center gap-1 bg-indigo-600 font-extrabold text-white hover:bg-indigo-500 active:scale-95 ${mushaf ? 'h-9 rounded-xl px-2.5 text-xs' : 'h-11 rounded-2xl px-3.5 text-sm'}`}
                     >
                       <span>📝</span>
                       <span>{t('liveGradeNow')}</span>
@@ -369,7 +369,7 @@ export function TeacherClassroom({ mini = false, onClose, onExpand }: { mini?: b
                         disabled={busyId === currentStudent.id || !canSend(a)}
                         title={statusOf(a)}
                         onClick={() => sendTo(currentStudent, a)}
-                        className="flex h-11 items-center gap-1.5 rounded-2xl bg-teal-600 px-3.5 text-sm font-extrabold text-white hover:bg-teal-500 active:scale-95 disabled:opacity-50"
+                        className={`flex items-center gap-1 bg-teal-600 font-extrabold text-white hover:bg-teal-500 active:scale-95 disabled:opacity-50 ${mushaf ? 'h-9 rounded-xl px-2.5 text-xs' : 'h-11 rounded-2xl px-3.5 text-sm'}`}
                       >
                         <span>🔄</span>
                         <span>{t('liveSendTo', { name: a.display_name })}</span>
@@ -382,7 +382,7 @@ export function TeacherClassroom({ mini = false, onClose, onExpand }: { mini?: b
               onLeave={leave}
             />
             ) : mini ? null : (
-              <div className={`relative flex flex-col overflow-hidden rounded-3xl bg-slate-900 text-white shadow-lg ${mushaf ? 'lg:h-[78vh] lg:min-h-[340px]' : 'min-h-[320px] sm:min-h-[380px]'}`}>
+              <div className={`relative flex flex-col overflow-hidden rounded-3xl bg-slate-900 text-white shadow-lg ${mushaf ? 'md:landscape:h-[78dvh] md:landscape:min-h-[320px] lg:h-[78dvh] lg:min-h-[340px]' : 'min-h-[320px] sm:min-h-[380px]'}`}>
                 <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950/60 px-4 py-2.5 text-xs">
                   <div className="flex items-center gap-2">
                     <span className="h-2.5 w-2.5 rounded-full bg-slate-400" />
@@ -394,12 +394,12 @@ export function TeacherClassroom({ mini = false, onClose, onExpand }: { mini?: b
                   <div className="text-base font-extrabold text-white">{waiting.length ? t('liveAdmitPrompt') : t('liveRoomEmpty')}</div>
                   <p className="max-w-sm text-xs leading-5 text-slate-400">{t('liveStandbyDesc')}</p>
                 </div>
-                <div className="flex flex-wrap items-center justify-center gap-2 bg-slate-950/75 px-3 py-3">
+                <div className={`flex flex-wrap items-center justify-center bg-slate-950/75 ${mushaf ? 'gap-1.5 px-2 py-2' : 'gap-2 px-3 py-3'}`}>
                   <button
                     type="button"
                     aria-pressed={mushaf}
                     onClick={() => (mushaf ? closeMushaf() : setMushaf(true))}
-                    className={`flex h-11 items-center gap-1.5 rounded-2xl px-3.5 text-sm font-extrabold active:scale-95 ${mushaf ? 'bg-white text-slate-900' : 'bg-emerald-600 text-white hover:bg-emerald-500'}`}
+                    className={`flex items-center gap-1 font-extrabold active:scale-95 ${mushaf ? 'h-9 rounded-xl bg-white px-2.5 text-xs text-slate-900' : 'h-11 rounded-2xl bg-emerald-600 px-3.5 text-sm text-white hover:bg-emerald-500'}`}
                   >
                     <span>📖</span>
                     <span>{t('mushaf')}</span>
@@ -407,7 +407,7 @@ export function TeacherClassroom({ mini = false, onClose, onExpand }: { mini?: b
                   <button
                     type="button"
                     onClick={leave}
-                    className="flex h-11 items-center gap-1.5 rounded-2xl bg-rose-600 px-4 text-sm font-extrabold text-white hover:bg-rose-700 active:scale-95"
+                    className={`flex items-center gap-1 bg-rose-600 font-extrabold text-white hover:bg-rose-700 active:scale-95 ${mushaf ? 'h-9 rounded-xl px-2.5 text-xs' : 'h-11 rounded-2xl px-4 text-sm'}`}
                   >
                     <span>🚪</span>
                     <span>{t('liveLeave')}</span>

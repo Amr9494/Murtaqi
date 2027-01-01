@@ -9,11 +9,25 @@ import { KINDS, PASS, localDay, ms, nextNew, planItems, planNote, wholeSurah, ty
 import { useLearnerData } from '../lib/data'
 import type { Learner, Note, Session, TajweedLesson } from '../lib/types'
 import { TO_STUDENT } from '../lib/data'
-import { fetchTajweedExtras, freshAssigned, NO_TAJWEED_EXTRAS, savePlan, setTajweedCheck, setTajweedHomework, type SessionPlan, type TajweedExtras } from '../lib/classroom'
+import {
+  fetchTajweedExtras,
+  freshAssigned,
+  NO_TAJWEED_EXTRAS,
+  parseTajweedNote,
+  savePlan,
+  setTajweedCheck,
+  setTajweedHomework,
+  tajweedRangeLabel,
+  type SessionPlan,
+  type TajweedExtras,
+  type TajweedRange
+} from '../lib/classroom'
+import { lessonVerses } from '../lib/tuhfa'
 import { isGrown } from '../lib/age'
 import { AssignForm, Book, KIND_STYLE, itemLabel } from './Book'
 import SurahGrid from './SurahGrid'
 import { StickerPicker, giveSticker } from './Stickers'
+import { TajweedLessonPicker } from './TajweedReport'
 import { Btn, Empty, Field, Spinner, Stars, formatDate } from './ui'
 
 type Tab = Kind | 'tajweed' | 'finish'
@@ -215,6 +229,7 @@ function Live({ learner, initialTab, d, onDone }: { learner: Learner; initialTab
   const [tjLessons, setTjLessons] = useState<TajweedLesson[]>([])
   const [tj, setTj] = useState<TajweedExtras>(NO_TAJWEED_EXTRAS)
   const [tjPick, setTjPick] = useState<Set<string> | null>(null)
+  const [tjRanges, setTjRanges] = useState<Record<string, TajweedRange | null> | null>(null)
   const [tjSaved, setTjSaved] = useState(false)
   const loadTj = async () => setTj(await fetchTajweedExtras(learner.id))
   useEffect(() => {
@@ -222,12 +237,23 @@ function Live({ learner, initialTab, d, onDone }: { learner: Learner; initialTab
     loadTj()
   }, [learner.id])
   const tjPicked = tjPick ?? new Set(tj.homework.map((h) => h.lesson_id))
+  const tjRangeMap: Record<string, TajweedRange | null> =
+    tjRanges ?? Object.fromEntries(tj.homework.map((h) => [h.lesson_id, parseTajweedNote(h.note).range]))
   const tjTitle = (l: TajweedLesson) => (lessonTitle(l, lang))
   const saveTj = async () => {
     setBusy(true)
     setErr(null)
-    const assigned = { ...(await freshAssigned(learner.id, startedAt, cur.assigned)), tajweed: tjLessons.filter((l) => tjPicked.has(l.id)).map(tjTitle) }
-    const error = (await setTajweedHomework(learner.id, [...tjPicked], null, due || null)) || (await savePlan(learner.id, startedAt, assigned))
+    const assigned = {
+      ...(await freshAssigned(learner.id, startedAt, cur.assigned)),
+      tajweed: tjLessons
+        .filter((l) => tjPicked.has(l.id))
+        .map((l) => {
+          const lbl = tajweedRangeLabel(tjRangeMap[l.id], lessonVerses(l).length, lang)
+          return lbl ? `${tjTitle(l)} (${lbl})` : tjTitle(l)
+        })
+    }
+    const existingNote = parseTajweedNote(tj.homework[0]?.note).note || null
+    const error = (await setTajweedHomework(learner.id, [...tjPicked], existingNote, due || null, tjRangeMap)) || (await savePlan(learner.id, startedAt, assigned))
     setBusy(false)
     if (error) return setErr(t('notSaved'))
     keepPlan({ ...cur, assigned })
@@ -546,9 +572,14 @@ function Live({ learner, initialTab, d, onDone }: { learner: Learner; initialTab
               <h4 className="font-extrabold text-teal-900">{t('bkWas')}</h4>
               {tj.homework.map((h) => {
                 const les = tjLessons.find((l) => l.id === h.lesson_id)
-                return les ? (
+                if (!les) return null
+                const lbl = tajweedRangeLabel(parseTajweedNote(h.note).range, lessonVerses(les).length, lang)
+                return (
                   <div key={les.id} className="flex items-center gap-2 rounded-xl bg-white px-3 py-2">
-                    <span className="flex-1 text-sm font-bold">{tjTitle(les)}</span>
+                    <span className="flex-1 text-sm font-bold">
+                      {tjTitle(les)}
+                      {lbl && <span className="ms-1.5 rounded-full bg-teal-100 px-2 py-0.5 text-[11px] font-bold text-teal-800">{lbl}</span>}
+                    </span>
                     <button
                       type="button"
                       disabled={busy}
@@ -563,35 +594,28 @@ function Live({ learner, initialTab, d, onDone }: { learner: Learner; initialTab
                       {t('tjApprove')}
                     </button>
                   </div>
-                ) : null
+                )
               })}
             </section>
           )}
           <section className="space-y-2 rounded-2xl border-2 border-indigo-200 p-3">
             <h4 className="font-extrabold text-indigo-900">📌 {t('bkNext')}</h4>
-            <div className="max-h-64 space-y-1.5 overflow-y-auto">
-              {tjLessons.map((l) => {
-                const on = tjPicked.has(l.id)
-                return (
-                  <button
-                    key={l.id}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => {
-                      const n = new Set(tjPicked)
-                      on ? n.delete(l.id) : n.add(l.id)
-                      setTjPick(n)
-                      setTjSaved(false)
-                    }}
-                    className={`flex w-full items-center gap-2 rounded-xl border-2 px-3 py-2 text-start text-sm font-bold ${on ? 'border-teal-500 bg-teal-50 text-teal-900' : 'border-slate-200 bg-white text-slate-700'}`}
-                  >
-                    <span className="w-5 text-center">{on ? '✓' : l.position}</span>
-                    <span className="flex-1">{tjTitle(l)}</span>
-                    {tj.checks.some((c) => c.lesson_id === l.id) && <span aria-label={t('tjApproved')}>✅</span>}
-                  </button>
-                )
-              })}
-            </div>
+            <TajweedLessonPicker
+              lessons={tjLessons}
+              picked={tjPicked}
+              ranges={tjRangeMap}
+              checkedIds={new Set(tj.checks.map((c) => c.lesson_id))}
+              onToggle={(id) => {
+                const n = new Set(tjPicked)
+                n.has(id) ? n.delete(id) : n.add(id)
+                setTjPick(n)
+                setTjSaved(false)
+              }}
+              onRange={(id, r) => {
+                setTjRanges({ ...tjRangeMap, [id]: r })
+                setTjSaved(false)
+              }}
+            />
             <Btn type="button" className="w-full" disabled={busy || tjSaved} onClick={saveTj}>
               {tjSaved ? `✓ ${t('bkSaved')}` : t('save')}
             </Btn>

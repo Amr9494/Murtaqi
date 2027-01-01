@@ -6,10 +6,9 @@ import { useAuth } from '../lib/auth'
 import { useLearnerData } from '../lib/data'
 import type { Learner, Profile, Session } from '../lib/types'
 import { currentRank, lastDays, starsFor, type LastDay } from '../lib/progress'
-import { surahName } from '../lib/quran'
+import { surahName, surahsByJuz } from '../lib/quran'
 import { GrownContext, isGrown, learnerAge, learnerAvatar } from '../lib/age'
 import Avatar from '../components/Avatar'
-import JourneyMap from '../components/JourneyMap'
 import { CallHistory, NotesThread, SessionForm, SessionList, SurahSheet } from '../components/Sessions'
 import { Btn, Card, Empty, Modal, Spinner, Stars, TopBar, formatDate } from '../components/ui'
 import { Stat } from './Family'
@@ -387,7 +386,7 @@ export function TeacherStudent() {
               onClick={() => setTab(k)}
               className={`shrink-0 rounded-full px-4 py-1.5 text-sm font-bold ${tab === k ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600'}`}
             >
-              {k === 'journey' ? t('journey') : k === 'mushaf' ? '📖 ' + t('mushaf') : k === 'stats' ? '📈 ' + t('statistics') : k === 'sessions' ? '📒 ' + t('bkBook') : k === 'tajweed' ? '🎧 ' + t('tajweed') : k === 'rewards' ? (grown ? '📜 ' + t('certificates') : '🎁 ' + t('rewardsAdult')) : `${t('notes')} (${d.notes.length})`}
+              {k === 'journey' ? '📚 ' + t('surahsTab') : k === 'mushaf' ? '📖 ' + t('mushaf') : k === 'stats' ? '📈 ' + t('statistics') : k === 'sessions' ? '📒 ' + t('bkBook') : k === 'tajweed' ? '🎧 ' + t('tajweed') : k === 'rewards' ? (grown ? '📜 ' + t('certificates') : '🎁 ' + t('rewardsAdult')) : `${t('notes')} (${d.notes.length})`}
             </button>
           ))}
         </div>
@@ -397,7 +396,7 @@ export function TeacherStudent() {
             <Btn data-tour="ts-bulk" variant="success" className="w-full !py-3" onClick={() => setBulk(true)}>
               🏆 {t('bulkButton')}
             </Btn>
-            <JourneyMap learner={l} progress={d.progress} onSurah={setOpenSurah} />
+            <TeacherSurahs learner={l} progress={d.progress} onSurah={setOpenSurah} />
           </>
         )}
         {tab === 'mushaf' && (
@@ -557,3 +556,80 @@ export function TeacherStudent() {
     </GrownContext.Provider>
   )
 }
+
+/** عرض مدمج للسور مقسمة بالأجزاء لصفحة المعلّم (بدلاً من خريطة رحلة الطفل) */
+function TeacherSurahs({
+  learner,
+  progress,
+  onSurah
+}: {
+  learner: Learner
+  progress: ReturnType<typeof useLearnerData>['progress']
+  onSurah: (n: number) => void
+}) {
+  const { t, lang } = useI18n()
+  const groups = surahsByJuz(learner.direction)
+  const [juz, setJuz] = useState(() => (groups.find((g) => g.surahs.some((s) => !progress.get(s.n)?.memorized)) ?? groups[0]).juz)
+  const done = (g: (typeof groups)[number]) => g.surahs.filter((s) => progress.get(s.n)?.memorized).length
+  const group = groups.find((g) => g.juz === juz) ?? groups[0]
+
+  return (
+    <div className="space-y-3">
+      <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
+        {groups.map((g) => {
+          const d = done(g)
+          const all = d === g.surahs.length
+          return (
+            <button
+              key={g.juz}
+              type="button"
+              aria-pressed={g.juz === juz}
+              onClick={() => setJuz(g.juz)}
+              className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                g.juz === juz
+                  ? 'border-indigo-600 bg-indigo-600 text-white'
+                  : all
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                    : 'border-slate-200 bg-white text-slate-600'
+              }`}
+            >
+              <span>
+                {t('juz')} {g.juz}
+              </span>
+              <span className="ms-1.5 opacity-80" dir="ltr">
+                {d}/{g.surahs.length}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {group.surahs.map((s) => {
+          const p = progress.get(s.n)
+          const mem = Boolean(p?.memorized)
+          const started = Boolean(p?.started)
+          return (
+            <button
+              key={s.n}
+              type="button"
+              onClick={() => onSurah(s.n)}
+              className={`flex items-center justify-between gap-2 rounded-2xl border px-3 py-2.5 text-start transition active:scale-[0.98] ${
+                mem
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-950'
+                  : started
+                    ? 'border-amber-200 bg-amber-50/70 text-slate-900'
+                    : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+              }`}
+            >
+              <span className="min-w-0 truncate text-sm font-extrabold">{surahName(s.n, lang)}</span>
+              <span className="shrink-0 text-xs font-bold" dir="ltr">
+                {mem ? '✓' : started ? `${p!.covered}/${s.ayahs}` : `${s.ayahs}`}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+

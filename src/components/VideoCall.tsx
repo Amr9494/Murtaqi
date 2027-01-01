@@ -659,7 +659,7 @@ export default function VideoCall({
       className={`flex flex-col overflow-hidden bg-slate-900 text-white ${
         mini ? 'fixed bottom-4 start-3 z-[55] w-44 rounded-2xl shadow-2xl ring-2 ring-emerald-400 sm:w-56' : 'relative rounded-3xl shadow-lg transition'
       } ${
-        mini ? '' : compact ? 'lg:h-[78vh] lg:min-h-[340px]' : hasPeers || board ? `min-h-[250px] ${board ? '' : 'max-h-[720px]'}` : 'min-h-[360px] sm:min-h-[440px]'
+        mini ? '' : compact ? 'md:landscape:h-[78dvh] md:landscape:min-h-[320px] lg:h-[78dvh] lg:min-h-[340px]' : hasPeers || board ? `min-h-[250px] ${board ? '' : 'max-h-[720px]'}` : 'min-h-[360px] sm:min-h-[440px]'
       } ${
         alertFlash ? 'ring-4 ring-amber-400' : ''
       }`}
@@ -714,7 +714,7 @@ export default function VideoCall({
       })}
 
       {/* مساحة الفيديو */}
-      <div className={`relative flex min-h-0 justify-center ${board ? 'flex-1 flex-col gap-2 p-2' : `items-center ${mini ? 'h-24 p-1.5 sm:h-32' : 'p-3'} ${mini ? '' : compact ? 'h-48 md:h-64 lg:h-auto lg:flex-1' : 'flex-1'}`}`}>
+      <div className={`relative flex min-h-0 justify-center ${board ? 'flex-1 flex-col gap-2 p-2' : `items-center ${mini ? 'h-24 p-1.5 sm:h-32' : compact ? 'p-2' : 'p-3'} ${mini ? '' : compact ? 'h-48 md:h-60 md:landscape:h-auto md:landscape:flex-1 lg:h-auto lg:flex-1' : 'flex-1'}`}`}>
         {/* تنبيه مرئي قوي للطالب لما المدرس يدوس «نبّه الطالب» */}
         {alertFlash && (
           <button
@@ -771,7 +771,7 @@ export default function VideoCall({
 
         {/* صورتك الصغيرة (PiP) */}
         {camOn && localVideo && (
-          <div className={mini ? 'hidden' : `absolute end-3 z-20 overflow-hidden rounded-2xl border-2 border-white/30 bg-slate-800 shadow-lg ${board ? 'top-2 h-14 w-24 sm:h-20 sm:w-36' : `bottom-3 ${compact ? 'h-16 w-20 lg:h-28 lg:w-40' : 'h-24 w-32 sm:h-28 sm:w-40'}`}`}>
+          <div className={mini ? 'hidden' : `absolute end-3 z-20 overflow-hidden rounded-2xl border-2 border-white/30 bg-slate-800 shadow-lg ${board ? 'top-2 h-14 w-24 sm:h-20 sm:w-36' : `bottom-3 ${compact ? 'h-16 w-20 md:landscape:h-20 md:landscape:w-28 lg:h-28 lg:w-40' : 'h-24 w-32 sm:h-28 sm:w-40'}`}`}>
             <video ref={localVideoRef} autoPlay playsInline muted className={`h-full w-full object-cover ${facing === 'user' ? 'scale-x-[-1]' : ''}`} />
           </div>
         )}
@@ -801,27 +801,33 @@ export default function VideoCall({
       )}
 
       {/* أزرار التحكم */}
-      <div className={mini ? 'hidden' : 'flex flex-wrap items-center justify-center gap-2 bg-slate-950/75 px-3 py-3'}>
+      <div className={mini ? 'hidden' : `flex flex-wrap items-center justify-center bg-slate-950/75 ${compact ? 'gap-1.5 px-2 py-2' : 'gap-2 px-3 py-3'}`}>
         {!moved && <><button
           type="button"
           onClick={toggleMic}
-          className={`flex h-11 items-center gap-1.5 rounded-2xl px-4 text-sm font-bold transition active:scale-95 ${
+          title={t(micOn ? 'liveMicOn' : 'liveMicOff')}
+          className={`flex items-center gap-1 font-bold transition active:scale-95 ${
+            compact ? 'h-9 rounded-xl px-2.5 text-xs' : 'h-11 rounded-2xl px-4 text-sm'
+          } ${
             micOn ? 'bg-slate-700 text-white hover:bg-slate-600' : 'bg-rose-600 text-white'
           }`}
         >
           <span>{micOn ? '🎤' : '🔇'}</span>
-          <span className="hidden sm:inline">{t(micOn ? 'liveMicOn' : 'liveMicOff')}</span>
+          <span className={compact ? 'hidden xl:inline' : 'hidden sm:inline'}>{t(micOn ? 'liveMicOn' : 'liveMicOff')}</span>
         </button>
 
         <button
           type="button"
           onClick={toggleCam}
-          className={`flex h-11 items-center gap-1.5 rounded-2xl px-4 text-sm font-bold transition active:scale-95 ${
+          title={t(camOn ? 'liveCamOn' : 'liveCamOff')}
+          className={`flex items-center gap-1 font-bold transition active:scale-95 ${
+            compact ? 'h-9 rounded-xl px-2.5 text-xs' : 'h-11 rounded-2xl px-4 text-sm'
+          } ${
             camOn ? 'bg-slate-700 text-white hover:bg-slate-600' : 'bg-rose-600 text-white'
           }`}
         >
           <span>{camOn ? '📹' : '🚫'}</span>
-          <span className="hidden sm:inline">{t(camOn ? 'liveCamOn' : 'liveCamOff')}</span>
+          <span className={compact ? 'hidden xl:inline' : 'hidden sm:inline'}>{t(camOn ? 'liveCamOn' : 'liveCamOff')}</span>
         </button>
 
         {camOn && (
@@ -829,7 +835,7 @@ export default function VideoCall({
             type="button"
             onClick={flipCam}
             title={t('liveFlipCam')}
-            className="grid h-11 w-11 place-items-center rounded-2xl bg-slate-700 text-lg text-white hover:bg-slate-600 active:scale-95"
+            className={`grid place-items-center bg-slate-700 text-white hover:bg-slate-600 active:scale-95 ${compact ? 'h-9 w-9 rounded-xl text-sm' : 'h-11 w-11 rounded-2xl text-lg'}`}
           >
             🔄
           </button>
@@ -840,7 +846,9 @@ export default function VideoCall({
             type="button"
             disabled={state !== 'connected'}
             onClick={sendAlert}
-            className={`flex h-11 items-center gap-1.5 rounded-2xl px-4 text-sm font-extrabold transition active:scale-95 disabled:opacity-40 ${
+            className={`flex items-center gap-1 font-extrabold transition active:scale-95 disabled:opacity-40 ${
+              compact ? 'h-9 rounded-xl px-2.5 text-xs' : 'h-11 rounded-2xl px-4 text-sm'
+            } ${
               alertSent ? 'bg-emerald-500 text-white' : 'bg-amber-400 text-slate-950 hover:bg-amber-300'
             }`}
           >
@@ -855,7 +863,7 @@ export default function VideoCall({
           <button
             type="button"
             onClick={onLeave}
-            className="flex h-11 items-center gap-1.5 rounded-2xl bg-rose-600 px-4 text-sm font-extrabold text-white hover:bg-rose-700 active:scale-95"
+            className={`flex items-center gap-1 bg-rose-600 font-extrabold text-white hover:bg-rose-700 active:scale-95 ${compact ? 'h-9 rounded-xl px-2.5 text-xs' : 'h-11 rounded-2xl px-4 text-sm'}`}
           >
             <span>🚪</span>
             <span>{t('liveLeave')}</span>

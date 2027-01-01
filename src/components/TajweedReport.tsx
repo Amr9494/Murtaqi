@@ -3,11 +3,140 @@ import { supabase } from '../lib/supabase'
 import { useI18n, lessonTitle } from '../lib/i18n'
 import type { Rewards } from '../lib/data'
 import type { TajweedLesson, TajweedProgress } from '../lib/types'
-import { fetchTajweedExtras, NO_TAJWEED_EXTRAS, setTajweedCheck, setTajweedHomework, type TajweedExtras } from '../lib/classroom'
+import {
+  fetchTajweedExtras,
+  NO_TAJWEED_EXTRAS,
+  parseTajweedNote,
+  setTajweedCheck,
+  setTajweedHomework,
+  tajweedRangeLabel,
+  type TajweedExtras,
+  type TajweedRange
+} from '../lib/classroom'
 import { lessonAudio, lessonVerses } from '../lib/tuhfa'
 import { StickerPicker, giveSticker } from './Stickers'
 import VersePlayer from './VersePlayer'
 import { Btn, Field, Modal, ProgressBar, Spinner, formatDate } from './ui'
+
+const verseSnippet = (v: { a: string; b: string }) => {
+  const clean = (v.b ? `${v.a} — ${v.b}` : v.a).trim()
+  return clean.length > 36 ? clean.slice(0, 36) + '…' : clean
+}
+
+/** قائمة اختيار أبواب التجويد مع إمكانية اختيار الباب كاملًا أو نطاق أبيات محدد */
+export function TajweedLessonPicker({
+  lessons,
+  picked,
+  ranges,
+  checkedIds,
+  onToggle,
+  onRange
+}: {
+  lessons: TajweedLesson[]
+  picked: Set<string>
+  ranges: Record<string, TajweedRange | null>
+  checkedIds: Set<string>
+  onToggle: (lessonId: string) => void
+  onRange: (lessonId: string, range: TajweedRange | null) => void
+}) {
+  const { t, lang } = useI18n()
+  return (
+    <div className="max-h-72 space-y-1.5 overflow-y-auto">
+      {lessons.map((l) => {
+        const on = picked.has(l.id)
+        const verses = lessonVerses(l)
+        const total = verses.length
+        const range = ranges[l.id] ?? null
+        const lbl = tajweedRangeLabel(range, total, lang)
+        return (
+          <div
+            key={l.id}
+            className={`rounded-xl border-2 transition ${on ? 'border-teal-500 bg-teal-50/70' : 'border-slate-200 bg-white'}`}
+          >
+            <button
+              type="button"
+              aria-pressed={on}
+              onClick={() => onToggle(l.id)}
+              className={`flex w-full items-center gap-2 px-3 py-2 text-start text-sm font-bold ${on ? 'text-teal-900' : 'text-slate-700'}`}
+            >
+              <span className="w-5 text-center">{on ? '✓' : l.position}</span>
+              <span className="min-w-0 flex-1">
+                <span>{lessonTitle(l, lang)}</span>
+                {on && lbl && <span className="ms-1.5 inline-block rounded-full bg-teal-600 px-2 py-0.5 text-[11px] font-bold text-white">{lbl}</span>}
+              </span>
+              {total > 1 && <span className="shrink-0 text-[11px] font-semibold text-slate-400">{t('tjVersesCount', { n: total })}</span>}
+              {checkedIds.has(l.id) && <span aria-label={t('tjApproved')}>✅</span>}
+            </button>
+
+            {on && total > 1 && (
+              <div className="space-y-2 border-t border-teal-200/70 px-3 py-2">
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    aria-pressed={!range}
+                    onClick={() => onRange(l.id, null)}
+                    className={`flex-1 rounded-lg px-2.5 py-1 text-xs font-bold transition ${!range ? 'bg-teal-600 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200'}`}
+                  >
+                    {t('tjWholeChapter')} ({total})
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={!!range}
+                    onClick={() => onRange(l.id, range ?? { from: 1, to: Math.min(Math.ceil(total / 2), total) })}
+                    className={`flex-1 rounded-lg px-2.5 py-1 text-xs font-bold transition ${range ? 'bg-teal-600 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200'}`}
+                  >
+                    {t('tjPickVerses')}
+                  </button>
+                </div>
+
+                {range && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="block">
+                      <span className="mb-0.5 block text-[11px] font-semibold text-teal-900">{t('tjFromVerse')}</span>
+                      <select
+                        value={range.from}
+                        onChange={(e) => {
+                          const from = Number(e.target.value)
+                          onRange(l.id, { from, to: Math.max(from, range.to) })
+                        }}
+                        className="h-9 w-full rounded-lg border border-teal-200 bg-white px-2 text-xs font-semibold text-slate-800"
+                      >
+                        {verses.map((v, idx) => (
+                          <option key={idx} value={idx + 1}>
+                            {idx + 1} — {verseSnippet(v)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block">
+                      <span className="mb-0.5 block text-[11px] font-semibold text-teal-900">{t('tjToVerse')}</span>
+                      <select
+                        value={range.to}
+                        onChange={(e) => {
+                          const to = Number(e.target.value)
+                          onRange(l.id, { from: Math.min(range.from, to), to })
+                        }}
+                        className="h-9 w-full rounded-lg border border-teal-200 bg-white px-2 text-xs font-semibold text-slate-800"
+                      >
+                        {verses.map((v, idx) =>
+                          idx + 1 >= range.from ? (
+                            <option key={idx} value={idx + 1}>
+                              {idx + 1} — {verseSnippet(v)}
+                            </option>
+                          ) : null
+                        )}
+                      </select>
+                    </label>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
 
 /** المدرس: يدي واجب تجويد، يسمّع الأبيات، يعتمد الحفظ، ويدي ملصق */
 export default function TajweedReport({ learnerId, rewards, onChange }: { learnerId: string; rewards: Rewards; onChange: () => void }) {
@@ -18,6 +147,7 @@ export default function TajweedReport({ learnerId, rewards, onChange }: { learne
   const [open, setOpen] = useState<TajweedLesson | null>(null)
   const [hwModal, setHwModal] = useState(false)
   const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [ranges, setRanges] = useState<Record<string, TajweedRange | null>>({})
   const [note, setNote] = useState('')
   const [due, setDue] = useState('')
   const [gift, setGift] = useState<string | null>(null)
@@ -47,14 +177,15 @@ export default function TajweedReport({ learnerId, rewards, onChange }: { learne
 
   const openHwModal = () => {
     setPicked(new Set(extras.homework.map((h) => h.lesson_id)))
-    setNote(extras.homework[0]?.note ?? '')
+    setRanges(Object.fromEntries(extras.homework.map((h) => [h.lesson_id, parseTajweedNote(h.note).range])))
+    setNote(parseTajweedNote(extras.homework[0]?.note).note)
     setDue(extras.homework[0]?.due_date ?? '')
     setHwModal(true)
   }
 
   const saveHw = async () => {
     setBusy(true)
-    const error = await setTajweedHomework(learnerId, [...picked], note.trim() || null, due || null)
+    const error = await setTajweedHomework(learnerId, [...picked], note.trim() || null, due || null, ranges)
     setBusy(false)
     if (error) return alert(t('error'))
     setHwModal(false)
@@ -126,7 +257,10 @@ export default function TajweedReport({ learnerId, rewards, onChange }: { learne
             <span className="min-w-0 flex-1">
               <span className="flex flex-wrap items-center gap-1.5 font-bold">
                 <span>{lessonTitle(l, lang)}</span>
-                {hw && <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[11px] text-teal-800">📌 {t('tjHw')}</span>}
+                {hw && (() => {
+                  const lbl = tajweedRangeLabel(parseTajweedNote(hw.note).range, lessonVerses(l).length, lang)
+                  return <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[11px] text-teal-800">📌 {lbl || t('tjHw')}</span>
+                })()}
               </span>
               <span className="block text-xs text-slate-500">
                 {checked ? `✅ ${t('tjApproved')}` : p?.verses_done ? `⏳ ${t('tjKidSays')}` : t('notMemorizedYet')}
@@ -186,32 +320,20 @@ export default function TajweedReport({ learnerId, rewards, onChange }: { learne
       <Modal open={hwModal} onClose={() => setHwModal(false)} title={t('tjHw')}>
         <div className="space-y-4">
           <div className="text-sm font-bold text-slate-700">{t('tjPickLessons')}</div>
-          <div className="max-h-64 space-y-1.5 overflow-y-auto">
-            {lessons.map((l) => {
-              const on = picked.has(l.id)
-              const checked = isChecked(l.id)
-              return (
-                <button
-                  key={l.id}
-                  type="button"
-                  onClick={() =>
-                    setPicked((o) => {
-                      const n = new Set(o)
-                      on ? n.delete(l.id) : n.add(l.id)
-                      return n
-                    })
-                  }
-                  className={`flex w-full items-center gap-2 rounded-xl border-2 px-3 py-2 text-start text-sm font-bold ${
-                    on ? 'border-teal-500 bg-teal-50 text-teal-900' : 'border-slate-200 bg-white text-slate-700'
-                  }`}
-                >
-                  <span className="w-5 text-center">{on ? '✓' : l.position}</span>
-                  <span className="flex-1">{lessonTitle(l, lang)}</span>
-                  {checked && <span className="text-xs text-emerald-600">✅</span>}
-                </button>
-              )
-            })}
-          </div>
+          <TajweedLessonPicker
+            lessons={lessons}
+            picked={picked}
+            ranges={ranges}
+            checkedIds={new Set(extras.checks.map((c) => c.lesson_id))}
+            onToggle={(id) =>
+              setPicked((o) => {
+                const n = new Set(o)
+                n.has(id) ? n.delete(id) : n.add(id)
+                return n
+              })
+            }
+            onRange={(id, r) => setRanges((o) => ({ ...o, [id]: r }))}
+          />
           <Field label={t('hwDue')}>
             <input type="date" value={due} onChange={(e) => setDue(e.target.value)} className="h-10 w-full rounded-xl border border-slate-200 px-3" />
           </Field>

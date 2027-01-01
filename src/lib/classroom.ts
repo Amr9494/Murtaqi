@@ -195,7 +195,51 @@ export async function setTajweedCheck(learnerId: string, lessonId: string, on: b
   return error
 }
 
-export async function setTajweedHomework(learnerId: string, lessonIds: string[], note: string | null, due: string | null) {
+export interface TajweedRange {
+  from: number
+  to: number
+}
+
+const TJ_RANGE_RE = /^\[v:(\d+)-(\d+)\]\s*/
+
+/** استخراج نطاق الأبيات (إن وُجد) والملاحظة النصية من حقل note في واجب التجويد */
+export function parseTajweedNote(raw: string | null | undefined): { range: TajweedRange | null; note: string } {
+  if (!raw) return { range: null, note: '' }
+  const m = raw.match(TJ_RANGE_RE)
+  if (!m) return { range: null, note: raw }
+  const from = Math.max(1, Number(m[1]))
+  const to = Math.max(from, Number(m[2]))
+  return { range: { from, to }, note: raw.slice(m[0].length) }
+}
+
+/** دمج نطاق الأبيات الاختياري مع الملاحظة النصية للحفظ في tajweed_homework.note */
+export function formatTajweedNote(range: TajweedRange | null | undefined, note: string | null | undefined): string | null {
+  const clean = (note ?? '').replace(TJ_RANGE_RE, '').trim()
+  const prefix = range ? `[v:${range.from}-${range.to}]` : ''
+  if (prefix && clean) return `${prefix}\n${clean}`
+  return prefix || clean || null
+}
+
+/** تسمية نطاق الأبيات للعرض (فارغة إذا كان الباب كاملًا) */
+export function tajweedRangeLabel(range: TajweedRange | null | undefined, total: number, lang: 'ar' | 'en' | 'fi'): string {
+  if (!range || (range.from <= 1 && range.to >= total)) return ''
+  if (range.from === range.to) {
+    return lang === 'ar' ? `البيت ${range.from}` : lang === 'fi' ? `Säe ${range.from}` : `Verse ${range.from}`
+  }
+  return lang === 'ar'
+    ? `الأبيات ${range.from}–${range.to}`
+    : lang === 'fi'
+      ? `Säkeet ${range.from}–${range.to}`
+      : `Verses ${range.from}–${range.to}`
+}
+
+export async function setTajweedHomework(
+  learnerId: string,
+  lessonIds: string[],
+  note: string | null,
+  due: string | null,
+  ranges?: Record<string, TajweedRange | null>
+) {
   const old = await supabase.from('tajweed_homework').select('lesson_id').eq('learner_id', learnerId)
   if (old.error) return old.error
   const gone = ((old.data as { lesson_id: string }[]) ?? []).map((r) => r.lesson_id).filter((id) => !lessonIds.includes(id))
@@ -204,7 +248,14 @@ export async function setTajweedHomework(learnerId: string, lessonIds: string[],
     if (del.error) return del.error
   }
   if (!lessonIds.length) return null
-  const { error } = await supabase.from('tajweed_homework').upsert(lessonIds.map((lesson_id) => ({ learner_id: learnerId, lesson_id, note, due_date: due })))
+  const { error } = await supabase.from('tajweed_homework').upsert(
+    lessonIds.map((lesson_id) => ({
+      learner_id: learnerId,
+      lesson_id,
+      note: formatTajweedNote(ranges?.[lesson_id], note),
+      due_date: due
+    }))
+  )
   if (!error && due) await ensureDayAppointment(learnerId, due, 'tajweed')
   return error
 }

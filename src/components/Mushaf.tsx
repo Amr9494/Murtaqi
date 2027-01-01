@@ -672,7 +672,7 @@ export default function Mushaf({
   const arrived = !!shared && seen === itemKey(shared)
 
   return (
-    <section aria-label={t('mushaf')} className="flex h-[62vh] min-h-[340px] flex-col overflow-hidden rounded-3xl bg-white shadow-lg ring-1 ring-slate-200 lg:h-[78vh]">
+    <section aria-label={t('mushaf')} className="flex h-[62vh] min-h-[340px] flex-col overflow-hidden rounded-3xl bg-white shadow-lg ring-1 ring-slate-200 md:landscape:h-[78dvh] lg:h-[78dvh]">
       <header className="space-y-2 border-b border-slate-100 p-3">
         <div className="flex items-center gap-1.5">
           <span aria-hidden>📖</span>

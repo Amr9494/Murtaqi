@@ -6,7 +6,7 @@ import type { TajweedLesson, TajweedProgress, TajweedQuestion } from '../lib/typ
 import { lessonAudio, lessonVerses } from '../lib/tuhfa'
 import { GrownContext, useGrown } from '../lib/age'
 import { isDemo } from '../lib/demo'
-import { fetchTajweedExtras, NO_TAJWEED_EXTRAS, type TajweedExtras } from '../lib/classroom'
+import { fetchTajweedExtras, NO_TAJWEED_EXTRAS, parseTajweedNote, tajweedRangeLabel, type TajweedExtras } from '../lib/classroom'
 import VersePlayer from '../components/VersePlayer'
 import { Btn, Empty, Spinner, Stars, formatDate } from '../components/ui'
 
@@ -46,6 +46,7 @@ export default function TajweedJourney({ learnerId }: { learnerId: string }) {
 
   const hwMap = new Map(extras.homework.map((h) => [h.lesson_id, h]))
   const checked = new Set(extras.checks.map((c) => c.lesson_id))
+  const firstNote = parseTajweedNote(extras.homework[0]?.note).note
 
   let prevDone = true
   return (
@@ -63,6 +64,7 @@ export default function TajweedJourney({ learnerId }: { learnerId: string }) {
               const les = lessons.find((l) => l.id === h.lesson_id)
               if (!les) return null
               const pr = progress.find((p) => p.lesson_id === les.id)
+              const lbl = tajweedRangeLabel(parseTajweedNote(h.note).range, lessonVerses(les).length, lang)
               return (
                 <button
                   key={h.lesson_id}
@@ -73,11 +75,12 @@ export default function TajweedJourney({ learnerId }: { learnerId: string }) {
                 >
                   {pr?.verses_done ? '✓ ' : '🎧 '}
                   {lessonTitle(les, lang)}
+                  {lbl && <span className={`ms-1.5 rounded-full px-1.5 py-0.5 text-[11px] ${pr?.verses_done ? 'bg-white/25' : 'bg-teal-100 text-teal-800'}`}>{lbl}</span>}
                 </button>
               )
             })}
           </div>
-          {extras.homework[0]?.note && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">💬 {extras.homework[0].note}</p>}
+          {firstNote && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">💬 {firstNote}</p>}
           {extras.homework[0]?.due_date && (
             <div className="text-xs font-semibold text-teal-700">
               {t('hwDue')}: {formatDate(extras.homework[0].due_date, lang)}
@@ -91,7 +94,9 @@ export default function TajweedJourney({ learnerId }: { learnerId: string }) {
           const qs = questions.filter((q) => q.lesson_id === les.id).length
           const pr = progress.find((p) => p.lesson_id === les.id)
           const isChecked = checked.has(les.id)
-          const isHw = hwMap.has(les.id)
+          const hwRow = hwMap.get(les.id)
+          const isHw = Boolean(hwRow)
+          const hwLbl = hwRow ? tajweedRangeLabel(parseTajweedNote(hwRow.note).range, lessonVerses(les).length, lang) : ''
           const unlocked = prevDone || isDemo(learnerId) || isHw
           const done = Boolean(pr?.verses_done || isChecked)
           prevDone = unlocked && done
@@ -112,7 +117,7 @@ export default function TajweedJourney({ learnerId }: { learnerId: string }) {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5 font-bold">
                   <span>{lessonTitle(les, lang)}</span>
-                  {isHw && <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[11px] text-teal-800">📌 {t('tjHw')}</span>}
+                  {isHw && <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[11px] text-teal-800">📌 {hwLbl || t('tjHw')}</span>}
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                   {isChecked ? (
@@ -186,17 +191,24 @@ function Lesson() {
         </div>
       </header>
       <main className="mx-auto max-w-2xl space-y-5 px-4 pt-5">
-        {hw && (
-          <div className="rounded-2xl border-2 border-teal-200 bg-teal-50 p-3 text-sm text-teal-900">
-            <div className="font-extrabold">📌 {t('tjHwMine')}</div>
-            {hw.note && <p className="mt-1">💬 {hw.note}</p>}
-            {hw.due_date && (
-              <div className="mt-1 text-xs font-semibold text-teal-700">
-                {t('hwDue')}: {formatDate(hw.due_date, lang)}
+        {hw && (() => {
+          const parsed = parseTajweedNote(hw.note)
+          const lbl = tajweedRangeLabel(parsed.range, verses.length, lang)
+          return (
+            <div className="rounded-2xl border-2 border-teal-200 bg-teal-50 p-3 text-sm text-teal-900">
+              <div className="flex flex-wrap items-center gap-2 font-extrabold">
+                <span>📌 {t('tjHwMine')}</span>
+                {lbl && <span className="rounded-full bg-teal-600 px-2.5 py-0.5 text-xs font-bold text-white">{lbl}</span>}
               </div>
-            )}
-          </div>
-        )}
+              {parsed.note && <p className="mt-1">💬 {parsed.note}</p>}
+              {hw.due_date && (
+                <div className="mt-1 text-xs font-semibold text-teal-700">
+                  {t('hwDue')}: {formatDate(hw.due_date, lang)}
+                </div>
+              )}
+            </div>
+          )
+        })()}
         {isChecked && (
           <div className="rounded-2xl bg-emerald-100 p-3 text-center text-sm font-extrabold text-emerald-900">✅ {t('tjApproved')}</div>
         )}
