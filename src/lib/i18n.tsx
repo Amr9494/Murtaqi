@@ -728,6 +728,7 @@ const DICT = {
   allMonths: ['كل الشهور', 'All months'],
   allSessions: ['الكل', 'All'],
   noSessionsMatch: ['لا توجد حلقات مطابقة لهذا الفلتر', 'No sessions match this filter'],
+  hwApptKept: ['يوجد موعد مسجّل بالفعل في هذا اليوم الساعة {time} — يمكنك تعديله من التقويم.', 'An appointment already exists on this day at {time} — you can adjust it from the calendar.'],
   setupTestNotif: ['أرسل إشعارًا تجريبيًا', 'Send a test notification'],
   setupTestSent: ['أُرسل الإشعار. إن لم يظهر خلال ثوانٍ، فأوقف وضع «عدم الإزعاج» وتوفير البطارية، وتأكد أن إشعارات المتصفح مفعّلة في إعدادات الجهاز.', 'Sent. If it doesn’t show within seconds, turn off Do Not Disturb and battery saver, and check that browser notifications are on in your device settings.'],
   setupTestFail: ['تعذّر الإرسال. حاول مجددًا بعد قليل.', 'Could not send. Try again shortly.'],

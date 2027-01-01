@@ -26,6 +26,7 @@ export const FI: Record<TKey, string> = {
   allMonths: 'Kaikki kuukaudet',
   allSessions: 'Kaikki',
   noSessionsMatch: 'Ei suodatinta vastaavia tunteja',
+  hwApptKept: 'Tälle päivälle on jo merkitty tunti klo {time} — voit muokata sitä kalenterista.',
   setupTestNotif: 'Lähetä testi-ilmoitus',
   setupTestSent: 'Lähetetty. Jos se ei näy muutamassa sekunnissa, poista käytöstä Älä häiritse -tila ja virransäästö ja tarkista, että selaimen ilmoitukset on sallittu laitteen asetuksissa.',
   setupTestFail: 'Lähetys ei onnistunut. Yritä hetken päästä uudelleen.',

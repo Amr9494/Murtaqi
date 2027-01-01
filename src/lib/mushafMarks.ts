@@ -84,15 +84,23 @@ export async function fetchSurahMarks(learnerId: string, surah: number): Promise
 
 export async function fetchAllMarks(learnerId: string): Promise<{ list: MushafMark[]; ready: boolean }> {
   if (isDemo(learnerId)) return { list: [], ready: true }
-  const { data, error } = await supabase
-    .from('mushaf_marks')
-    .select('*')
-    .eq('learner_id', learnerId)
-    .order('surah', { ascending: true })
-    .order('ayah', { ascending: true })
-    .order('word_index', { ascending: true })
-  if (error) return { list: [], ready: !isMissingTable(error) }
-  return { list: (data as MushafMark[]) ?? [], ready: true }
+  const PAGE = 1000
+  const list: MushafMark[] = []
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from('mushaf_marks')
+      .select('*')
+      .eq('learner_id', learnerId)
+      .order('surah', { ascending: true })
+      .order('ayah', { ascending: true })
+      .order('word_index', { ascending: true })
+      .range(from, from + PAGE - 1)
+    if (error) return { list: [], ready: !isMissingTable(error) }
+    const rows = (data as MushafMark[]) ?? []
+    list.push(...rows)
+    if (rows.length < PAGE) break
+  }
+  return { list, ready: true }
 }
 
 export async function setWordMark(learnerId: string, surah: number, ayah: number, wordIndex: number, kind: MarkKind) {

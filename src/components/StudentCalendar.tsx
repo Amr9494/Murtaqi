@@ -55,9 +55,10 @@ export function StudentCalendar({ learner }: { learner: Learner }) {
     setAppts(res.list)
   }, [learner.id, range])
 
+  const propStatusKey = props.list.map((p) => `${p.id}:${p.status}`).join(',')
   useEffect(() => {
     loadAppts()
-  }, [loadAppts])
+  }, [loadAppts, propStatusKey])
 
   const openNew = (d?: Date) => {
     setEditing(null)

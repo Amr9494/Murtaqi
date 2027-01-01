@@ -24,13 +24,17 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const url = new URL(event.notification.data?.url || '/', self.location.origin)
   if (url.origin !== self.location.origin) return
+  const to = url.pathname + url.search + url.hash
   event.waitUntil(
     (async () => {
       const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
       for (const w of wins) {
         try {
           await w.focus()
-          if (new URL(w.url).pathname !== url.pathname) await w.navigate(url.href)
+          const cur = new URL(w.url)
+          if (cur.pathname + cur.search + cur.hash !== to) {
+            w.postMessage({ type: 'murtaqi-navigate', to })
+          }
           return
         } catch {}
       }

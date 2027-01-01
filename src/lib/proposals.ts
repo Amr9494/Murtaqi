@@ -21,10 +21,12 @@ export interface Proposal {
 
 export async function fetchProposals(learnerIds: string[]): Promise<{ ready: boolean; list: Proposal[] }> {
   if (!learnerIds.length) return { ready: true, list: [] }
+  const since = new Date(Date.now() - 7 * 86_400_000).toISOString()
   const { data, error } = await supabase
     .from('appointment_proposals')
     .select('*')
     .in('learner_id', learnerIds)
+    .or(`starts_at.gte.${since},status.in.(pending,changes)`)
     .order('starts_at')
     .limit(200)
   if (error) return { ready: !['PGRST205', '42P01'].includes(error.code), list: [] }

@@ -34,6 +34,25 @@ function TeacherLive() {
   return <TeacherClassroom mini={!here} onClose={() => setOpen(false)} onExpand={() => nav('/teacher/live')} />
 }
 
+/** استقبال نقرة الإشعار من Service Worker والانتقال دون إعادة تحميل الصفحة (وعدم قطع مكالمة الطالب) */
+function PushNav() {
+  const nav = useNavigate()
+  const loc = useLocation()
+  useEffect(() => {
+    const sw = navigator.serviceWorker
+    if (!sw) return
+    const onMsg = (e: MessageEvent) => {
+      const data = e.data as { type?: string; to?: string } | null
+      if (data?.type !== 'murtaqi-navigate' || typeof data.to !== 'string' || !data.to.startsWith('/')) return
+      if (/^\/kid\/[^/]+\/live$/.test(loc.pathname)) return
+      nav(data.to)
+    }
+    sw.addEventListener('message', onMsg)
+    return () => sw.removeEventListener('message', onMsg)
+  }, [nav, loc.pathname])
+  return null
+}
+
 export default function App() {
   const { session, profile, loading } = useAuth()
 
@@ -67,6 +86,7 @@ export default function App() {
 
   return (
     <TourProvider>
+      <PushNav />
       <Reminders />
       <IncomingCall />
       <SetupGuide />

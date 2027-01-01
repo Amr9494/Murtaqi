@@ -277,7 +277,7 @@ create table if not exists public.notes (
   id           uuid primary key default gen_random_uuid(),
   learner_id   uuid not null references public.learners on delete cascade,
   session_id   uuid references public.sessions on delete cascade,
-  author_id    uuid not null default auth.uid() references public.profiles on delete cascade,
+  author_id    uuid default auth.uid() references public.profiles on delete set null,
   author_name  text,
   author_role  text,
   body         text not null check (length(body) between 1 and 1000),
@@ -384,7 +384,11 @@ drop policy if exists notes_select on public.notes;
 create policy notes_select on public.notes for select to authenticated using (public.can_view_learner(learner_id));
 drop policy if exists notes_insert on public.notes;
 create policy notes_insert on public.notes for insert to authenticated
-  with check (author_id = auth.uid() and public.can_view_learner(learner_id));
+  with check (
+    author_id = auth.uid()
+    and public.can_view_learner(learner_id)
+    and (author_role = 'parent' or public.can_teach_learner(learner_id))
+  );
 drop policy if exists notes_delete on public.notes;
 create policy notes_delete on public.notes for delete to authenticated
   using (author_id = auth.uid() or public.is_owner());

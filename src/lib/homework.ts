@@ -76,7 +76,7 @@ export async function assign(
   heard: Item[] = [],
   /** ساعة اختيارية مع التاريخ؛ لو اتكتبت بتتثبّت في الكاليندر على طول */
   dueTime?: string | null
-): Promise<{ error: unknown; plan: SessionPlan }> {
+): Promise<{ error: unknown; plan: SessionPlan; keptTime?: string | null }> {
   const updated_at = new Date().toISOString()
   // من غير جدول الدفتر مفيش مكان للآيات غير الملاحظة
   const parts = plansReady || kind === 'review' ? [] : items.filter((i) => !isWhole(i)).map((i) => `${surahName(i.s, 'ar')} ${i.from}–${i.to}`)
@@ -91,6 +91,6 @@ export async function assign(
   const assigned: SessionPlan['assigned'] = { ...base, [kind]: all.map((i) => i.s), notes: { ...base.notes, [kind]: note } }
   if (kind === 'new') assigned.ranges = Object.fromEntries(all.map((i) => [i.s, [i.from, i.to]]))
   const next = { ...plan, assigned }
-  if (items.length && due) await ensureDayAppointment(learnerId, due, kind, dueTime)
-  return { error: plansReady ? await savePlan(learnerId, plan.started_at, assigned) : null, plan: next }
+  const appt = items.length && due ? await ensureDayAppointment(learnerId, due, kind, dueTime) : null
+  return { error: plansReady ? await savePlan(learnerId, plan.started_at, assigned) : null, plan: next, keptTime: appt?.keptTime ?? null }
 }

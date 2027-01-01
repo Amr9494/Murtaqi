@@ -587,6 +587,10 @@ export default function VideoCall({
     } catch {}
   }
 
+  // المربع الصغير بيتسحب بالصباع لو مغطي حاجة، والضغطة العادية بترجّع للمكالمة
+  const [drag, setDrag] = useState({ x: 0, y: 0 })
+  const grab = useRef<{ x: number; y: number; far: boolean } | null>(null)
+
   if (state === 'not_configured') {
     return (
       <div className="rounded-3xl border-2 border-amber-200 bg-amber-50 p-5 text-start text-amber-950">
@@ -619,9 +623,6 @@ export default function VideoCall({
     if (played.every(Boolean) && roomRef.current?.canPlaybackAudio !== false) setAudioBlocked(false)
   }
 
-  // المربع الصغير بيتسحب بالصباع لو مغطي حاجة، والضغطة العادية بترجّع للمكالمة
-  const [drag, setDrag] = useState({ x: 0, y: 0 })
-  const grab = useRef<{ x: number; y: number; far: boolean } | null>(null)
   const dragProps = {
     onPointerDown: (e: ReactPointerEvent) => {
       grab.current = { x: e.clientX - drag.x, y: e.clientY - drag.y, far: false }

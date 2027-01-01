@@ -58,7 +58,7 @@ export interface Note {
   id: string
   learner_id: string
   session_id: string | null
-  author_id: string
+  author_id: string | null
   author_name: string | null
   author_role: string | null
   body: string

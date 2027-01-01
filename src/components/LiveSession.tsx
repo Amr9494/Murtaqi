@@ -68,11 +68,16 @@ function Live({ learner, initialTab, d, onDone }: { learner: Learner; initialTab
   const [plans, setPlans] = useState(d.plans)
   const [sess, setSess] = useState(d.sessions)
   const [err, setErr] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  // لو الحلقة بدأت النهارده وقفلت الشاشة، نكمّل نفس الحلقة
+  // لو الحلقة بدأت النهارده ومرّ أقل من ساعتين على آخر تسجيل فيها نكمّلها، وإلا نبدأ حلقة جديدة
   const [startedAt] = useState(() => {
-    const p = d.plans.find((x) => localDay(x.started_at) === today && !(x.assigned.done && Date.now() - ms(x.started_at) > 2 * 3600_000))
+    const p = d.plans.find((x) => {
+      if (localDay(x.started_at) !== today) return false
+      const last = Math.max(ms(x.started_at), ...d.sessions.filter((s) => s.created_at === x.started_at).map((s) => ms(s.created_at)))
+      return Date.now() - last <= 2 * 3600_000
+    })
     return p?.started_at ?? new Date().toISOString()
   })
   const isNow = (iso: string) => ms(iso) === ms(startedAt)
@@ -210,6 +215,7 @@ function Live({ learner, initialTab, d, onDone }: { learner: Learner; initialTab
   const saveNext = async (kind: Kind, items: Item[]) => {
     setBusy(true)
     setErr(null)
+    setNotice(null)
     // الواجب القديم ياخد صفحته في الدفتر قبل ما الجديد ياخد مكانه
     const w = was[kind]
     if (ready && w?.virtual && !(await savePlan(learner.id, w.plan.started_at, w.plan.assigned))) {
@@ -219,6 +225,7 @@ function Live({ learner, initialTab, d, onDone }: { learner: Learner; initialTab
     const res = await assign(learner.id, cur, ready, kind, items, notes[kind].trim() || null, due || null, [], dueTime || null)
     setBusy(false)
     if (res.error) return setErr(t('notSaved'))
+    if (res.keptTime) setNotice(t('hwApptKept', { time: res.keptTime }))
     keepPlan(res.plan)
     setOpen((o) => ({ ...o, [kind]: [] }))
     setDraft((o) => ({ ...o, [kind]: null }))
@@ -693,6 +700,7 @@ function Live({ learner, initialTab, d, onDone }: { learner: Learner; initialTab
           )}
         </div>
       )}
+      {notice && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">📅 {notice}</p>}
       {err && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-700">{err}</p>}
     </div>
   )
