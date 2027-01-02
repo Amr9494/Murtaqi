@@ -5,6 +5,7 @@ import { surah, surahName } from '../lib/quran'
 import type { Cert } from '../lib/certificates'
 import type { Learner } from '../lib/types'
 import { learnerAvatar } from '../lib/age'
+import { jpegToA4Pdf } from '../lib/pdf'
 import Avatar from './Avatar'
 import { Btn, Empty, Modal } from './ui'
 
@@ -13,6 +14,12 @@ const W = 2480
 const H = 1754
 const LW = 1600
 const LH = 1131
+// الـ PDF بيترسم من جديد بدقة أعلى من الصورة: 400 نقطة في البوصة، ولو الجهاز ضعيف 300
+// (آيفون أقصى مساحة عنده 4096×4096، فمينفعش أكبر من كده)
+const PDF_SIZES = [
+  [4677, 3307],
+  [3508, 2480]
+]
 
 interface CertTheme {
   id: string
@@ -204,7 +211,9 @@ interface Spec {
 }
 
 function draw(canvas: HTMLCanvasElement, { cert, name, teacher, hijri, greg, theme: c, lang, avatar }: Spec) {
-  const g = canvas.getContext('2d')!
+  const g = canvas.getContext('2d')
+  if (!g) return
+  const { width: W, height: H } = canvas
   const ar = lang === 'ar'
   const L = (a: string, e: string, f: string) => ({ ar: a, en: e, fi: f })[lang]
   const big = cert.kind === 'juz'
@@ -328,6 +337,22 @@ function draw(canvas: HTMLCanvasElement, { cert, name, teacher, hijri, greg, the
   g.restore()
 }
 
+const toBlob = (canvas: HTMLCanvasElement, type: string, quality?: number) =>
+  new Promise<Blob | null>((done) => canvas.toBlob(done, type, quality))
+
+async function certPdf(spec: Spec): Promise<Blob | null> {
+  for (const [w, h] of PDF_SIZES) {
+    const big = document.createElement('canvas')
+    big.width = w
+    big.height = h
+    draw(big, spec)
+    const jpeg = await toBlob(big, 'image/jpeg', 0.95)
+    big.width = big.height = 0 // يفضّي الذاكرة على طول
+    if (jpeg?.type === 'image/jpeg') return jpegToA4Pdf(jpeg, w, h)
+  }
+  return null
+}
+
 /** الشهادة نفسها: معاينة A4، اختيار الثيم، تعديل الاسم والتاريخ الهجري والميلادي، وتنزيل/مشاركة/طباعة A4 */
 export function CertificateView({
   cert,
@@ -347,6 +372,10 @@ export function CertificateView({
   const { t, lang } = useI18n()
   const canvas = useRef<HTMLCanvasElement>(null)
   const holder = useRef<HTMLSpanElement>(null)
+  const drawn = useRef<Spec | null>(null)
+  const [format, setFormat] = useState<'image' | 'pdf'>('image')
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
   const [name, setName] = useState(certName ?? learner.name)
   const [themeId, setThemeId] = useState(() => (cert.kind === 'juz' ? 'purple' : 'beige'))
   const [hijri, setHijri] = useState(() => hijriDateOf(cert.date, lang))
@@ -371,7 +400,10 @@ export function CertificateView({
         img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg))
         await img.decode().catch(() => {})
       }
-      if (live && canvas.current) draw(canvas.current, { ...spec, avatar: img?.naturalWidth ? img : null })
+      if (live && canvas.current) {
+        drawn.current = { ...spec, avatar: img?.naturalWidth ? img : null }
+        draw(canvas.current, drawn.current)
+      }
     }
     run()
     return () => {
@@ -385,10 +417,15 @@ export function CertificateView({
     if (!error) onSaved?.()
   }
 
-  const share = (send: boolean) =>
-    canvas.current?.toBlob(async (blob) => {
-      if (!blob) return
-      const file = new File([blob], `murtaqi-${cert.id}-A4.png`, { type: 'image/png' })
+  const share = async (send: boolean) => {
+    if (!canvas.current || !drawn.current || busy) return
+    setBusy(true)
+    setFailed(false)
+    try {
+      const pdf = format === 'pdf'
+      const blob = await (pdf ? certPdf(drawn.current) : toBlob(canvas.current, 'image/png'))
+      if (!blob) return setFailed(true)
+      const file = new File([blob], `murtaqi-${cert.id}-A4.${pdf ? 'pdf' : 'png'}`, { type: blob.type })
       if (send && navigator.canShare?.({ files: [file] })) {
         await navigator.share({ files: [file] }).catch(() => {})
         return
@@ -398,7 +435,12 @@ export function CertificateView({
       a.download = file.name
       a.click()
       setTimeout(() => URL.revokeObjectURL(a.href), 5000)
-    }, 'image/png')
+    } catch {
+      setFailed(true)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <div className="space-y-3">
@@ -475,12 +517,36 @@ export function CertificateView({
         </label>
       </div>
 
+      {/* نوع الملف: صورة أو PDF، للمشاركة وللتنزيل */}
+      <div role="group" aria-label={t('certFormat')}>
+        <span className="mb-1.5 block text-sm font-semibold text-slate-700">{t('certFormat')}</span>
+        <div className="grid grid-cols-2 gap-2">
+          {(['image', 'pdf'] as const).map((f) => (
+            <button
+              key={f}
+              type="button"
+              aria-pressed={format === f}
+              disabled={busy}
+              onClick={() => setFormat(f)}
+              className={`rounded-xl border-2 px-3 py-2 text-center transition ${
+                format === f ? 'border-indigo-600 bg-indigo-50 text-indigo-900' : 'border-slate-200 bg-white text-slate-600'
+              }`}
+            >
+              <span className="block text-sm font-bold">{f === 'pdf' ? '📄 PDF' : `🖼️ ${t('certImage')}`}</span>
+              <span className="block text-xs opacity-75">{t(f === 'pdf' ? 'certPdfHint' : 'certImageHint')}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {failed && <p role="alert" className="text-sm text-rose-600">{t('error')}</p>}
+
       <div className="flex gap-2">
-        <Btn className="flex-1 !py-3" onClick={() => share(true)}>
+        <Btn className="flex-1 !py-3" disabled={busy} onClick={() => share(true)}>
           📤 {t('share')}
         </Btn>
-        <Btn variant="soft" className="flex-1 !py-3" onClick={() => share(false)}>
-          ⬇️ {t('download')}
+        <Btn variant="soft" className="flex-1 !py-3" disabled={busy} onClick={() => share(false)}>
+          {busy ? '⏳' : '⬇️'} {t('download')} {format === 'pdf' ? 'PDF' : t('certImage')}
         </Btn>
       </div>
     </div>
